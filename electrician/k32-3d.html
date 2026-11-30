@@ -1222,7 +1222,7 @@ function fwShow(on){
     root.remove(c.mesh); root.remove(c.pick); c.mesh.geometry.dispose(); c.pick.geometry.dispose(); picks.splice(picks.indexOf(c.pick), 1); }
   if(on) FW.forEach(fwBuild);
 }
-function fwAdd(a, b){ const w = {id:fwNext++, from:a, to:b, wk:UI.fwk}; FW.push(w); fwBuild(w); fwSave(); UI.mark = null; applyDone(); }
+function fwAdd(a, b){ const w = {id:fwNext++, from:a, to:b, wk:UI.fwk==='auto' ? null : UI.fwk}; FW.push(w); fwBuild(w); fwSave(); UI.mark = null; applyDone(); }
 function fwDel(id){ FW = FW.filter(function(w){ return w.id!==id; }); fwShow(true); fwSave(); UI.mark = null; applyDone(); }
 function fwReset(){ FW = []; fwShow(UI.wire && UI.free); fwSave(); UI.mark = null; }
 /* 11-28 他要：①只练主回路或只练控制回路（另一部分预先接好，不算进度）②接完不通电，拿万用表电阻档查线 */
@@ -1379,7 +1379,7 @@ function mountVis(){
   if(EX.on){ const h = trayHTML(); tr.hidden = !h; if(h && tr.dataset.sig!==h){ tr.dataset.sig = h; tr.innerHTML = h; } return; }
   const wp = !mm && UI.wire && UI.free && !UI.meter;   /* 11-28 自己接：上面一排线卷，选了就一直用 */
   tr.hidden = !mm && !wp;
-  if(wp){ const sig = 'W'+UI.fwk; if(tr.dataset.sig!==sig){ tr.dataset.sig = sig; tr.innerHTML = '<span class="tl">线</span>'+FWK.map(function(k){ return wkBtn(k, UI.fwk===k); }).join(''); } }
+  if(wp){ const sig = 'W'+UI.fwk; if(tr.dataset.sig!==sig){ tr.dataset.sig = sig; tr.innerHTML = '<span class="tl">线</span>'+thBtn('wk', 'auto', '', '自动', '', UI.fwk==='auto')+FWK.map(function(k){ return wkBtn(k, UI.fwk===k); }).join(''); } }
   if(mm){
     const sig = PARTS.map(function(p){ return p.k+partLeft(p); }).join()+'|'+UI.part;
     if(tr.dataset.sig!==sig){ tr.dataset.sig = sig;
@@ -1389,7 +1389,7 @@ function mountVis(){
 }
 document.getElementById('tray').onclick = function(e){ const b = e.target.closest('button'); if(!b) return;
   if(EX.on){ exTrayClick(b); return; }
-  if(b.dataset.wk){ UI.fwk = b.dataset.wk; try{ localStorage.setItem(LSF+'_wk', UI.fwk); }catch(e){} click(2600, 0.02, 0.2); UI.msg = '换成<b>'+WK[UI.fwk][0]+'</b>：之后接的线都用它'; return; }
+  if(b.dataset.wk){ UI.fwk = b.dataset.wk; try{ localStorage.setItem(LSF+'_wk2', UI.fwk); }catch(e){} click(2600, 0.02, 0.2); UI.msg = UI.fwk==='auto' ? '<b>自动选线</b>：接哪儿就用哪种标准线（主电路按相色，控制线黑色）' : '换成<b>'+WK[UI.fwk][0]+'</b>：之后接的线都用它'; return; }
   UI.part = UI.part===b.dataset.k ? null : b.dataset.k; UI.hintSlot = null; click(2600, 0.02, 0.2);
   const p = PARTS.filter(function(x){ return x.k===UI.part; })[0];
   setMsg(p ? '拿起了 <b>'+p.name+'</b>：点它在导轨上的位置（虚线框）' : ''); };
@@ -2381,8 +2381,8 @@ function wkBtn(k, on){ const K = WK[k], same = Object.keys(WK).filter(function(j
 function xpBtn(k, on){ const p = XPARTS[k], fi = p.fits && p.fits[0]; return fi ? partBtn('xp', k, fi, p.name, 0, on) : thBtn('xp', k, shelfThumb(k), p.name, shelfSub(k, (SHN[k]||[])[1]||''), on); }
 /* 自己接（练习）：底栏上面一排线卷，点哪卷之后接的线都用哪卷（记住上次选的） */
 const FWK = Object.keys(WK).filter(function(k){ return WIRES.some(function(w){ return w.wk ? w.wk===k : w.color===WK[k][1]; }); });
-UI.fwk = FWK[0];
-try{ const s = localStorage.getItem(LSF+'_wk'); if(FWK.indexOf(s)>=0) UI.fwk = s; }catch(e){}
+UI.fwk = 'auto';   /* 11-30 他要回到「点了自动选线」，选线卷的也留着 */
+try{ const s = localStorage.getItem(LSF+'_wk2'); if(s==='auto' || FWK.indexOf(s)>=0) UI.fwk = s; }catch(e){}
 function fwBuildK(w){   /* 自己选了线卷的线：颜色、粗细照选的 */
   const K = WK[w.wk], pts = wirePts(w.from, w.to, w.id, TZ[w.from]+4, TZ[w.to]+4);
   const mat = M(K[1], {roughness:0.45, emissive:0x000000, transparent:true});
