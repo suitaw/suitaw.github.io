@@ -1335,6 +1335,160 @@ function meterInfo(){
     h += '<br>'+why; }
   return h+'<div class="st">'+('读数跟着状态变：<b>按住</b>按钮、<b>按住</b>接触器（手压触点架）、扳 QF、点熔断器盒、按热继的测试钮/复位钮。负载是示意值：线圈按 1.5 kΩ、电机每相 12 Ω'+'，实际看型号。<br>注意：手压接触器时<b>主触点也合上</b>，控制电源两端会把电动机两相绕组并进来，读数掉到约 24 Ω——这是对的，不是接错；想单看线圈和自锁，就量线圈 A1、A2 两头')+'</div>';
 }
+/* ===== 11-30 查线向导（他要：不通电怎么知道接没接对）：接完线 → 万用表 → 「查线向导」。
+   表笔自动放好，一步步提示按按钮/压接触器/按热继测试钮；按到位了自动判读数（跟标准接法同一状态下的读数比）。
+   不对：该通却断开 → 带着沿标准回路逐个端子挪红笔，找出断在哪一段；不该通却通了 → 直接指出多出来的那段连接。
+   组合动作（按住启动再按停止）向导先替你按住一个，你按另一个；每步都有「替我做」。四块盘共用这段，步骤表 CK_STEPS 每块盘自己的 ===== */
+UI.ck = null;
+function ckRef(a, b){ const keep = ACTIVE; ACTIVE = WIRES; const r = meterR(a, b); ACTIVE = keep; return r; }
+function ckInf(R){ return !isFinite(R) || R > 2e7; }
+function ckSame(x, y){ if(ckInf(x) || ckInf(y)) return ckInf(x) && ckInf(y); return Math.abs(x - y) <= Math.max(0.5, 0.03*y); }
+function ckDesc(R){ return ckInf(R) ? '∞（断开，屏幕显示 1/OL）' : R < 0.5 ? '0 Ω（直通）' : fmtR(R); }
+function ckStep(){ return UI.ck && CK_STEPS[UI.ck.i]; }
+/* 控制回路那几步按「电动机线还没接」量：电机接着的话，手压接触器时绕组并进来（约 24 Ω），自锁线漏没漏都看不出 */
+function ckNM(st, fn){ const k = SIM.noMotor; if(st && st.nm) SIM.noMotor = true; try{ return fn(); } finally{ SIM.noMotor = k; } }
+function ckMeas(st, a, b){ return ckNM(st, function(){ return meterR(a||st.a, b||st.b); }); }
+function ckRefS(st, a, b){ return ckNM(st, function(){ return ckRef(a||st.a, b||st.b); }); }
+function ckHeld(st){
+  const now = performance.now();
+  const btnOk = SPEC.buttons.every(function(b){ const s = SIM.btn[b.id], want = (st.btn||[]).indexOf(b.id) >= 0;
+    return want ? (s.pressed && now - s.t >= SW_DELAY + 30) : !s.pressed; });
+  const kmOk = SPEC.coils.every(function(c){ return !!SIM.km[c.id].man === ((st.km||[]).indexOf(c.id) >= 0); });
+  return btnOk && kmOk && !!SIM.frTrip === !!st.fr;
+}
+function ckForce(st, on, all){       /* 向导替你按：all＝整步都替你做；否则只按 st.auto 里的 */
+  const now = performance.now();
+  (all ? (st.btn||[]) : (st.auto||[])).forEach(function(id){ simPress(id, on, now); if(!on){ const s = SIM.btn[id]; if(s.pressed) simRelease(id, now); } });
+  if(all){ (st.km||[]).forEach(function(id){ simKMman(id, on, now); }); if(st.fr) simFR(on, now); }
+}
+function ckGoto(i){
+  const old = ckStep(); if(old){ ckForce(old, false, true); }
+  UI.ck.i = i; UI.ck.find = null; UI.ck.auto = false; UI.ck.wait = false;
+  const st = ckStep(); if(!st) return;
+  UI.mp = {r:st.a, b:st.b}; ckForce(st, true, false);
+}
+function ckStart(){ UI.ck = {i:0, res:{}, find:null, auto:false, wait:false}; ckGoto(0); }
+function ckStop(){ const st = ckStep(); if(st) ckForce(st, false, true); UI.ck = null; UI.mp = {r:null, b:null}; }
+function ckTick(){
+  const c = UI.ck, st = ckStep(); if(!c || !st || c.find) return;
+  if(!c.res[c.i] && ckHeld(st)){
+    const R = ckMeas(st), ref = ckRefS(st);
+    c.res[c.i] = {R:R, ref:ref, ok:ckSame(R, ref)}; click(2600, 0.02, 0.15);
+    if(c.auto) c.autoAt = performance.now() + 1100;
+    else c.wait = !!((st.btn||[]).length || (st.km||[]).length || st.fr);
+  }
+  if(c.auto && c.autoAt && performance.now() >= c.autoAt){ c.autoAt = 0; ckForce(st, false, true); c.auto = false; if(c.res[c.i] && c.res[c.i].ok) ckGoto(c.i+1); return; }
+  if(c.wait && c.res[c.i] && c.res[c.i].ok && !ckHeld(st)){                 /* 手松开了 → 自动下一步 */
+    const anyHeld = SPEC.buttons.some(function(b){ return SIM.btn[b.id].pressed && (st.auto||[]).indexOf(b.id) < 0; }) || SPEC.coils.some(function(k){ return SIM.km[k.id].man; }) || SIM.frTrip;
+    if(!anyHeld){ c.wait = false; ckGoto(c.i+1); }
+  }
+}
+/* 图：标准接法（或实际接法）在当前状态下的所有边：线、闭合的触点、主回路内部、负载 */
+function ckEdges(ws){
+  const E = [];
+  ws.forEach(function(w){ E.push({a:w.from, b:w.to, k:'w'}); });
+  if(typeof FIXW!=='undefined') FIXW.forEach(function(w){ E.push({a:w.from, b:w.to, k:'w'}); });
+  SPEC.contacts.forEach(function(c){ if(contactClosed(c)) E.push({a:c.a, b:c.b, k:'c', by:c.by}); });
+  if(MOTOR) MAIN_INT.forEach(function(e){ const k = e[2], on = k==='' ? true : k==='qf' ? SIM.qf : /^km/.test(k) ? !!(SIM.km[k] && (SIM.km[k].on || SIM.km[k].man)) : SIM.fu[k]!==false; if(on) E.push({a:e[0], b:e[1], k:'i'}); });
+  meterLoads().forEach(function(l){ E.push({a:l.a, b:l.b, k:'l', name:l.name}); });
+  return E;
+}
+function ckPath(E, a, b){
+  const adj = {}; E.forEach(function(e){ (adj[e.a]=adj[e.a]||[]).push([e.b, e]); (adj[e.b]=adj[e.b]||[]).push([e.a, e]); });
+  const prev = {}; prev[a] = null; const q = [a];
+  while(q.length){ const u = q.shift(); if(u===b) break; (adj[u]||[]).forEach(function(p){ if(prev[p[0]]===undefined){ prev[p[0]] = [u, p[1]]; q.push(p[0]); } }); }
+  if(prev[b]===undefined) return null;
+  const nodes = [b], edges = []; let x = b; while(prev[x]){ edges.unshift(prev[x][1]); x = prev[x][0]; nodes.unshift(x); }
+  return {nodes:nodes, edges:edges};
+}
+function ckEdgeTxt(e){
+  if(e.k==='w') return '这根线：<b>'+tname(e.a)+' → '+tname(e.b)+'</b>（看是不是漏接、接到了别的端子、螺丝没压紧）';
+  if(e.k==='c') return '触点 <b>'+tname(e.a)+' — '+tname(e.b)+'</b>：此刻应该是闭合的（元件坏了，或者线接到了这个元件别的触点上）';
+  if(e.k==='l') return '<b>'+e.name+'</b>（'+tname(e.a)+' — '+tname(e.b)+'）：负载本身断了，或两头的线没接上';
+  return '<b>'+tname(e.a)+' — '+tname(e.b)+'</b>（元件内部那一段：熔断器盒合上没有、接触器压到底没有）';
+}
+function ckFind(){
+  const c = UI.ck, st = ckStep(), r = c.res[c.i]; ckForce(st, true, true); return ckNM(st, function(){     /* 找断点时向导替你一直按着 */
+  if(!ckInf(r.ref) && ckInf(r.R)){          /* 该通却断：沿标准回路挪红笔 */
+    const p = ckPath(ckEdges(WIRES), st.a, st.b);
+    c.find = {kind:'open', p:p, j:0, hit:null};
+  } else {                                   /* 不该通却通了 / 读数不对：找实际接法里多出来的那段 */
+    const p = ckPath(ckEdges(ACTIVE), st.a, st.b), std = {};
+    WIRES.forEach(function(w){ std[wkey(w.from, w.to)] = 1; });
+    const extra = p ? p.edges.filter(function(e){ return e.k==='w' && !std[wkey(e.a, e.b)]; }) : [];
+    c.find = {kind:'extra', p:p, extra:extra};
+  } });
+}
+function ckFindNext(){
+  const f = UI.ck.find, st = ckStep(); if(!f || f.kind!=='open' || f.hit!==null) return;
+  f.j++; const n = f.p.nodes[f.j]; UI.mp = {r:n, b:st.b}; click(2600, 0.02, 0.15);
+  if(!ckInf(ckMeas(st, n, st.b)) || f.j >= f.p.nodes.length-1) f.hit = f.j;
+}
+function ckInfo(){
+  const c = UI.ck, st = ckStep(), N = CK_STEPS.length;
+  const B = function(k, t, pri){ return '<button data-ck="'+k+'" style="margin:4px 6px 0 0;padding:5px 10px'+(pri ? ';background:var(--blue);color:#fff;border-color:var(--blue)' : '')+'">'+t+'</button>'; };
+  const list = '<div class="st">'+CK_STEPS.map(function(s, i){ const r = c.res[i]; return (r ? (r.ok ? '✓' : '<span style="color:#d42f2f">✗</span>') : i===c.i ? '▸' : '·'); }).join(' ')+'</div>';
+  if(!st){
+    const bad = CK_STEPS.filter(function(s, i){ return c.res[i] && !c.res[i].ok; }).length;
+    return '<b>查线做完了</b>：'+N+' 步里 '+(N-bad)+' 步对'+(bad ? '，<span style="color:#d42f2f">'+bad+' 步不对</span>——点上面的 ✗ 那步重查，或者点「检查」看哪根线错' : '。可以合 QF 通电试车了')+list+B('again', '再查一遍')+B('quit', '退出向导');
+  }
+  const R = ckMeas(st, UI.mp.r||st.a, UI.mp.b||st.b), r = c.res[c.i];
+  let h = '<span class="mlcd">'+(ckInf(R) ? 'OL' : fmtR(R))+'</span><b>查线 '+(c.i+1)+'/'+N+'：'+st.t+'</b>'
+    + '<br>表笔：红 <b>'+tname(st.a)+'</b>，黑 <b>'+tname(st.b)+'</b>'+(st.nm ? '<br><span style="color:var(--mut)">（这一步按电动机线没接来量；实物上先别接电机，或量线圈 A1、A2）</span>' : '')+(st.auto && st.auto.length ? '<br><span style="color:var(--mut)">向导已经替你按住了「'+st.auto.map(function(id){ return SPEC.buttons.filter(function(b){ return b.id===id; })[0].name; }).join('、')+'」</span>' : '');
+  if(c.find){
+    const f = c.find;
+    if(f.kind==='open'){
+      if(f.hit===null) h += '<br>红笔沿着标准回路一个点一个点往前挪，看读数什么时候变成「通」'+(f.j ? '：现在在 <b>'+tname(f.p.nodes[f.j])+'</b>，读数 '+ckDesc(R) : '')+'<br>'+B('next', '红笔挪到下一个点', 1);
+      else { const e = f.p.edges[f.hit-1]; h += '<br>红笔到 <b>'+tname(f.p.nodes[f.hit])+'</b> 读数变成了通的，上一个点 <b>'+tname(f.p.nodes[f.hit-1])+'</b> 还是断开 → <b style="color:#d42f2f">断点就在这两个点之间</b>：<br>'+ckEdgeTxt(e); }
+    } else {
+      h += f.extra.length ? '<br><b style="color:#d42f2f">多出来一条通路</b>，标准接法里没有这些线：<br>'+f.extra.map(function(e){ return tname(e.a)+' → '+tname(e.b); }).join('<br>')+'<br>拆掉或改接到正确的端子'
+        : '<br>两点之间通过的路线：'+(f.p ? f.p.nodes.map(tname).join(' → ') : '找不到')+'<br>线都在标准接法里，可能是线接到了不该闭合的触点上（常开、常闭接反），对照电路图看这一路';
+    }
+    return h+'<br>'+B('back', '回到这一步')+B('skip', '先跳过，下一步')+B('quit', '退出向导')+list;
+  }
+  if(r){
+    h += '<br>应该读到 <b>'+ckDesc(r.ref)+'</b>，你读到 <b>'+ckDesc(r.R)+'</b> → '+(r.ok ? '<b style="color:#2f9e44">✓ 对</b>'+(c.wait ? '。<b>松手</b>进下一步' : '') : '<b style="color:#d42f2f">✗ 不对</b>');
+    if(!r.ok) h += '<br><span class="st">'+(st.why||'')+'</span><br>'+B('find', '帮我找断点', 1)+B('skip', '跳过');
+    else if(!c.wait && !c.auto) h += '<br>'+B('skip', '下一步', 1);
+  } else h += '<br><span class="st">'+(st.why||'')+'</span><br>'+(ckHeld(st) ? '' : B('auto', '替我做'));
+  return h+B('quit', '退出向导')+list;
+}
+function ckClick(k){
+  const c = UI.ck; if(!c) return;
+  if(k==='quit') ckStop();
+  else if(k==='again') ckStart();
+  else if(k==='skip'){ const st = ckStep(); if(st) ckForce(st, false, true); ckGoto(c.i+1); }
+  else if(k==='auto'){ const st = ckStep(); c.auto = true; ckForce(st, true, true); }
+  else if(k==='find') ckFind();
+  else if(k==='next') ckFindNext();
+  else if(k==='back'){ const st = ckStep(); ckForce(st, false, true); c.res[c.i] = null; delete c.res[c.i]; ckGoto(c.i); }
+  UI.sig = ''; click(2600, 0.02, 0.1);
+}
+{ const meterInfo0 = meterInfo, meterSig0 = meterSig, meterOn0 = meterOn;
+  meterInfo = function(){ return UI.ck ? ckInfo() : meterInfo0().replace('<div class="st">', '<button data-ck="start" style="margin:6px 0 2px;padding:6px 12px;background:var(--blue);color:#fff;border-color:var(--blue)">查线向导：一步步带你查</button><div class="st">'); };
+  meterSig = function(){ ckTick(); const c = UI.ck;
+    return meterSig0()+(c ? JSON.stringify([c.i, c.res, c.find && [c.find.j, c.find.hit], c.wait, c.auto, Object.keys(SIM.btn).map(function(k){ return [SIM.btn[k].no, SIM.btn[k].nc]; }), UI.mp]) : ''); };
+  meterOn = function(on){ if(!on && UI.ck) ckStop(); meterOn0(on); };
+  document.getElementById('info').addEventListener('click', function(e){ const b = e.target.closest('[data-ck]'); if(!b) return;
+    if(b.dataset.ck==='start'){ ckStart(); UI.sig = ''; } else ckClick(b.dataset.ck); });
+}
+const CK_STEPS = [
+ {t:'什么都不按', a:'fu4-out', b:'fu5-out', nm:true, why:'正转、反转都是常开 → 控制回路平时断开'},
+ {t:'按住「正转」（绿）', a:'fu4-out', b:'fu5-out', nm:true, btn:['sb2'], why:'KM1 线圈回路通 → 读到线圈电阻'},
+ {t:'按住「反转」（黄）', a:'fu4-out', b:'fu5-out', nm:true, btn:['sb3'], why:'KM2 线圈回路通 → 读到线圈电阻'},
+ {t:'手压 KM1', a:'fu4-out', b:'fu5-out', nm:true, km:['km1'], why:'KM1 自锁触点闭合 → KM1 线圈回路通（主触点也合上，电动机接着读数会变小）'},
+ {t:'手压 KM2', a:'fu4-out', b:'fu5-out', nm:true, km:['km2'], why:'KM2 自锁 → KM2 线圈回路通'},
+ {t:'向导按住「正转」，你再按住「停止」（红）', a:'fu4-out', b:'fu5-out', nm:true, btn:['sb2','sb1'], auto:['sb2'], why:'停止常闭串在公共回路里 → 一按就断'},
+ {t:'向导按住「正转」，你按热继电器红色测试钮', a:'fu4-out', b:'fu5-out', nm:true, btn:['sb2'], auto:['sb2'], fr:true, why:'热继常闭串在公共回路里 → 脱扣就断。测完按蓝色复位钮'},
+ {t:'主电路：接触器都不压，量 L1、L2 之间', a:'qf-2', b:'qf-4', why:'两相之间不能直通（0 Ω ＝ 相间短路，通电就跳闸）'},
+ {t:'量 L2、L3 之间', a:'qf-4', b:'qf-6', why:'同上，不能直通'},
+ {t:'量 L1、L3 之间', a:'qf-2', b:'qf-6', why:'同上，不能直通'},
+ {t:'正转主电路 L1：手压 KM1，断路器 2 → U', a:'qf-2', b:'x-U', km:['km1'], why:'KM1 不换相：L1 → U 通'},
+ {t:'正转 L3：手压 KM1，断路器 6 → W', a:'qf-6', b:'x-W', km:['km1'], why:'L3 → W 通'},
+ {t:'反转换相：手压 KM2，断路器 2 → W', a:'qf-2', b:'x-W', km:['km2'], why:'KM2 下口 L1、L3 对调：L1 走到 W 才对（这就是反转的来源）'},
+ {t:'反转换相：手压 KM2，断路器 6 → U', a:'qf-6', b:'x-U', km:['km2'], why:'L3 走到 U'},
+ {t:'反转 L2：手压 KM2，断路器 4 → V', a:'qf-4', b:'x-V', km:['km2'], why:'L2 不换，还是 V'}
+];
 /* 11-28 他说检查结果不好找错：把「多接一根 + 漏接一根、共用一头」配成一对，直接说「这头没错，另一头接到了 X，应该接 Y」 */
 function fwFix(g){
   const same = function(a, b){ return tk(a)===tk(b); }, used = {}, out = [];
@@ -2980,7 +3134,7 @@ if(Q.get('sel')) stepTo(+Q.get('sel'));
 if(Q.has('wire')) setMode(true);
 if(Q.has('exam')) exEnter();
 if(Q.get('run')){ simQF(true, performance.now()); setTimeout(function(){ simPress(Q.get('run'), true, performance.now()); setTimeout(function(){ simPress(Q.get('run'), false, performance.now()); }, 600); }, 300); }
-window.K3 = {SIM:SIM, UI:UI, EX:EX, view:view, press:function(id, d){ simPress(id, d, performance.now()); }, qf:function(on){ simQF(on, performance.now()); }};
+window.K3 = {ck:{start:ckStart, click:ckClick, info:function(){ return ckInfo(); }, R:meterR, ref:ckRef, steps:CK_STEPS, meter:meterOn, held:ckHeld}, SIM:SIM, UI:UI, EX:EX, view:view, press:function(id, d){ simPress(id, d, performance.now()); }, qf:function(on){ simQF(on, performance.now()); }};
 refresh(); requestAnimationFrame(frame);
 </script>
 </body>
