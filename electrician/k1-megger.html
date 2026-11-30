@@ -18,12 +18,12 @@ button.pri{background:#2f5d9e;border-color:#4a7cc4}
 #stepno{font-size:12px;color:var(--mu)}
 #tip{margin:2px 0 8px;min-height:44px}
 #tip b{color:#fff}
+#tip button{margin-left:6px;padding:4px 12px;border-color:#f0a83a}
 #bar{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
 #bar button{padding:8px 0;min-width:0}
 #btnRep.pulse,.pulse{animation:pl 1s infinite;border-color:#f0a83a}
 @keyframes pl{50%{box-shadow:0 0 0 4px #f0a83a66}}
-#pad{position:fixed;right:12px;width:150px;height:150px;touch-action:none;display:none;border-radius:50%;background:#23262bd8;border:1px solid var(--ln)}
-#rpm{position:fixed;right:12px;width:150px;box-sizing:border-box;text-align:center;font-size:13px;display:none;background:#23262be6;border:1px solid var(--ln);border-radius:10px;padding:3px 6px;line-height:1.35}
+#rpm{position:fixed;right:8px;top:calc(max(8px,env(safe-area-inset-top)) + 50px);width:128px;box-sizing:border-box;text-align:center;font-size:13px;display:none;background:#23262be6;border:1px solid var(--ln);border-radius:10px;padding:3px 6px;line-height:1.35}
 #rpm b{font-size:18px}
 #toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);max-width:88%;background:#3a2a1c;border:1px solid var(--warn);color:#ffe2b8;border-radius:10px;padding:8px 12px;font-size:14px;display:none;z-index:9}
 #toast.good{background:#1c3a2a;border-color:var(--ok);color:#c8f5dc}
@@ -55,8 +55,7 @@ button.pri{background:#2f5d9e;border-color:#4a7cc4}
   <button id="btnSnd">🔊</button>
 </div>
 <div id="toast"></div>
-<canvas id="pad" width="300" height="300"></canvas>
-<div id="rpm"><b id="rpmv">0</b> 转/分<br><span id="rpmh">按住圆盘＝摇</span></div>
+<div id="rpm"><b id="rpmv">0</b> 转/分<br><span id="rpmh">点摇把＝摇</span></div>
 <div id="panel">
   <div id="stepno"></div>
   <div id="tip">加载中…</div>
@@ -482,45 +481,24 @@ function camFor(name){
 let curView = 'all';
 function view(name, dur=0.7){ curView = name; const [p, T] = camFor(name); camT = {p0:cam.position.clone(), t0:ctl.target.clone(), p, t:T, k:0, d:dur}; }
 
-/* ============ 摇把：屏幕右下圆盘里顺时针转圈 ============ */
-const pad = $('pad'), pg = pad.getContext('2d');
-let padOn = false, padRate = 0;       /* padRate：按住圆盘给的转速（转/分） */
+/* ============ 摇把：点一下摇把＝开始摇（自己由慢到快升到 120 转/分并保持），再点一下＝停（11-30 他说圆盘挡视线，改成点摇把）
+   两夹相碰（短路试验）时点摇把只轻摇 1/3 圈自己停 ============ */
+let padOn = false, padRate = 0;       /* padRate：手摇给的转速（转/分） */
 let rpm = 0, crankAng = 0, autoRpm = null;
-function showPad(on){
-  padOn = on; pad.style.display = $('rpm').style.display = on ? 'block' : 'none';
-  layoutPad();
+let cranking = null, crankT0 = 0;     /* cranking：null 停 / 'run' 摇到 120 / 'short' 轻摇 1/3 圈 */
+function showPad(on){ padOn = on; $('rpm').style.display = on ? 'block' : 'none'; if (!on) cranking = null; }
+function layoutPad(){}
+function tapCrank(){
+  if (cranking){ cranking = null; return; }
+  if (CLIP.R.at === 'short'){ cranking = 'short'; crankT0 = turns; return; }
+  cranking = 'run';
 }
-function layoutPad(){
-  const ph = $('panel').getBoundingClientRect().height;
-  pad.style.bottom = (ph + 18) + 'px'; $('rpm').style.bottom = (ph + 176) + 'px';
-}
-function drawPad(){
-  const w = 300, c = w/2; pg.clearRect(0, 0, w, w);
-  pg.strokeStyle = '#555c66'; pg.lineWidth = 3; pg.beginPath(); pg.arc(c, c, 110, 0, Math.PI*2); pg.stroke();
-  /* 顺时针箭头 */
-  pg.strokeStyle = '#8a929c'; pg.lineWidth = 4; pg.beginPath(); pg.arc(c, c, 128, -2.6, -1.2); pg.stroke();
-  const a = -1.2, x = c + 128*Math.cos(a), y = c + 128*Math.sin(a);
-  pg.fillStyle = '#8a929c'; pg.beginPath(); pg.moveTo(x + 12, y + 2); pg.lineTo(x - 6, y - 10); pg.lineTo(x - 4, y + 12); pg.fill();
-  const hx = c + 110*Math.cos(crankAng), hy = c + 110*Math.sin(crankAng);
-  pg.strokeStyle = '#c9ccd0'; pg.lineWidth = 10; pg.beginPath(); pg.moveTo(c, c); pg.lineTo(hx, hy); pg.stroke();
-  pg.fillStyle = '#3a2f2a'; pg.beginPath(); pg.arc(hx, hy, 26, 0, Math.PI*2); pg.fill();
-  pg.strokeStyle = '#f0a83a'; pg.lineWidth = 3; pg.stroke();
-  pg.fillStyle = '#c9ccd0'; pg.beginPath(); pg.arc(c, c, 14, 0, Math.PI*2); pg.fill();
-  pg.fillStyle = holding ? '#f0a83a' : '#c9ccd0'; pg.font = '600 34px system-ui,sans-serif'; pg.textAlign = 'center'; pg.textBaseline = 'middle';
-  pg.fillText(holding ? '摇…' : '按住摇', c, c + 56);
-  if (holding){ pg.strokeStyle = '#f0a83a'; pg.lineWidth = 6; pg.beginPath(); pg.arc(c, c, 146, 0, Math.PI*2); pg.stroke(); }
-}
-/* 按住圆盘＝摇：转速自己由慢到快升到 120 转/分并保持，松手慢慢停（11-30 他说转圈太难摇） */
-let holding = false;
-pad.addEventListener('pointerdown', e => { pad.setPointerCapture(e.pointerId); holding = true; e.preventDefault(); });
-for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(ev, () => holding = false);
-pad.addEventListener('contextmenu', e => e.preventDefault());
 let turns = 0;                              /* 累计摇了多少圈（短路试验用） */
 
 /* ============ 电路：兆欧表看到的电阻 ============ */
 let MOTOR = null;                           /* {ok, R:{UV,VW,WU}} 单位 MΩ */
 function newMotor(){
-  const ok = Math.random() < 0.5;
+  const ok = true;                          /* 11-30 他说：台上电机就用好的，不随机坏 */
   const R = {UV:Infinity, VW:Infinity, WU:Infinity};
   if (!ok){ const k = ['UV','VW','WU'][Math.floor(Math.random()*3)]; R[k] = 0.2; }
   MOTOR = {ok, R};
@@ -554,9 +532,9 @@ let mode = null, F, iss, held = null, shortT0 = 0, lastMoveT = 0;
 function reset(){
   F = {sel:false, selRep:false, chk:new Set(), chkRep:false, open:false, short:false, meas:{}, measBeforeTest:false,
        rec:null, doneRep:false, back:false, over:false, stop:null, shortWarn:false};
-  iss = []; held = null; turns = 0; padRate = 0; rpm = 0; autoRpm = null;
+  iss = []; held = null; turns = 0; padRate = 0; cranking = null; rpm = 0; autoRpm = null;
   CLIP.R.at = CLIP.B.at = 'rest'; updLeads(); newMotor();
-  needleA = 0.15 + Math.random()*0.3;
+  needleA = angOf(0) + Math.random()*(angOf(Infinity) - angOf(0));   /* 没摇时表针没有回零力，停在哪都可能：整个刻度上随机 */
 }
 function issue(c, t){ if (!iss.some(i => i.t === t)) iss.push({c, t}); }
 let toastT;
@@ -581,17 +559,15 @@ function pairOn(){ const r = CLIP.R.at, b = CLIP.B.at; return (r.length === 1 &&
 function nextStep(){
   if (!F.sel) return {n:1, t:'到货架<b>选表</b>：被测是 380V 电动机', hl:null};
   if (!F.selRep) return {n:1, t:'点「报告」说出你选了几伏的表', hl:'rep'};
-  const miss = CHK.find(([k]) => !F.chk.has(k));
-  if (miss) return {n:2, t:`检查仪表：点<b>${{case:'外壳',dial:'表盘',needle:'指针',leads:'表线',cert:'合格证'}[miss[0]]}</b>看一眼（${F.chk.size}/5）`, hl:miss[0]};
-  if (!F.chkRep) return {n:2, t:'5 处都看过了，点「报告」把检查口述连起来说', hl:'rep'};
+  if (!F.chkRep) return {n:2, t:'<b>检查仪表</b>：自己对着表说一遍（外观、表盘、指针、表线、合格证和有效期）<button data-act="chk">说完了</button>', hl:null};
   if (!F.open){
     if (CLIP.R.at !== 'rest' || CLIP.B.at !== 'rest') return {n:3, t:'开路试验要两夹<b>分开、悬空</b>：点一下夹子放回桌上', hl:CLIP.R.at !== 'rest' ? 'clipR' : 'clipB'};
-    if (!stable() || seenR() !== Infinity) return {n:3, t:'<b>开路试验</b>：<b>按住</b>右下的圆盘＝摇，转速会由慢到快升到 <b>120 转/分</b>，按着别松，看指针到 ∞', hl:'crank', pad:1};
-    return {n:3, t:'指针稳在 ∞ 了 —— 边摇边点「报告」', hl:'rep'};
+    if (!stable() || seenR() !== Infinity) return {n:3, t:(cranking ? '在摇了，转速会由慢到快升到 <b>120 转/分</b>，等指针停在 ∞' : '<b>开路试验</b>：<b>点摇把</b>开始摇（再点一下停）'), hl:'crank', pad:1};
+    return {n:3, t:'指针稳在 ∞ 了 —— 边摇边点「报告」，报完点摇把停', hl:'rep'};
   }
   if (!F.short){
     if (!(CLIP.R.at === 'short')) return {n:4, t:'<b>短路试验</b>：先点<b>红夹</b>，再点<b>黑夹</b>，让两夹碰在一起', hl:held === CLIP.R ? 'clipB' : 'clipR'};
-    if (!(turns - shortT0 > 0.25 && Math.abs(needleA - angOf(0)) < 0.03)) return {n:4, t:'<b>轻轻摇 1/3 圈</b>：按一下圆盘马上松开，指针一到 0 就停', hl:'crank', pad:1};
+    if (!(turns - shortT0 > 0.25 && Math.abs(needleA - angOf(0)) < 0.03)) return {n:4, t:'<b>轻轻摇 1/3 圈</b>：点一下摇把，摇到指针指 0 自己停', hl:'crank', pad:1};
     return {n:4, t:'指针到 0 了，点「报告」', hl:'rep'};
   }
   if (CLIP.R.at === 'short') return {n:4, t:'点一下夹子，把两夹<b>分开</b>', hl:'clipR'};
@@ -609,7 +585,7 @@ function nextStep(){
         if (held !== CLIP.R) return {n:5, t:`<b>后红</b> —— 点红夹`, hl:'clipR'};
         return {n:5, t:`点 <b>${b}1</b>`, hl:b};
       }
-      if (!stable()) return {n:6, t:`<b>按住</b>圆盘由慢至快摇到 120 转/分，按着别松，等指针不动（${ab}）`, hl:'crank', pad:1};
+      if (!stable()) return {n:6, t:(cranking ? `摇着，等转速到 120 转/分、指针不动（${ab}）` : `<b>点摇把</b>由慢至快摇到 120 转/分（${ab}）`), hl:'crank', pad:1};
       return {n:6, t:'示数稳定了，<b>边摇边</b>点「报告」读数', hl:'rep'};
     }
     if (CLIP.R.at !== 'rest') return {n:7, t:`取表夹：<b>先红</b> —— 点红夹`, hl:'clipR'};
@@ -620,7 +596,7 @@ function nextStep(){
   if (!F.back) return {n:9, t:'点兆欧表，<b>放置原处</b>', hl:'meter'};
   return {n:9, t:'做完了', hl:null};
 }
-const STEP_TXT = ['选表并报告（选错终止考试）', '检查仪表 5 处 + 检查口述', '开路试验：两夹分开摇到 120 转，指针 ∞', '短路试验：两夹相碰轻摇 1/3 圈，指针 0',
+const STEP_TXT = ['选表并报告（选错终止考试）', '检查仪表：自己口述（外观、表盘、指针、表线、合格证）', '开路试验：两夹分开摇到 120 转，指针 ∞', '短路试验：两夹相碰轻摇 1/3 圈，指针 0',
   '接表夹先黑后红（U-V、V-W、W-U 三组）', '由慢至快摇到 120 转匀速，示数稳定后报告读数', '取表夹先红后黑', '填记录表：电压等级、温度、湿度、三组读数、判断', '「操作完毕」，放置原处'];
 $('stepList').innerHTML = STEP_TXT.map(s => `<li>${s}</li>`).join('');
 
@@ -656,7 +632,6 @@ function setClip(c, at){
 }
 function tapClip(c){
   const other = c === CLIP.R ? CLIP.B : CLIP.R;
-  if (!F.chkRep && !F.chk.has('leads') && F.sel){ doCheck('leads'); return; }
   if (c.at === 'short'){ CLIP.R.at = CLIP.B.at = 'rest'; held = null; updLeads(); return; }
   if (c.at !== 'rest'){ held = null; setClip(c, 'rest'); return; }
   if (held === c){ held = null; return; }
@@ -673,11 +648,10 @@ function tapTerm(t){
 function report(id){
   $('shRep').style.display = 'none';
   const t = REPS.find(r => r.id === id).t;
-  if (id !== 'meas') speak(t);
+  if (id !== 'meas' && id !== 'chk') speak(t);
   if (id === 'sel'){ if (F.sel) F.selRep = true; return; }
   if (id === 'chk'){
     if (!F.sel) return warn('先选表');
-    if (F.chk.size < 5){ const miss = CHK.filter(c => !F.chk.has(c[0])).map(c => c[1]).join('、'); warn('还没看：' + miss); if (mode !== 'exam') return; }
     F.chkRep = true; return;
   }
   if (id === 'open'){
@@ -743,8 +717,7 @@ function finish(){
   if (F.stop){ score = 0; L.push(['bad', '终止考试：' + F.stop]); }
   else {
     const c1 = [];
-    if (F.chk.size < 5) c1.push('检查仪表没看全（缺 ' + CHK.filter(c => !F.chk.has(c[0])).map(c => c[1]).join('、') + '）');
-    if (!F.chkRep) c1.push('没说检查口述');
+    if (!F.chkRep) c1.push('没做检查仪表口述');
     if (!F.open) c1.push('没做开路试验'); if (!F.short) c1.push('没做短路试验');
     if (F.open && F.short && F.measBeforeTest) c1.push('开路、短路试验要在接电机之前做');
     const c2 = iss.filter(i => i.c === 'meas').map(i => i.t);
@@ -785,9 +758,7 @@ function onTag(tag){
   if (tag === 'clipR') return tapClip(CLIP.R);
   if (tag === 'clipB') return tapClip(CLIP.B);
   if ('UVW'.includes(tag) && tag.length === 1) return tapTerm(tag);
-  if (!F.chkRep && CHK.some(c => c[0] === tag)) return doCheck(tag);
-  if (tag === 'leads' && !F.chkRep) return doCheck('leads');
-  if (tag === 'crank'){ toast('在右下的圆圈里用手指顺时针转圈 = 摇', true); return; }
+  if (tag === 'crank') return tapCrank();
   if (['case','dial','needle','cert'].includes(tag) && F.doneRep) return putBack();
   if (tag === 'motor') toast('电机接线盒里前排是 U1、V1、W1（连接片已拆，测相间）', true);
 }
@@ -795,10 +766,11 @@ function onBackwards(){ warn('摇反了：兆欧表要顺时针摇'); }
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('.sheet').style.display = 'none');
 $('btnRep').onclick = () => {
   if (mode === 'demo' || F.over) return;
-  $('repList').innerHTML = REPS.map(r => `<button class="opt" data-id="${r.id}">「${r.t}」</button>`).join('');
+  $('repList').innerHTML = REPS.map(r => `<button class="opt" data-id="${r.id}">${r.id === 'chk' ? '检查仪表口述 —— 我自己说完了' : '「' + r.t + '」'}</button>`).join('');
   $('repList').querySelectorAll('button').forEach(b => b.onclick = () => report(b.dataset.id));
   $('shRep').style.display = 'flex';
 };
+$('tip').addEventListener('click', e => { if (e.target.dataset.act === 'chk' && mode === 'prac'){ report('chk'); toast('检查 ✓', true); } });
 $('btnRec').onclick = () => { if (mode !== 'demo' && !F.over) openRec(); };
 const VSEQ = ['all', 'meter', 'dial', 'motor']; let vi = 0;
 $('btnView').onclick = () => { vi = (vi + 1) % VSEQ.length; view(VSEQ[vi]); toast(['全景', '兆欧表', '表盘特写', '电机接线盒'][vi], true); };
@@ -864,7 +836,9 @@ async function runDemo(){
 let lastT = performance.now(), tipT = 0, fpsN = 0;
 function frame(){
   const now = performance.now(), dt = Math.min(0.1, (now - lastT)/1000); lastT = now; fpsN++;
-  if (holding) padRate = Math.min(120, padRate + 50*dt); else padRate *= Math.exp(-dt*2.5);
+  if (cranking === 'run') padRate = Math.min(120, padRate + 50*dt);
+  else if (cranking === 'short'){ padRate = Math.min(40, padRate + 60*dt); if (turns - crankT0 > 0.34) cranking = null; }
+  else padRate *= Math.exp(-dt*2.5);
   if (padRate < 0.5) padRate = 0;
   const target = autoRpm ?? padRate;
   rpm += (target - rpm) * Math.min(1, dt*4);
@@ -877,11 +851,10 @@ function frame(){
   steadyT = (rpm >= 96 && rpm <= 144) ? steadyT + dt : 0;
   if (F && F.short && !F.shortWarn && CLIP.R.at === 'short' && turns - shortT0 > 1.5 && mode === 'prac'){ F.shortWarn = true; warn('短路试验只要轻摇 1/3 圈，指针到 0 就停，别一直摇'); }
   if (padOn){
-    drawPad();
     $('rpmv').textContent = Math.round(rpm);
     const ok = rpm >= 96 && rpm <= 144;
     $('rpmv').style.color = ok ? 'var(--ok)' : rpm > 144 ? 'var(--bad)' : 'var(--tx)';
-    $('rpmh').textContent = rpm < 5 ? '按住圆盘＝摇' : rpm < 96 ? '偏慢，再快点' : ok ? (stable() ? '匀速 ✓ 示数稳定' : '匀速 ✓ 等指针稳') : '太快了';
+    $('rpmh').textContent = rpm < 5 ? '点摇把＝摇' : rpm < 96 ? '偏慢，再快点' : ok ? (stable() ? '匀速 ✓ 示数稳定' : '匀速 ✓ 等指针稳') : '太快了';
   }
   if (camT){ camT.k = Math.min(1, camT.k + dt/camT.d); const e = 1 - Math.pow(1 - camT.k, 3);
     cam.position.lerpVectors(camT.p0, camT.p, e); ctl.target.lerpVectors(camT.t0, camT.t, e); if (camT.k >= 1) camT = null; }
@@ -891,10 +864,10 @@ function frame(){
   if (tipT <= 0 && F){
     tipT = 0.15;
     let h = null;
-    if (mode === 'prac'){ const s = nextStep(); $('stepno').textContent = `练习 · 第 ${s.n}/9 步`; $('tip').innerHTML = s.t; h = s.hl; }
-    else if (mode === 'exam'){ $('stepno').textContent = '考试 · 无提示'; $('tip').innerHTML = '照考场流程自己做：点模型操作、「报告」说话、「记录」填表，做完点「交卷」'; }
-    else if (mode === 'demo'){ $('stepno').textContent = '演示'; $('tip').innerHTML = cap; h = hlTag; }
-    else { $('stepno').textContent = ''; $('tip').innerHTML = cap || '选一个模式开始'; }
+    if (mode === 'prac'){ const s = nextStep(); $('stepno').textContent = `练习 · 第 ${s.n}/9 步`; if ($('tip').dataset.t !== s.t){ $('tip').dataset.t = s.t; $('tip').innerHTML = s.t; } h = s.hl; }
+    else if (mode === 'exam'){ $('stepno').textContent = '考试 · 无提示'; $('tip').dataset.t = ''; $('tip').innerHTML = '照考场流程自己做：点模型操作、点摇把摇/停、「报告」说话、「记录」填表，做完点「交卷」'; }
+    else if (mode === 'demo'){ $('stepno').textContent = '演示'; $('tip').dataset.t = ''; $('tip').innerHTML = cap; h = hlTag; }
+    else { $('stepno').textContent = ''; $('tip').dataset.t = ''; $('tip').innerHTML = cap || '选一个模式开始'; }
     $('btnRep').classList.toggle('pulse', mode === 'prac' && h === 'rep');
     $('btnRec').classList.toggle('pulse', mode === 'prac' && h === 'rec');
     if (mode === 'prac') hlTag = h;
