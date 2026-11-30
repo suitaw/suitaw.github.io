@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>兆欧表 · K1 实操</title>
+<style>
+:root{--bg:#1b1d21;--pn:#23262bf2;--ln:#3a3f46;--tx:#e8eaed;--mu:#aab1ba;--ac:#4a8cf0;--ok:#43b581;--bad:#f0645a;--warn:#f0a83a}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+#cv{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button{font:inherit;font-size:14px;color:var(--tx);background:#2c3036;border:1px solid #444a52;border-radius:10px;padding:7px 10px;white-space:nowrap}
+button:active{filter:brightness(1.3)}
+button.pri{background:#2f5d9e;border-color:#4a7cc4}
+#top{position:fixed;left:0;right:0;top:0;padding:max(8px,env(safe-area-inset-top)) 8px 8px;display:flex;gap:6px;align-items:center;background:linear-gradient(#1b1d21f0,#1b1d2100)}
+#top h1{font-size:16px;margin:0;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mode{font-size:12px;padding:2px 8px;border-radius:99px;background:#30343a;color:var(--mu)}
+#panel{position:fixed;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:10px 12px}
+#stepno{font-size:12px;color:var(--mu)}
+#tip{margin:2px 0 8px;min-height:44px}
+#tip b{color:#fff}
+#bar{display:flex;gap:6px;flex-wrap:wrap}
+#bar button{flex:1 1 auto}
+#btnRep.pulse,.pulse{animation:pl 1s infinite;border-color:#f0a83a}
+@keyframes pl{50%{box-shadow:0 0 0 4px #f0a83a66}}
+#pad{position:fixed;right:12px;width:150px;height:150px;touch-action:none;display:none;border-radius:50%;background:#23262bd8;border:1px solid var(--ln)}
+#rpm{position:fixed;right:12px;width:150px;text-align:center;font-size:13px;display:none}
+#rpm b{font-size:18px}
+#toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);max-width:88%;background:#3a2a1c;border:1px solid var(--warn);color:#ffe2b8;border-radius:10px;padding:8px 12px;font-size:14px;display:none;z-index:9}
+#toast.good{background:#1c3a2a;border-color:var(--ok);color:#c8f5dc}
+.sheet{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;z-index:8}
+.sheet>div{background:#23262b;border-radius:16px 16px 0 0;width:100%;max-height:82%;overflow:auto;padding:14px 14px max(14px,env(safe-area-inset-bottom));box-sizing:border-box}
+.sheet h2{font-size:16px;margin:0 0 8px}
+.opt{display:block;width:100%;text-align:left;white-space:normal;margin:6px 0;padding:10px 12px;line-height:1.45}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.chips button{padding:6px 10px}
+.chips button.sel{background:#2f5d9e;border-color:#4a7cc4}
+.row{margin:6px 0 2px;color:var(--mu);font-size:13px}
+#start{position:fixed;inset:0;background:#1b1d21e8;display:flex;align-items:center;justify-content:center;z-index:7}
+#start>div{width:min(360px,calc(100% - 32px))}
+#start h2{margin:0 0 4px;font-size:20px}
+#start p{color:var(--mu);margin:0 0 14px;font-size:14px}
+#start button{display:block;width:100%;text-align:left;white-space:normal;margin:8px 0;padding:12px 14px}
+#start button small{display:block;color:var(--mu);font-size:13px}
+#res li{margin:4px 0}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+#err{position:fixed;left:8px;right:8px;top:60px;color:#ffb4a8;font-size:13px;white-space:pre-wrap;z-index:20}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="top">
+  <button id="btnBack">‹ 返回</button>
+  <h1>兆欧表 测电动机相间绝缘</h1>
+  <span id="mode">—</span>
+  <button id="btnSnd">🔊</button>
+</div>
+<div id="toast"></div>
+<canvas id="pad" width="300" height="300"></canvas>
+<div id="rpm"><b id="rpmv">0</b> 转/分<br><span id="rpmh">在圈里顺时针转圈＝摇</span></div>
+<div id="panel">
+  <div id="stepno"></div>
+  <div id="tip">加载中…</div>
+  <div id="bar">
+    <button id="btnRep">🗣报告</button>
+    <button id="btnRec">📋记录</button>
+    <button id="btnView">👁视角</button>
+    <button id="btnSteps">☰步骤</button>
+    <button id="btnEnd">交卷</button>
+  </div>
+</div>
+<div class="sheet" id="shRep"><div><h2>你要说哪一句？</h2><div id="repList"></div><button class="opt" data-close>取消</button></div></div>
+<div class="sheet" id="shVal"><div><h2>指针稳定后读数：测量阻值为</h2><div class="chips" id="valChips"></div><button class="opt" data-close>取消</button></div></div>
+<div class="sheet" id="shRec"><div><h2>记录表 · 兆欧表</h2><div id="recBody"></div><button class="opt pri" id="recOk">填好了</button><button class="opt" data-close>取消</button></div></div>
+<div class="sheet" id="shSteps"><div><h2>标准流程（讲义 p23~24 + 评分表第 10 项）</h2><ol id="stepList" style="padding-left:20px;margin:0"></ol><button class="opt" data-close>关闭</button></div></div>
+<div class="sheet" id="shSel"><div><h2>货架上选一块表（被测：380V 三相异步电动机）</h2><div id="selList"></div></div></div>
+<div class="sheet" id="shRes"><div><h2 id="resT">成绩单</h2><div id="resBody"></div><button class="opt pri" id="resAgain">再来一次</button><button class="opt" data-close>在板上看看</button></div></div>
+<div id="start"><div>
+  <h2>兆欧表（摇表）</h2>
+  <p>K11-03 第 3 项：测 380V 三相异步电动机相间绝缘电阻，15 分。<br>台上这台电机绝缘好坏是随机的。</p>
+  <button id="goDemo">▶ 看演示<small>从选表到放回原处，整套自动做一遍，带口述朗读</small></button>
+  <button id="goPrac">✋ 练习<small>自己点着做，下一步会亮光圈，做错当场提醒</small></button>
+  <button id="goExam">📝 考试<small>没有提示，做完交卷，照评分表扣分</small></button>
+</div></div>
+<div id="err"></div>
+<script>addEventListener('error', e => { document.getElementById('err').textContent = '出错：' + e.message; });</script>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+const $ = id => document.getElementById(id);
+
+/* ============ 场景 ============
+   单位 mm。y 向上，桌面 y=0，考生站在 +z 一侧。
+   兆欧表外形照 ZC25-3（手摇式，表盘和接线柱在顶面，摇把在右侧）近似，不是厂家图纸尺寸。 */
+const cv = $('cv');
+const R = new THREE.WebGLRenderer({canvas:cv, antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio || 1, 2.5));
+R.toneMapping = THREE.NeutralToneMapping;
+R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+const S = new THREE.Scene(); S.background = new THREE.Color(0x1b1d21);
+const pm = new THREE.PMREMGenerator(R);
+S.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+S.environmentIntensity = 0.8;
+const cam = new THREE.PerspectiveCamera(32, 1, 10, 5000);
+const ctl = new OrbitControls(cam, cv);
+ctl.enableDamping = true; ctl.minDistance = 160; ctl.maxDistance = 3000;
+ctl.maxPolarAngle = Math.PI * 0.48;
+const key = new THREE.DirectionalLight(0xfff4e8, 1.7);
+key.position.set(-260, 620, 420); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0003; key.shadow.radius = 4;
+Object.assign(key.shadow.camera, {left:-450, right:450, top:350, bottom:-350, near:50, far:1600});
+S.add(key, new THREE.HemisphereLight(0xdfe6f0, 0x3a3530, 0.35));
+
+const P = (c, r, o={}) => new THREE.MeshPhysicalMaterial(Object.assign({color:c, roughness:r, metalness:0, clearcoat:0.15, clearcoatRoughness:0.6}, o));
+const noise = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  const d = g.createImageData(256, 256);
+  for (let i = 0; i < d.data.length; i += 4){ const v = 118 + Math.random()*22; d.data[i]=d.data[i+1]=d.data[i+2]=v; d.data[i+3]=255; }
+  g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 5); return t;
+})();
+const M = {
+  bake:  P(0x2a2320, 0.5, {bumpMap:noise, bumpScale:0.05, clearcoat:0.35}),   /* 胶木外壳 */
+  bake2: P(0x1d1816, 0.55, {bumpMap:noise, bumpScale:0.05}),
+  dark:  P(0x15161a, 0.7),
+  steel: new THREE.MeshStandardMaterial({color:0xc9ccd0, metalness:1, roughness:0.3}),
+  chrome:new THREE.MeshStandardMaterial({color:0xe8e8ea, metalness:1, roughness:0.12}),
+  brass: new THREE.MeshStandardMaterial({color:0xc9a54e, metalness:1, roughness:0.3}),
+  red:   P(0xc8241e, 0.45, {clearcoat:0.4}),
+  black: P(0x1a1a1c, 0.45, {clearcoat:0.4}),
+  white: P(0xeeeae0, 0.6),
+  glass: new THREE.MeshPhysicalMaterial({color:0xffffff, roughness:0.05, metalness:0, transparent:true, opacity:0.12, depthWrite:false, clearcoat:1}),
+  motor: P(0x5c7391, 0.5, {clearcoat:0.3, bumpMap:noise, bumpScale:0.03}),
+  motorD:P(0x4a5d77, 0.55),
+  block: P(0xd9d4c4, 0.7),
+  hit:   new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false}),
+};
+/* 桌面：绝缘垫 */
+{
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+  g.fillStyle = '#2f5e45'; g.fillRect(0,0,512,512);
+  g.strokeStyle = '#2a553e'; g.lineWidth = 3;
+  for (let i = -512; i < 1024; i += 18){ g.beginPath(); g.moveTo(i,0); g.lineTo(i+512,512); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 4); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2400, 1800), new THREE.MeshStandardMaterial({map:t, roughness:0.9}));
+  m.rotation.x = -Math.PI/2; m.receiveShadow = true; S.add(m);
+}
+function mesh(geo, mat, parent){ const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
+function textTex(draw, w, h, k=8){
+  const c = document.createElement('canvas'); c.width = w*k; c.height = h*k; const g = c.getContext('2d');
+  g.scale(k, k); draw(g, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function decal(tex, w, h, parent, opt={}){
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+    new THREE.MeshStandardMaterial({map:tex, transparent:true, roughness:opt.r ?? 0.6, polygonOffset:true, polygonOffsetFactor:-2}));
+  parent.add(m); return m;
+}
+const FONT = '"PingFang SC","Noto Sans CJK SC",system-ui,sans-serif';
+const picks = [];                       /* 能点的东西，userData.tag 区分 */
+function pickable(m, tag){ m.userData.tag = tag; picks.push(m); return m; }
+
+/* ============ 兆欧表 ============ */
+const MG = new THREE.Group(); MG.position.set(-170, 0, 10); S.add(MG);
+const MW = 200, MH = 122, MD = 140;                 /* 宽(x) 高(y) 深(z) */
+const caseM = pickable(mesh(new RoundedBoxGeometry(MW, MH, MD, 4, 9), M.bake, MG), 'case');
+caseM.position.y = MH/2;
+/* 顶面嵌一圈深色面板 */
+const topY = MH;
+const face = mesh(new RoundedBoxGeometry(MW-14, 3, MD-14, 3, 1.4), M.bake2, MG); face.position.y = topY + 0.2;
+/* 底脚 */
+for (const sx of [-1,1]) for (const sz of [-1,1]){
+  const f = mesh(new THREE.CylinderGeometry(7, 8, 5, 20), M.dark, MG); f.position.set(sx*(MW/2-20), 1.5, sz*(MD/2-20));
+}
+/* —— 表盘：顶面，前半部分；针轴在靠考生一侧，弧朝里 —— */
+const DW = 136, DD = 84, DX = -14, DZ = 18;          /* 表盘窗中心 */
+const PIV = {x:DX, z:DZ + 32};                         /* 针轴 */
+const RAD = 62;                                        /* 刻度半径 */
+const SPAN = 100 * Math.PI/180;
+const tOf = r => r === Infinity ? 1 : 0.95 * Math.log(1 + r/0.1) / Math.log(1 + 500/0.1);
+const angOf = r => (0.5 - tOf(r)) * SPAN;              /* 绕 y 正转＝往左；0Ω 在左、∞ 在右（推测，等对照实物） */
+const dialTex = textTex((g, w, h) => {
+  g.fillStyle = '#f4f1e8'; g.fillRect(0, 0, w, h);
+  const cx = PIV.x - DX + w/2, cy = PIV.z - DZ + h/2;  /* 画布 y 向下＝世界 +z */
+  g.strokeStyle = '#111'; g.fillStyle = '#111'; g.lineCap = 'round';
+  const pt = (t, r) => { const a = (t - 0.5) * SPAN; return [cx + r*Math.sin(a), cy - r*Math.cos(a)]; };
+  /* 主弧 */
+  g.lineWidth = 0.6; g.beginPath();
+  for (let i = 0; i <= 60; i++){ const [x, y] = pt(i/60, RAD); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+  /* 镜面反射带（防视差） */
+  g.fillStyle = '#c9ccd2'; g.beginPath();
+  for (let i = 0; i <= 60; i++){ const [x, y] = pt(i/60, RAD-4); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+  for (let i = 60; i >= 0; i--){ const [x, y] = pt(i/60, RAD-7); g.lineTo(x, y); } g.fill();
+  g.fillStyle = '#111';
+  const minor = [0.1,0.2,0.3,0.4,0.6,0.7,0.8,0.9,1.5,3,4,7,15,30,40,70,150,300,400];
+  for (const v of minor){ const [x1,y1] = pt(tOf(v), RAD), [x2,y2] = pt(tOf(v), RAD+3); g.lineWidth = 0.35; g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2); g.stroke(); }
+  const major = [[0,'0'],[0.5,'0.5'],[1,'1'],[2,'2'],[5,'5'],[10,'10'],[20,'20'],[50,'50'],[100,'100'],[200,'200'],[500,'500'],[Infinity,'∞']];
+  for (const [v, s] of major){
+    const t = v === Infinity ? 1 : tOf(v);
+    const [x1,y1] = pt(t, RAD), [x2,y2] = pt(t, RAD+5.5); g.lineWidth = 0.6; g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2); g.stroke();
+    const [tx, ty] = pt(t, RAD+10.5);
+    g.font = `600 ${s === '∞' ? 9 : 5.2}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, tx, ty);
+  }
+  g.font = `700 8px ${FONT}`; g.textAlign = 'center'; g.fillText('MΩ', cx, cy - 34);
+  g.font = `5px ${FONT}`; g.fillText('ZC25-3   500V', cx, cy - 25);
+  g.font = `3.6px ${FONT}`; g.fillStyle = '#444'; g.fillText('⊓ 1.0   ☆2', cx, cy - 19);
+}, DW, DD, 10);
+const dial = pickable(decal(dialTex, DW, DD, MG, {r:0.5}), 'dial');
+dial.rotation.x = -Math.PI/2; dial.position.set(DX, topY + 2.0, DZ);
+/* 表框（黑色窗框）+ 玻璃 */
+{
+  const fr = new THREE.Shape(); const w = DW/2+6, d = DD/2+6;
+  fr.moveTo(-w,-d); fr.lineTo(w,-d); fr.lineTo(w,d); fr.lineTo(-w,d); fr.lineTo(-w,-d);
+  const hole = new THREE.Path(); hole.moveTo(-DW/2,-DD/2); hole.lineTo(-DW/2,DD/2); hole.lineTo(DW/2,DD/2); hole.lineTo(DW/2,-DD/2); hole.lineTo(-DW/2,-DD/2);
+  fr.holes.push(hole);
+  const g = new THREE.ExtrudeGeometry(fr, {depth:3.5, bevelEnabled:true, bevelSize:1, bevelThickness:1, bevelSegments:2});
+  const m = mesh(g, M.dark, MG); m.rotation.x = -Math.PI/2; m.position.set(DX, topY + 1.8, DZ);
+  const gl = new THREE.Mesh(new THREE.PlaneGeometry(DW, DD), M.glass); gl.rotation.x = -Math.PI/2; gl.position.set(DX, topY + 6, DZ); MG.add(gl);
+}
+/* 指针 */
+const needle = new THREE.Group(); needle.position.set(PIV.x, topY + 3.4, PIV.z); MG.add(needle);
+{
+  const n = mesh(new THREE.BoxGeometry(0.9, 0.5, RAD + 4), M.black, needle); n.position.z = -(RAD + 4)/2 + 4;
+  const tip = mesh(new THREE.BoxGeometry(0.5, 0.5, 14), P(0x111111, 0.4), needle); tip.position.z = -RAD - 1;
+  const hub = mesh(new THREE.CylinderGeometry(3.2, 3.2, 2.2, 24), M.dark, needle);
+  const cw = mesh(new THREE.BoxGeometry(2.4, 0.8, 10), M.dark, needle); cw.position.z = 6;  /* 平衡锤 */
+  const h = pickable(new THREE.Mesh(new THREE.BoxGeometry(14, 6, RAD), M.hit), 'needle'); h.position.z = -RAD/2; needle.add(h);
+}
+let needleA = 0.15;                       /* 流比计没有游丝，不摇时针停在哪都行 */
+needle.rotation.y = needleA;
+/* —— 接线柱（顶面后排）L、G、E —— */
+const POST = {};
+for (const [name, x, mat] of [['L', -58, M.red], ['G', 0, M.black], ['E', 58, M.black]]){
+  const g = new THREE.Group(); g.position.set(x, topY, -MD/2 + 26); MG.add(g);
+  const base = mesh(new THREE.CylinderGeometry(9, 10, 4, 28), M.bake2, g); base.position.y = 2;
+  const stud = mesh(new THREE.CylinderGeometry(2.6, 2.6, 16, 16), M.brass, g); stud.position.y = 10;
+  /* 滚花帽 */
+  const capG = new THREE.CylinderGeometry(7.5, 7.5, 9, 24, 1);
+  const cap = mesh(capG, mat, g); cap.position.y = 14;
+  for (let i = 0; i < 24; i++){ const r = mesh(new THREE.BoxGeometry(1.2, 8.6, 1.2), mat, g); const a = i/24*Math.PI*2; r.position.set(Math.cos(a)*7.5, 14, Math.sin(a)*7.5); r.rotation.y = -a; }
+  const tex = textTex((c, w, h) => { c.fillStyle = '#e8e2d0'; c.font = `700 12px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name, w/2, h/2); }, 16, 14, 8);
+  const lb = decal(tex, 16, 14, MG); lb.rotation.x = -Math.PI/2; lb.position.set(x + 18, topY + 2.0, -MD/2 + 26);
+  POST[name] = g;
+}
+/* 「线路 L / 屏蔽 G / 接地 E」小字 */
+{
+  const tex = textTex((c, w, h) => { c.fillStyle = '#bdb6a2'; c.font = `5px ${FONT}`; c.textAlign = 'center';
+    c.fillText('线路', w/2-58, 4); c.fillText('屏蔽', w/2, 4); c.fillText('接地', w/2+58, 4); }, 150, 6, 10);
+  const m = decal(tex, 150, 6, MG); m.rotation.x = -Math.PI/2; m.position.set(0, topY + 2.0, -MD/2 + 8);
+}
+/* 铭牌（顶面右前） */
+{
+  const tex = textTex((c, w, h) => {
+    c.fillStyle = '#b9bcc0'; c.fillRect(0,0,w,h); c.fillStyle = '#1b1b1b';
+    c.font = `700 5.4px ${FONT}`; c.fillText('绝缘电阻表', 3, 7);
+    c.font = `4px ${FONT}`; c.fillText('型号 ZC25-3', 3, 13); c.fillText('500V  0~500MΩ', 3, 18); c.fillText('120 r/min', 3, 23);
+  }, 40, 27, 10);
+  const m = decal(tex, 40, 27, MG, {r:0.35}); m.rotation.x = -Math.PI/2; m.position.set(78, topY + 2.0, 34);
+}
+/* 合格证（前面） */
+{
+  const tex = textTex((c, w, h) => {
+    c.fillStyle = '#f7f3e6'; c.fillRect(0,0,w,h); c.strokeStyle = '#2a7a3c'; c.lineWidth = 1; c.strokeRect(1,1,w-2,h-2);
+    c.fillStyle = '#2a7a3c'; c.font = `700 6px ${FONT}`; c.textAlign = 'center'; c.fillText('合 格 证', w/2, 8);
+    c.fillStyle = '#222'; c.font = `3.6px ${FONT}`; c.textAlign = 'left';
+    c.fillText('检定日期：2026-06-15', 4, 15); c.fillText('有效期至：2027-06-14', 4, 20); c.fillText('检定员：05', 4, 25);
+  }, 44, 29, 10);
+  const m = pickable(decal(tex, 44, 29, MG, {r:0.7}), 'cert'); m.position.set(-50, 62, MD/2 + 0.3);
+}
+/* —— 摇把（右侧面）：轮毂 + 曲臂 + 手柄，绕 x 轴转 —— */
+const crank = new THREE.Group(); crank.position.set(MW/2 + 2, 62, 0); MG.add(crank);
+{
+  const hub = mesh(new THREE.CylinderGeometry(15, 17, 10, 32), M.bake2, crank); hub.rotation.z = Math.PI/2; hub.position.x = 5;
+  const cap = mesh(new THREE.CylinderGeometry(6, 6, 6, 20), M.chrome, crank); cap.rotation.z = Math.PI/2; cap.position.x = 12;
+  const arm = mesh(new RoundedBoxGeometry(7, 50, 14, 2, 3), M.chrome, crank); arm.position.set(14, -20, 0);
+  const pin = mesh(new THREE.CylinderGeometry(3, 3, 14, 16), M.steel, crank); pin.rotation.z = Math.PI/2; pin.position.set(20, -40, 0);
+  const grip = mesh(new THREE.LatheGeometry([[0,0],[7,0],[8,4],[7.5,22],[8.5,32],[0,34]].map(p => new THREE.Vector2(p[0], p[1])), 24), M.bake2, crank);
+  grip.rotation.z = -Math.PI/2; grip.position.set(24, -40, 0);
+  const h = pickable(new THREE.Mesh(new THREE.BoxGeometry(50, 100, 50), M.hit), 'crank'); h.position.set(22, -20, 0); crank.add(h);
+}
+
+/* ============ 电动机（Y2-80 量级，轴沿 z；接线盒在顶上，连接片已拆，测相间） ============ */
+const MO = new THREE.Group(); MO.position.set(170, 0, -10); S.add(MO);
+const AX = 84, BR = 60, BL = 170;                    /* 轴心高、机身半径、机身长 */
+{
+  /* 带散热筋的机身：截面画筋再拉伸 */
+  const sh = new THREE.Shape(); const N = 28;
+  for (let i = 0; i <= N*4; i++){
+    const a = i/(N*4) * Math.PI*2, k = i % 4, r = (k === 1 || k === 2) ? BR + 7 : BR;
+    const x = Math.cos(a)*r, y = Math.sin(a)*r; i ? sh.lineTo(x, y) : sh.moveTo(x, y);
+  }
+  const g = new THREE.ExtrudeGeometry(sh, {depth:BL, bevelEnabled:false, curveSegments:4});
+  const b = pickable(mesh(g, M.motor, MO), 'motor'); b.position.set(0, AX, -BL/2);
+  /* 前后端盖 */
+  const lath = pts => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), 48);
+  const fe = mesh(lath([[0,0],[BR+2,0],[BR+2,6],[BR-6,16],[24,20],[0,20]]), M.motorD, MO); fe.rotation.x = Math.PI/2; fe.position.set(0, AX, BL/2);
+  const fan = mesh(lath([[0,0],[BR+4,0],[BR+4,44],[BR-4,56],[0,58]]), M.motorD, MO); fan.rotation.x = -Math.PI/2; fan.position.set(0, AX, -BL/2);
+  /* 风罩上的通风缝 */
+  for (let i = 0; i < 16; i++){ const s = mesh(new THREE.BoxGeometry(3, 22, 2), M.dark, MO); const a = i/16*Math.PI*2;
+    s.position.set(Math.cos(a)*28, AX + Math.sin(a)*28, -BL/2 - 58.5); s.rotation.z = a + Math.PI/2; }
+  /* 轴 + 键 */
+  const sf = mesh(new THREE.CylinderGeometry(9.5, 9.5, 50, 24), M.steel, MO); sf.rotation.x = Math.PI/2; sf.position.set(0, AX, BL/2 + 42);
+  const ky = mesh(new THREE.BoxGeometry(4, 3, 30), M.steel, MO); ky.position.set(0, AX + 10, BL/2 + 48);
+  /* 底脚 */
+  for (const sz of [-1, 1]){
+    const ft = mesh(new RoundedBoxGeometry(150, 12, 28, 2, 2), M.motor, MO); ft.position.set(0, 6, sz*55);
+    const lg = mesh(new THREE.BoxGeometry(100, AX - 40, 20), M.motor, MO); lg.position.set(0, (AX - 40)/2 + 8, sz*55);
+    for (const sx of [-1,1]){ const bt = mesh(new THREE.CylinderGeometry(5, 5, 6, 6), M.steel, MO); bt.position.set(sx*62, 14, sz*55); }
+  }
+  /* 吊环 */
+  const ring = mesh(new THREE.TorusGeometry(10, 2.6, 12, 28), M.steel, MO); ring.position.set(0, AX + BR + 20, BL/2 - 26);
+  /* 铭牌 */
+  const tex = textTex((c, w, h) => { c.fillStyle = '#c7c9cc'; c.fillRect(0,0,w,h); c.fillStyle = '#111';
+    c.font = `700 4.6px ${FONT}`; c.fillText('三相异步电动机', 3, 7);
+    c.font = `3.6px ${FONT}`; c.fillText('Y2-80M2-4   0.75kW', 3, 13); c.fillText('380V  2.0A  △/Y', 3, 18); c.fillText('1390r/min  50Hz', 3, 23); }, 40, 27, 10);
+  const np = decal(tex, 40, 27, MO, {r:0.35}); np.position.set(BR + 7.6, AX - 8, 20); np.rotation.y = Math.PI/2;
+}
+/* 接线盒（顶部，盖已打开放在旁边） */
+const TB = new THREE.Group(); TB.position.set(0, AX + BR + 2, 28); MO.add(TB);
+const TERM = {};
+{
+  const box = mesh(new RoundedBoxGeometry(84, 26, 84, 2, 4), M.motor, TB); box.position.y = 8;
+  const inner = mesh(new THREE.BoxGeometry(74, 2, 74), M.dark, TB); inner.position.y = 21.2;
+  const blk = mesh(new RoundedBoxGeometry(64, 8, 50, 2, 2), M.block, TB); blk.position.y = 25;
+  /* 两排 6 个铜柱：后排 W2 U2 V2，前排 U1 V1 W1 */
+  const rows = [['W2','U2','V2', -12], ['U1','V1','W1', 12]];
+  for (const [a, b, c, z] of rows){
+    [a, b, c].forEach((nm, i) => {
+      const x = (i - 1) * 21, g = new THREE.Group(); g.position.set(x, 29, z); TB.add(g);
+      mesh(new THREE.CylinderGeometry(2.6, 2.6, 12, 14), M.brass, g).position.y = 5;
+      const nut = mesh(new THREE.CylinderGeometry(5, 5, 4, 6), M.brass, g); nut.position.y = 3;
+      const wa = mesh(new THREE.CylinderGeometry(6, 6, 0.8, 20), M.steel, g); wa.position.y = 0.6;
+      const tex = textTex((cx, w, h) => { cx.fillStyle = '#222'; cx.font = `700 6px ${FONT}`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(nm, w/2, h/2); }, 14, 7, 10);
+      const lb = decal(tex, 14, 7, TB); lb.rotation.x = -Math.PI/2; lb.position.set(x, 29.1, z + (z > 0 ? 11 : -11));
+      if (z > 0){ const h = pickable(new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 22, 12), M.hit), nm[0]); h.position.y = 6; g.add(h); }
+      TERM[nm] = g;
+    });
+  }
+  /* 电机出线（从盒底伸进去，示意） */
+  /* 拆下的 3 块连接片放在盒边 */
+  for (let i = 0; i < 3; i++){ const s = mesh(new THREE.BoxGeometry(26, 1.2, 8), M.copper ?? M.brass, MO); s.position.set(-60 + i*4, 1, 90 + i*12); s.rotation.y = 0.3*i; }
+  /* 盒盖斜靠在盒后 */
+  const lid = mesh(new RoundedBoxGeometry(86, 6, 86, 2, 3), M.motor, MO); lid.position.set(0, AX + BR + 40, -40); lid.rotation.x = -1.1;
+}
+const TERM_TAG = {U:'U1', V:'V1', W:'W1'};
+
+/* ============ 表线 + 鳄鱼夹 ============ */
+function makeClip(mat){
+  const g = new THREE.Group();                         /* 局部 -y 是夹嘴方向，+y 是尾部接线 */
+  const boot = mesh(new THREE.LatheGeometry([[0,0],[5.5,0],[6.5,8],[6,26],[3.2,34],[2.6,40]].map(p => new THREE.Vector2(p[0], p[1])), 24), mat, g);
+  boot.position.y = 4;
+  for (const s of [-1, 1]){
+    const j = mesh(new THREE.BoxGeometry(9, 22, 2), M.chrome, g); j.position.set(0, -6, s*2.6); j.rotation.x = s*0.12;
+    for (let k = 0; k < 5; k++){ const t = mesh(new THREE.BoxGeometry(8, 1.4, 1.6), M.chrome, g); t.position.set(0, -16 + k*3.4, s*1.2); }
+  }
+  const h = new THREE.Mesh(new THREE.BoxGeometry(26, 70, 26), M.hit); h.position.y = 8; g.add(h);
+  S.add(g); return {g, hit:h};
+}
+const CLIP = {
+  R:{...makeClip(M.red),   post:'L', mat:M.red,   at:'rest', rest:new THREE.Vector3(-20, 6, 110)},
+  B:{...makeClip(M.black), post:'E', mat:M.black, at:'rest', rest:new THREE.Vector3(25, 6, 135)},
+};
+pickable(CLIP.R.hit, 'clipR'); pickable(CLIP.B.hit, 'clipB');
+const wp = new THREE.Vector3();
+function postTop(name){ POST[name].getWorldPosition(wp); return wp.clone().add(new THREE.Vector3(0, 20, 0)); }
+function termTop(nm){ TERM[nm].getWorldPosition(wp); return wp.clone().add(new THREE.Vector3(0, 9, 0)); }
+function placeClip(c){
+  const g = c.g; g.rotation.set(0, 0, 0);
+  if (c.at === 'rest'){ g.position.copy(c.rest); g.rotation.set(0, c === CLIP.R ? 0.3 : -0.2, Math.PI/2); }
+  else if (c.at === 'short'){ g.position.set(c === CLIP.R ? 0 : 18, 8, 165); g.rotation.set(0, c === CLIP.R ? 0.5 : -0.5 + Math.PI, Math.PI/2); }
+  else { const p = termTop(TERM_TAG[c.at]); g.position.copy(p).add(new THREE.Vector3(0, 14, 0)); g.rotation.set(0, Math.PI/2, 0); }
+}
+function tailOf(c){ const v = new THREE.Vector3(0, 46, 0); return c.g.localToWorld(v); }
+function wireCurve(c){
+  const a = postTop(c.post), b = tailOf(c);
+  const up = new THREE.Vector3(0, 1, 0); c.g.updateMatrixWorld();
+  const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(c.g.quaternion);
+  /* 表线从接线柱往后翻过表背，沿右后角落到桌面，再拐到夹子，免得横穿表盘和摇把 */
+  const bx = MG.position.x, bz = MG.position.z, red = c === CLIP.R;
+  const pts = [a, a.clone().add(new THREE.Vector3(0, 22, -16)),
+    new THREE.Vector3(bx + MW/2 - (red ? 40 : 20), MH + 26, bz - MD/2 - (red ? 24 : 12)),
+    new THREE.Vector3(bx + MW/2 + 40 + (red ? 0 : 14), 18, bz - MD/2 - (red ? 10 : 0)),
+    new THREE.Vector3(bx + MW/2 + 70, 6, bz + (red ? -10 : 10))];
+  pts.push(b.clone().add(dir.multiplyScalar(30)), b);
+  for (const p of pts) p.y = Math.max(p.y, 4);
+  return new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+}
+function rebuildWire(c){
+  const cu = wireCurve(c);
+  if (c.w){ c.w.geometry.dispose(); c.wh.geometry.dispose(); }
+  else { c.w = mesh(new THREE.BufferGeometry(), c.mat, S); c.wh = pickable(new THREE.Mesh(new THREE.BufferGeometry(), M.hit), 'leads'); S.add(c.wh); }
+  c.w.geometry = new THREE.TubeGeometry(cu, 80, 2.4, 10, false);
+  c.wh.geometry = new THREE.TubeGeometry(cu, 30, 10, 6, false);
+}
+function updLeads(){ for (const c of Object.values(CLIP)){ placeClip(c); c.g.updateMatrixWorld(true); rebuildWire(c); } }
+MG.updateMatrixWorld(true); MO.updateMatrixWorld(true); updLeads();
+
+/* ============ 光环提示 / 视角 ============ */
+const HL = (() => {
+  const t = textTex((g, w, h) => { g.strokeStyle = '#f0a83a'; g.lineWidth = 5; g.beginPath(); g.arc(w/2, h/2, w/2 - 6, 0, Math.PI*2); g.stroke();
+    g.strokeStyle = '#ffffffaa'; g.lineWidth = 1.5; g.beginPath(); g.arc(w/2, h/2, w/2 - 11, 0, Math.PI*2); g.stroke(); }, 64, 64, 4);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({map:t, depthTest:false, transparent:true}));
+  s.renderOrder = 99; s.visible = false; S.add(s); return s;
+})();
+let hlTag = null;
+const HL_POS = {
+  case:()=>new THREE.Vector3(-170, 70, 82), dial:()=>new THREE.Vector3(-184, 128, 10), needle:()=>new THREE.Vector3(-184, 128, 30),
+  cert:()=>new THREE.Vector3(-220, 62, 82), leads:()=>CLIP.R.rest.clone().add(new THREE.Vector3(20, 10, -10)), crank:()=>new THREE.Vector3(-40, 40, 10),
+  clipR:()=>CLIP.R.g.position.clone(), clipB:()=>CLIP.B.g.position.clone(),
+  U:()=>termTop('U1'), V:()=>termTop('V1'), W:()=>termTop('W1'), meter:()=>new THREE.Vector3(-170, 90, 40),
+};
+function hl(tag){ hlTag = tag; }
+const VIEWS = {                 /* 目标点、仰角、水平方位、要装下的宽度(mm) */
+  all:  {t:[0, 60, 40],     el:48, az:0,   w:600},
+  meter:{t:[-160, 80, 30],  el:52, az:8,   w:270},
+  dial: {t:[-184, 122, 10], el:70, az:0,   w:175},
+  motor:{t:[175, 150, 30],  el:50, az:-12, w:250},
+  table:{t:[-60, 40, 90],   el:55, az:0,   w:420},
+};
+let camT = null;
+/* 竖屏横向视野窄，按宽高比把镜头往后拉 */
+function camFor(name){
+  const v = VIEWS[name], T = new THREE.Vector3(...v.t);
+  const vf = cam.fov*Math.PI/180, hf = 2*Math.atan(Math.tan(vf/2)*cam.aspect);
+  const d = Math.max(v.w/2/Math.tan(hf/2), v.w*0.75/2/Math.tan(vf/2)) * 1.08;
+  const el = v.el*Math.PI/180, az = v.az*Math.PI/180;
+  return [T.clone().add(new THREE.Vector3(Math.sin(az)*Math.cos(el), Math.sin(el), Math.cos(az)*Math.cos(el)).multiplyScalar(d)), T];
+}
+let curView = 'all';
+function view(name, dur=0.7){ curView = name; const [p, T] = camFor(name); camT = {p0:cam.position.clone(), t0:ctl.target.clone(), p, t:T, k:0, d:dur}; }
+
+/* ============ 摇把：屏幕右下圆盘里顺时针转圈 ============ */
+const pad = $('pad'), pg = pad.getContext('2d');
+let padOn = false, padLast = null, padAng = 0, padRate = 0;       /* padRate：手指给的转速（转/分） */
+let rpm = 0, crankAng = 0, autoRpm = null;
+function showPad(on){
+  padOn = on; pad.style.display = $('rpm').style.display = on ? 'block' : 'none';
+  layoutPad();
+}
+function layoutPad(){
+  const ph = $('panel').getBoundingClientRect().height;
+  pad.style.bottom = (ph + 22) + 'px'; $('rpm').style.bottom = (ph + 176) + 'px';
+}
+function drawPad(){
+  const w = 300, c = w/2; pg.clearRect(0, 0, w, w);
+  pg.strokeStyle = '#555c66'; pg.lineWidth = 3; pg.beginPath(); pg.arc(c, c, 110, 0, Math.PI*2); pg.stroke();
+  /* 顺时针箭头 */
+  pg.strokeStyle = '#8a929c'; pg.lineWidth = 4; pg.beginPath(); pg.arc(c, c, 128, -2.6, -1.2); pg.stroke();
+  const a = -1.2, x = c + 128*Math.cos(a), y = c + 128*Math.sin(a);
+  pg.fillStyle = '#8a929c'; pg.beginPath(); pg.moveTo(x + 12, y + 2); pg.lineTo(x - 6, y - 10); pg.lineTo(x - 4, y + 12); pg.fill();
+  const hx = c + 110*Math.cos(crankAng), hy = c + 110*Math.sin(crankAng);
+  pg.strokeStyle = '#c9ccd0'; pg.lineWidth = 10; pg.beginPath(); pg.moveTo(c, c); pg.lineTo(hx, hy); pg.stroke();
+  pg.fillStyle = '#3a2f2a'; pg.beginPath(); pg.arc(hx, hy, 26, 0, Math.PI*2); pg.fill();
+  pg.strokeStyle = '#f0a83a'; pg.lineWidth = 3; pg.stroke();
+  pg.fillStyle = '#c9ccd0'; pg.beginPath(); pg.arc(c, c, 14, 0, Math.PI*2); pg.fill();
+}
+pad.addEventListener('pointerdown', e => { pad.setPointerCapture(e.pointerId); padLast = null; padMove(e); });
+pad.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') padMove(e); });
+pad.addEventListener('pointerup', () => padLast = null); pad.addEventListener('pointercancel', () => padLast = null);
+function padMove(e){
+  const r = pad.getBoundingClientRect(), x = e.clientX - r.left - r.width/2, y = e.clientY - r.top - r.height/2;
+  if (Math.hypot(x, y) < 12) return;
+  const a = Math.atan2(y, x), t = performance.now()/1000;
+  if (padLast){
+    let d = a - padLast.a; if (d > Math.PI) d -= Math.PI*2; if (d < -Math.PI) d += Math.PI*2;
+    const dt = Math.max(t - padLast.t, 0.008);
+    if (d < -0.02) { if (!padLast.warned){ padLast.warned = true; onBackwards(); } }
+    else { const inst = Math.max(0, d)/dt/(Math.PI*2)*60; padRate = padRate*0.7 + Math.min(inst, 260)*0.3; crankAng += Math.max(0, d); turns += Math.max(0, d)/(Math.PI*2); }
+    padLast = {a, t, warned:padLast.warned};
+  } else padLast = {a, t};
+}
+let turns = 0;                              /* 累计摇了多少圈（短路试验用） */
+
+/* ============ 电路：兆欧表看到的电阻 ============ */
+let MOTOR = null;                           /* {ok, R:{UV,VW,WU}} 单位 MΩ */
+function newMotor(){
+  const ok = Math.random() < 0.5;
+  const R = {UV:Infinity, VW:Infinity, WU:Infinity};
+  if (!ok){ const k = ['UV','VW','WU'][Math.floor(Math.random()*3)]; R[k] = 0.2; }
+  MOTOR = {ok, R};
+}
+function pairKey(a, b){ const s = a + b; return {UV:'UV',VU:'UV',VW:'VW',WV:'VW',WU:'WU',UW:'WU'}[s]; }
+function seenR(){
+  const r = CLIP.R.at, b = CLIP.B.at;
+  if (r === 'short' && b === 'short') return 0;
+  if ('UVW'.includes(r) && 'UVW'.includes(b) && r.length === 1 && b.length === 1){ return r === b ? 0 : MOTOR.R[pairKey(r, b)]; }
+  return Infinity;
+}
+let steadyT = 0;
+function stable(){ return steadyT > 1.5 && Math.abs(angOf(seenR()) - needleA) < 0.012; }
+
+/* ============ 流程状态 ============ */
+const CHK = [                               /* 检查口述（老师口述纸版），每样点一下 */
+  ['case',  '外观完好无破损'], ['dial', '表盘清晰'], ['needle', '指针无弯曲无变形'],
+  ['leads', '表线完好无破损'], ['cert', '有合格证，检测日期在有效期范围内']];
+const REPS = [
+  {id:'sel',   t:'报告考官，根据设备电压我选择 500 伏兆欧表'},
+  {id:'chk',   t:'外观完好无破损，表盘清晰，指针无弯曲无变形，表线完好无破损，有合格证，检测日期在有效期范围内，可以正常使用'},
+  {id:'open',  t:'我以每分钟 120 次频率进行测试，指针指向无穷大，开路实验正常'},
+  {id:'short', t:'短路实验正常'},
+  {id:'meas',  t:'报告考官：由慢至快进行摇动，逐步达到每分钟 120 转的匀速状态，待示数稳定后读取数据，测量阻值为……'},
+  {id:'done',  t:'操作完毕'}];
+const PAIRS = [['UV','U','V','A-B'], ['VW','V','W','B-C'], ['WU','W','U','C-A']];   /* 黑夹先接第一个，红夹接第二个 */
+const VALS = ['∞','500','200','100','50','20','10','5','2','1','0.5','0.2','0'];
+const vNum = s => s === '∞' ? Infinity : +s;
+const fmtR = r => r === Infinity ? '∞' : r + ' MΩ';
+let mode = null, F, iss, held = null, shortT0 = 0, lastMoveT = 0;
+function reset(){
+  F = {sel:false, selRep:false, chk:new Set(), chkRep:false, open:false, short:false, meas:{}, measBeforeTest:false,
+       rec:null, doneRep:false, back:false, over:false, stop:null, shortWarn:false};
+  iss = []; held = null; turns = 0; padRate = 0; rpm = 0; autoRpm = null;
+  CLIP.R.at = CLIP.B.at = 'rest'; updLeads(); newMotor();
+  needleA = 0.15 + Math.random()*0.3;
+}
+function issue(c, t){ if (!iss.some(i => i.t === t)) iss.push({c, t}); }
+let toastT;
+function toast(t, good){ const el = $('toast'); el.textContent = t; el.className = good ? 'good' : ''; el.style.display = 'block';
+  clearTimeout(toastT); toastT = setTimeout(() => el.style.display = 'none', good ? 1600 : 3200); }
+function warn(t){ if (mode === 'prac' || mode === 'demo') toast(t); }
+
+/* —— 声音 —— */
+let snd = true;
+$('btnSnd').onclick = () => { snd = !snd; $('btnSnd').textContent = snd ? '🔊' : '🔇'; if (!snd) speechSynthesis.cancel(); };
+function speak(t){
+  return new Promise(res => {
+    const done = () => res(); const tm = setTimeout(done, 1200 + t.length*230);
+    if (!snd || !window.speechSynthesis){ return; }
+    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/……$/, '')); u.lang = 'zh-CN'; u.rate = 1.1;
+    u.onend = () => { clearTimeout(tm); setTimeout(done, 250); }; speechSynthesis.speak(u);
+  });
+}
+
+/* —— 现在该做哪一步（练习提示 / 演示字幕都用它） —— */
+function pairOn(){ const r = CLIP.R.at, b = CLIP.B.at; return (r.length === 1 && b.length === 1 && r !== b) ? pairKey(b, r) : null; }
+function nextStep(){
+  if (!F.sel) return {n:1, t:'到货架<b>选表</b>：被测是 380V 电动机', hl:null};
+  if (!F.selRep) return {n:1, t:'点「报告」说出你选了几伏的表', hl:'rep'};
+  const miss = CHK.find(([k]) => !F.chk.has(k));
+  if (miss) return {n:2, t:`检查仪表：点<b>${{case:'外壳',dial:'表盘',needle:'指针',leads:'表线',cert:'合格证'}[miss[0]]}</b>看一眼（${F.chk.size}/5）`, hl:miss[0]};
+  if (!F.chkRep) return {n:2, t:'5 处都看过了，点「报告」把检查口述连起来说', hl:'rep'};
+  if (!F.open){
+    if (CLIP.R.at !== 'rest' || CLIP.B.at !== 'rest') return {n:3, t:'开路试验要两夹<b>分开、悬空</b>：点一下夹子放回桌上', hl:CLIP.R.at !== 'rest' ? 'clipR' : 'clipB'};
+    if (!stable() || seenR() !== Infinity) return {n:3, t:'<b>开路试验</b>：在右下圆圈里<b>顺时针</b>转圈摇，由慢到快稳在 <b>120 转/分</b>，看指针到 ∞', hl:'crank', pad:1};
+    return {n:3, t:'指针稳在 ∞ 了 —— 边摇边点「报告」', hl:'rep'};
+  }
+  if (!F.short){
+    if (!(CLIP.R.at === 'short')) return {n:4, t:'<b>短路试验</b>：先点<b>红夹</b>，再点<b>黑夹</b>，让两夹碰在一起', hl:held === CLIP.R ? 'clipB' : 'clipR'};
+    if (!(turns - shortT0 > 0.25 && Math.abs(needleA - angOf(0)) < 0.03)) return {n:4, t:'<b>轻轻摇 1/3 圈</b>，指针一到 0 就停', hl:'crank', pad:1};
+    return {n:4, t:'指针到 0 了，点「报告」', hl:'rep'};
+  }
+  if (CLIP.R.at === 'short') return {n:4, t:'点一下夹子，把两夹<b>分开</b>', hl:'clipR'};
+  for (const [k, a, b, ab] of PAIRS){
+    const m = F.meas[k];
+    if (m && m.off) continue;
+    if (!m){
+      const cur = pairOn();
+      if (cur && cur !== k) return {n:5, t:'夹子接错相了，先取下（先红后黑）', hl:'clipR'};
+      if (CLIP.B.at !== a){
+        if (held !== CLIP.B) return {n:5, t:`测 <b>${a}-${b}</b>（${ab}）：<b>先黑</b> —— 点黑夹`, hl:'clipB'};
+        return {n:5, t:`点电机接线盒里的 <b>${a}1</b>`, hl:a};
+      }
+      if (CLIP.R.at !== b){
+        if (held !== CLIP.R) return {n:5, t:`<b>后红</b> —— 点红夹`, hl:'clipR'};
+        return {n:5, t:`点 <b>${b}1</b>`, hl:b};
+      }
+      if (!stable()) return {n:6, t:`<b>由慢至快</b>摇到 120 转/分并保持，等指针不动（${ab}）`, hl:'crank', pad:1};
+      return {n:6, t:'示数稳定了，<b>边摇边</b>点「报告」读数', hl:'rep'};
+    }
+    if (CLIP.R.at !== 'rest') return {n:7, t:`取表夹：<b>先红</b> —— 点红夹`, hl:'clipR'};
+    if (CLIP.B.at !== 'rest') return {n:7, t:`<b>后黑</b> —— 点黑夹`, hl:'clipB'};
+  }
+  if (!F.rec) return {n:8, t:'三组都测完了，点「记录」填记录表', hl:'rec'};
+  if (!F.doneRep) return {n:9, t:'点「报告」说「操作完毕」', hl:'rep'};
+  if (!F.back) return {n:9, t:'点兆欧表，<b>放置原处</b>', hl:'meter'};
+  return {n:9, t:'做完了', hl:null};
+}
+const STEP_TXT = ['选表并报告（选错终止考试）', '检查仪表 5 处 + 检查口述', '开路试验：两夹分开摇到 120 转，指针 ∞', '短路试验：两夹相碰轻摇 1/3 圈，指针 0',
+  '接表夹先黑后红（U-V、V-W、W-U 三组）', '由慢至快摇到 120 转匀速，示数稳定后报告读数', '取表夹先红后黑', '填记录表：电压等级、温度、湿度、三组读数、判断', '「操作完毕」，放置原处'];
+$('stepList').innerHTML = STEP_TXT.map(s => `<li>${s}</li>`).join('');
+
+/* ============ 动作（练习/考试点出来的，演示也调这些） ============ */
+function doSelect(ok){
+  $('shSel').style.display = 'none';
+  if (!ok){
+    if (mode === 'exam'){ F.stop = '选错了表（380V 电动机要选 500V 兆欧表）'; finish(); return; }
+    warn('380V 的电动机用 500V 兆欧表。2500V 是测高压设备的，会把低压电机绝缘打坏 —— 考试里选错直接终止'); openSel(); return;
+  }
+  F.sel = true; showPad(true); view('meter');
+}
+function openSel(){
+  $('selList').innerHTML = [['500V 兆欧表 ZC25-3（0~500MΩ）', 1], ['2500V 兆欧表 ZC11D-10（0~10000MΩ）', 0], ['接地电阻测试仪 ZC-8', 0]]
+    .sort(() => Math.random() - 0.5).map(([t, ok]) => `<button class="opt" data-ok="${ok}">${t}</button>`).join('');
+  $('shSel').style.display = 'flex';
+  $('selList').querySelectorAll('button').forEach(b => b.onclick = () => doSelect(b.dataset.ok === '1'));
+}
+function doCheck(tag){
+  const it = CHK.find(c => c[0] === tag); if (!it) return;
+  if (F.chkRep){ return; }
+  F.chk.add(tag); toast(`「${it[1]}」`, true);
+}
+function setClip(c, at){
+  const other = c === CLIP.R ? CLIP.B : CLIP.R;
+  const wasT = c.at.length === 1, willT = at.length === 1;
+  if (willT && !wasT && c === CLIP.R && other.at.length !== 1){ issue('meas', '接表夹顺序错了：要先黑后红'); warn('要先接黑夹（E 端），再接红夹（L 端）'); }
+  if (wasT && !willT && c === CLIP.B && other.at.length === 1){ issue('meas', '取表夹顺序错了：要先红后黑'); warn('取的时候反过来：先取红夹，再取黑夹'); }
+  if (wasT && !willT){ const k = pairKey(c.at, other.at); if (k && F.meas[k]) F.meas[k].half = true; }
+  c.at = at;
+  for (const m of Object.values(F.meas)) if (m.half && CLIP.R.at === 'rest' && CLIP.B.at === 'rest') m.off = true;
+  updLeads();
+}
+function tapClip(c){
+  const other = c === CLIP.R ? CLIP.B : CLIP.R;
+  if (!F.chkRep && !F.chk.has('leads') && F.sel){ doCheck('leads'); return; }
+  if (c.at === 'short'){ CLIP.R.at = CLIP.B.at = 'rest'; held = null; updLeads(); return; }
+  if (c.at !== 'rest'){ held = null; setClip(c, 'rest'); return; }
+  if (held === c){ held = null; return; }
+  if (held === other && other.at === 'rest'){ CLIP.R.at = CLIP.B.at = 'short'; held = null; shortT0 = turns; updLeads(); return; }
+  held = c; toast(`拿起${c === CLIP.R ? '红' : '黑'}夹，再点要夹的地方`, true);
+}
+function tapTerm(t){
+  if (!held){ warn('先点一个表夹，再点接线柱'); return; }
+  const c = held; held = null;
+  if ((c === CLIP.R ? CLIP.B : CLIP.R).at === t){ warn('两个夹子夹在同一个柱上测不出相间绝缘'); }
+  if (!F.open || !F.short) F.measBeforeTest = true;
+  setClip(c, t);
+}
+function report(id){
+  $('shRep').style.display = 'none';
+  const t = REPS.find(r => r.id === id).t;
+  if (id !== 'meas') speak(t);
+  if (id === 'sel'){ if (F.sel) F.selRep = true; return; }
+  if (id === 'chk'){
+    if (!F.sel) return warn('先选表');
+    if (F.chk.size < 5){ const miss = CHK.filter(c => !F.chk.has(c[0])).map(c => c[1]).join('、'); warn('还没看：' + miss); if (mode !== 'exam') return; }
+    F.chkRep = true; return;
+  }
+  if (id === 'open'){
+    if (seenR() === Infinity && stable() && Math.abs(needleA - angOf(Infinity)) < 0.03 && CLIP.R.at === 'rest'){ F.open = true; toast('开路试验 ✓', true); }
+    else warn('还不能这么报：两夹分开、摇稳在 120 转、指针停在 ∞ 才算开路试验正常');
+    return;
+  }
+  if (id === 'short'){
+    if (CLIP.R.at === 'short' && Math.abs(needleA - angOf(0)) < 0.03){ F.short = true; toast('短路试验 ✓', true); }
+    else warn('两夹相碰、轻摇到指针指 0，才能报短路试验正常');
+    return;
+  }
+  if (id === 'meas'){
+    const k = pairOn();
+    if (!k) return warn('表夹还没接到电机两相上');
+    measCtx = {k, st:stable(), rpm};
+    if (!measCtx.st) warn('示数还没稳（要稳在 96~144 转/分摇 1.5 秒以上、指针不再动）');
+    openVals(); return;
+  }
+  if (id === 'done'){ F.doneRep = true; return; }
+}
+let measCtx = null;
+function openVals(){
+  $('valChips').innerHTML = VALS.map(v => `<button data-v="${v}">${v === '∞' ? '∞' : v + ' MΩ'}</button>`).join('');
+  $('shVal').style.display = 'flex';
+  $('valChips').querySelectorAll('button').forEach(b => b.onclick = () => readVal(b.dataset.v));
+}
+function readVal(v){
+  $('shVal').style.display = 'none';
+  const {k, st} = measCtx, real = MOTOR.R[k];
+  speak(REPS[4].t.replace('……', v === '∞' ? '无穷大' : v + ' 兆欧'));
+  F.meas[k] = {v:vNum(v), st, ok:vNum(v) === real};
+  if (!st) issue('meas', '有一组没等摇到 120 转匀速、示数稳定就读数');
+  if (mode === 'prac') { if (vNum(v) === real) toast('读数对 ✓', true); else warn(`读错了：指针指的是 ${fmtR(real)}。看指针尖落在哪两条刻度之间`); }
+}
+function openRec(){
+  const ch = (name, opts) => `<div class="row">${name}</div><div class="chips" data-f="${name}">${opts.map(o => `<button>${o}</button>`).join('')}</div>`;
+  const vs = VALS.map(v => v === '∞' ? '∞' : v + ' MΩ');
+  $('recBody').innerHTML = ch('电压等级（含单位）', ['250V','500V','1000V','2500V']) + ch('温度（含单位）', ['20','20℃','25℃']) + ch('湿度（含单位）', ['80','≤80%','≥80%'])
+    + PAIRS.map(p => ch(`${p[3]} 测量值（${p[0][0]}-${p[0][1]}）`, vs)).join('') + ch('绝缘状态判断结论', ['□ 绝缘合格','□ 绝缘不合格']);
+  $('recBody').querySelectorAll('.chips').forEach(c => c.querySelectorAll('button').forEach(b => b.onclick = () => { c.querySelectorAll('button').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); }));
+  $('shRec').style.display = 'flex';
+}
+$('recOk').onclick = () => {
+  const got = [...$('recBody').querySelectorAll('.chips')].map(c => c.querySelector('.sel')?.textContent ?? null);
+  const want = ['500V', '20℃', '≤80%', ...PAIRS.map(p => fmtR(MOTOR.R[p[0]]).replace(' MΩ', '') === '∞' ? '∞' : fmtR(MOTOR.R[p[0]])), MOTOR.ok ? '□ 绝缘合格' : '□ 绝缘不合格'];
+  const names = ['电压等级', '温度', '湿度', 'A-B', 'B-C', 'C-A', '判断结论'];
+  const bad = names.filter((n, i) => got[i] !== want[i]);
+  F.rec = {bad, want, got, names};
+  $('shRec').style.display = 'none';
+  if (mode === 'prac'){ bad.length ? warn('记录表错了：' + bad.map(n => `${n} 应为 ${want[names.indexOf(n)]}`).join('；')) : toast('记录表 ✓', true); }
+};
+function putBack(){
+  if (!F.doneRep && mode === 'prac') return warn('先报告「操作完毕」');
+  F.back = true; finish();
+}
+
+/* ============ 评分（评分表第 10 项，15 分） ============ */
+function finish(){
+  if (F.over) return; F.over = true; held = null; autoRpm = null; hl(null);
+  const L = [];
+  let score = 15;
+  if (F.stop){ score = 0; L.push(['bad', '终止考试：' + F.stop]); }
+  else {
+    const c1 = [];
+    if (F.chk.size < 5) c1.push('检查仪表没看全（缺 ' + CHK.filter(c => !F.chk.has(c[0])).map(c => c[1]).join('、') + '）');
+    if (!F.chkRep) c1.push('没说检查口述');
+    if (!F.open) c1.push('没做开路试验'); if (!F.short) c1.push('没做短路试验');
+    if (F.open && F.short && F.measBeforeTest) c1.push('开路、短路试验要在接电机之前做');
+    const c2 = iss.filter(i => i.c === 'meas').map(i => i.t);
+    const done = PAIRS.filter(p => F.meas[p[0]]);
+    if (done.length < 3) c2.push(`三相要测 A-B、B-C、C-A 三组，只测了 ${done.length} 组`);
+    const c3 = [];
+    for (const p of done) if (!F.meas[p[0]].ok) c3.push(`${p[3]} 报的读数不对（实际 ${fmtR(MOTOR.R[p[0]])}，你报 ${fmtR(F.meas[p[0]].v)}）`);
+    if (!F.rec) c3.push('没填记录表');
+    else if (F.rec.bad.length) c3.push('记录表错：' + F.rec.bad.map(n => `${n} 应为 ${F.rec.want[F.rec.names.indexOf(n)]}`).join('；'));
+    for (const [nm, good, arr] of [['未检查仪表或未做开路、短路试验', '检查仪表、开路和短路试验', c1], ['未按规范测量', '按规范测量', c2], ['记录的测量结果错误或判断绝缘状态错误', '记录和判断', c3]]){
+      if (arr.length){ score -= 5; L.push(['bad', `−5　${nm}`]); arr.forEach(t => L.push(['', '　· ' + t])); }
+      else L.push(['ok', `✓　${good}`]);
+    }
+    if (!F.selRep) L.push(['', '提醒：选完表要报告「报告考官，根据设备电压我选择 500 伏兆欧表」']);
+    if (!F.doneRep) L.push(['', '提醒：最后要说「操作完毕」']);
+    if (!F.back) L.push(['', '提醒：兆欧表要放回原处（整理工器具另算 2 分）']);
+  }
+  $('resT').textContent = `成绩单　${score} / 15${F.stop ? '（终止）' : ''}`;
+  $('resBody').innerHTML = `<p style="margin:0 0 6px;color:var(--mu)">这台电机：${MOTOR.ok ? '绝缘合格（三组都是 ∞）' : '绝缘不合格（' + PAIRS.filter(p => MOTOR.R[p[0]] !== Infinity).map(p => p[3] + ' 只有 ' + fmtR(MOTOR.R[p[0]])).join('、') + '，< 0.5MΩ）'}</p><ul id="res" style="padding-left:18px;margin:0">`
+    + L.map(([c, t]) => `<li class="${c}">${t}</li>`).join('') + '</ul>';
+  $('shRes').style.display = 'flex';
+}
+$('resAgain').onclick = () => { $('shRes').style.display = 'none'; $('start').style.display = 'flex'; showPad(false); view('all'); };
+
+/* ============ 点击 ============ */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let downP = null;
+cv.addEventListener('pointerdown', e => { downP = {x:e.clientX, y:e.clientY, t:performance.now()}; });
+cv.addEventListener('pointerup', e => {
+  if (!downP) return; const d = Math.hypot(e.clientX - downP.x, e.clientY - downP.y), dt = performance.now() - downP.t; downP = null;
+  if (d > 9 || dt > 600 || mode === 'demo' || !mode || F.over) return;
+  ndc.set(e.clientX/innerWidth*2 - 1, -e.clientY/innerHeight*2 + 1); ray.setFromCamera(ndc, cam);
+  const hit = ray.intersectObjects(picks, false)[0]; if (!hit) return;
+  onTag(hit.object.userData.tag);
+});
+function onTag(tag){
+  if (!F.sel){ openSel(); return; }
+  if (tag === 'clipR') return tapClip(CLIP.R);
+  if (tag === 'clipB') return tapClip(CLIP.B);
+  if ('UVW'.includes(tag) && tag.length === 1) return tapTerm(tag);
+  if (!F.chkRep && CHK.some(c => c[0] === tag)) return doCheck(tag);
+  if (tag === 'leads' && !F.chkRep) return doCheck('leads');
+  if (tag === 'crank'){ toast('在右下的圆圈里用手指顺时针转圈 = 摇', true); return; }
+  if (['case','dial','needle','cert'].includes(tag) && F.doneRep) return putBack();
+  if (tag === 'motor') toast('电机接线盒里前排是 U1、V1、W1（连接片已拆，测相间）', true);
+}
+function onBackwards(){ warn('摇反了：兆欧表要顺时针摇'); }
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('.sheet').style.display = 'none');
+$('btnRep').onclick = () => {
+  if (mode === 'demo' || F.over) return;
+  $('repList').innerHTML = REPS.map(r => `<button class="opt" data-id="${r.id}">「${r.t}」</button>`).join('');
+  $('repList').querySelectorAll('button').forEach(b => b.onclick = () => report(b.dataset.id));
+  $('shRep').style.display = 'flex';
+};
+$('btnRec').onclick = () => { if (mode !== 'demo' && !F.over) openRec(); };
+const VSEQ = ['all', 'meter', 'dial', 'motor']; let vi = 0;
+$('btnView').onclick = () => { vi = (vi + 1) % VSEQ.length; view(VSEQ[vi]); toast(['全景', '兆欧表', '表盘特写', '电机接线盒'][vi], true); };
+$('btnSteps').onclick = () => $('shSteps').style.display = 'flex';
+$('btnEnd').onclick = () => { if (mode === 'demo'){ demoStop = true; return; } if (mode && !F.over) finish(); };
+$('btnBack').onclick = () => { location.href = 'k1.html'; };
+function begin(m){
+  mode = m; reset(); $('start').style.display = 'none';
+  $('mode').textContent = {demo:'演示', prac:'练习', exam:'考试'}[m];
+  $('btnEnd').textContent = m === 'demo' ? '停止' : '交卷';
+  view('all');
+  if (m === 'demo') runDemo(); else openSel();
+}
+$('goDemo').onclick = () => begin('demo'); $('goPrac').onclick = () => begin('prac'); $('goExam').onclick = () => begin('exam');
+
+/* ============ 演示（A+B 里的 B）：同一套动作自动做一遍 ============ */
+let demoStop = false;
+const sleep = s => new Promise((res, rej) => setTimeout(() => demoStop ? rej('stop') : res(), s*1000));
+let cap = '';
+async function say(t, sec){ cap = t; await Promise.all([speak(t.replace(/<[^>]+>|「|」/g, '')), sleep(sec || 0.8)]); }
+async function crankUntil(target, cond, max=8){
+  autoRpm = 0; const t0 = performance.now();
+  while (!cond() && performance.now() - t0 < max*1000){ autoRpm = Math.min(target, autoRpm + 4); await sleep(0.05); }
+}
+async function stopCrank(){ while (autoRpm > 0){ autoRpm = Math.max(0, autoRpm - 10); await sleep(0.05); } autoRpm = null; }
+async function runDemo(){
+  demoStop = false;
+  try {
+    await say('被测是 380 伏电动机 —— 到货架选 <b>500 伏兆欧表</b>', 1.2);
+    doSelect(true); hl('meter');
+    await say('「报告考官，根据设备电压我选择 500 伏兆欧表」'); F.selRep = true;
+    for (const [k, t] of CHK){ hl(k); await say(`检查：<b>${t}</b>`, 0.4); F.chk.add(k); }
+    hl(null); await say(`「${REPS[1].t}」`); F.chkRep = true;
+    view('dial'); await say('<b>开路试验</b>：两夹分开，顺时针由慢到快摇到每分钟 120 转', 0.3);
+    await crankUntil(120, () => stable());
+    await say(`指针指向 ∞ ——「${REPS[2].t}」`); F.open = true; await stopCrank();
+    view('table'); await say('<b>短路试验</b>：红夹、黑夹碰在一起', 0.3);
+    CLIP.R.at = CLIP.B.at = 'short'; shortT0 = turns; updLeads(); await sleep(0.8);
+    view('dial'); await say('轻轻摇 1/3 圈，指针一到 0 就停', 0.2);
+    await crankUntil(40, () => turns - shortT0 > 0.34, 4); await stopCrank(); await sleep(0.6);
+    await say('「短路实验正常」'); F.short = true;
+    CLIP.R.at = CLIP.B.at = 'rest'; updLeads();
+    for (const [k, a, b, ab] of PAIRS){
+      view('motor'); await say(`测 <b>${a}-${b}</b>（${ab}）：先黑后红 —— 黑夹接 ${a}1`, 0.3);
+      setClip(CLIP.B, a); await sleep(0.7); await say(`红夹接 ${b}1`, 0.2); setClip(CLIP.R, b); await sleep(0.7);
+      view('dial'); cap = '由慢至快摇到 120 转匀速，等示数稳定'; await crankUntil(120, () => stable());
+      const v = MOTOR.R[k] === Infinity ? '∞' : String(MOTOR.R[k]);
+      measCtx = {k, st:true, rpm}; await say(`读数：<b>${fmtR(MOTOR.R[k])}</b>`, 0.2);
+      await speak(REPS[4].t.replace('……', v === '∞' ? '无穷大' : v + ' 兆欧'));
+      F.meas[k] = {v:vNum(v), st:true, ok:true};
+      view('motor'); await say('取表夹：<b>先红后黑</b>', 0.3);
+      setClip(CLIP.R, 'rest'); await sleep(0.5); setClip(CLIP.B, 'rest'); await stopCrank(); await sleep(0.4);
+    }
+    view('all');
+    const vals = PAIRS.map(p => `${p[3]} ${fmtR(MOTOR.R[p[0]])}`).join('，');
+    await say(`记录：500V、20℃、≤80%；${vals}；${MOTOR.ok ? '都 ≥ 0.5MΩ → <b>绝缘合格</b>' : '有一组 < 0.5MΩ → <b>绝缘不合格</b>'}`, 2.5);
+    await say('「操作完毕」，表放回原处', 0.6);
+    cap = '演示完了。点「‹ 返回」旁边的模式，或交卷按钮旁的步骤看流程'; mode = null; $('start').style.display = 'flex';
+  } catch(e){ autoRpm = null; speechSynthesis.cancel(); if (e !== 'stop') throw e; mode = null; $('start').style.display = 'flex'; }
+}
+
+/* ============ 主循环 ============ */
+let lastT = performance.now(), tipT = 0, fpsN = 0;
+pad.addEventListener('pointermove', () => lastMoveT = performance.now());
+function frame(){
+  const now = performance.now(), dt = Math.min(0.1, (now - lastT)/1000); lastT = now; fpsN++;
+  if (now - lastMoveT > 120) padRate *= Math.exp(-dt*3);
+  const target = autoRpm ?? padRate;
+  rpm += (target - rpm) * Math.min(1, dt*4);
+  if (rpm < 0.5) rpm = 0;
+  if (autoRpm != null){ const d = rpm/60*Math.PI*2*dt; crankAng += d; turns += d/(Math.PI*2); }
+  crank.rotation.x = -crankAng;
+  /* 指针：发电机转起来才有转矩，转得越快跟得越快 */
+  if (rpm > 12){ const k = 5*Math.min(1, rpm/100)*(seenR() === 0 ? 4 : 1); needleA += (angOf(seenR()) - needleA) * Math.min(1, dt*k); }
+  needle.rotation.y = needleA;
+  steadyT = (rpm >= 96 && rpm <= 144) ? steadyT + dt : 0;
+  if (F && F.short && !F.shortWarn && CLIP.R.at === 'short' && turns - shortT0 > 1.5 && mode === 'prac'){ F.shortWarn = true; warn('短路试验只要轻摇 1/3 圈，指针到 0 就停，别一直摇'); }
+  if (padOn){
+    drawPad();
+    $('rpmv').textContent = Math.round(rpm);
+    const ok = rpm >= 96 && rpm <= 144;
+    $('rpmv').style.color = ok ? 'var(--ok)' : rpm > 144 ? 'var(--bad)' : 'var(--tx)';
+    $('rpmh').textContent = rpm < 5 ? '在圈里顺时针转圈＝摇' : rpm < 96 ? '偏慢，再快点' : ok ? (stable() ? '匀速 ✓ 示数稳定' : '匀速 ✓ 等指针稳') : '太快了';
+  }
+  if (camT){ camT.k = Math.min(1, camT.k + dt/camT.d); const e = 1 - Math.pow(1 - camT.k, 3);
+    cam.position.lerpVectors(camT.p0, camT.p, e); ctl.target.lerpVectors(camT.t0, camT.t, e); if (camT.k >= 1) camT = null; }
+  ctl.update();
+  /* 提示 */
+  tipT -= dt;
+  if (tipT <= 0 && F){
+    tipT = 0.15;
+    let h = null;
+    if (mode === 'prac'){ const s = nextStep(); $('stepno').textContent = `练习 · 第 ${s.n}/9 步`; $('tip').innerHTML = s.t; h = s.hl; }
+    else if (mode === 'exam'){ $('stepno').textContent = '考试 · 无提示'; $('tip').innerHTML = '照考场流程自己做：点模型操作、「报告」说话、「记录」填表，做完点「交卷」'; }
+    else if (mode === 'demo'){ $('stepno').textContent = '演示'; $('tip').innerHTML = cap; h = hlTag; }
+    else { $('stepno').textContent = ''; $('tip').innerHTML = cap || '选一个模式开始'; }
+    $('btnRep').classList.toggle('pulse', mode === 'prac' && h === 'rep');
+    $('btnRec').classList.toggle('pulse', mode === 'prac' && h === 'rec');
+    if (mode === 'prac') hlTag = h;
+    layoutPad();
+  }
+  const pos = hlTag && HL_POS[hlTag] && (mode === 'prac' || mode === 'demo') ? HL_POS[hlTag]() : null;
+  HL.visible = !!pos;
+  if (pos){ HL.position.copy(pos); const s = 46 + Math.sin(now/180)*6; HL.scale.set(s, s, 1); }
+  R.render(S, cam);
+  requestAnimationFrame(frame);
+}
+function resize(){ R.setSize(innerWidth, innerHeight, false); cam.fov = 34;
+  const ph = $('panel').getBoundingClientRect().height + 16, sh = Math.round((ph - 56)/2);
+  cam.aspect = innerWidth/(innerHeight + sh*2);
+  cam.setViewOffset(innerWidth, innerHeight + sh*2, 0, sh*2, innerWidth, innerHeight);
+  cam.updateProjectionMatrix(); layoutPad(); }
+addEventListener('resize', resize); resize();
+{ const [p, T] = camFor('all'); cam.position.copy(p); ctl.target.copy(T); }
+reset(); frame();
+window.__T = {F:() => F, CLIP, MOTOR:() => MOTOR, onTag, report, readVal, setRpm:v => autoRpm = v, stable, seenR, needle:() => needleA, dbg:() => ({fpsN, rpm, steadyT, autoRpm, padRate, na:needleA, ta:angOf(seenR())}), finish, begin, nextStep, iss:() => iss};
+</script>
+</body>
+</html>
