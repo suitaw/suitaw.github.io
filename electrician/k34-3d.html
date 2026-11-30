@@ -162,7 +162,6 @@ const KM_W = 200, KM_H = 150, BOARD_H = 920;   /* BOARD_H：板面高度（11-26
 const KM_PINS = [[34,18,'1/L1'],[72,18,'3/L2'],[110,18,'5/L3'],[34,132,'2/T1'],[72,132,'4/T2'],[110,132,'6/T3']];
 function kmTerms(p){ return [
   {id:p+'-13',label:'13',x:142,y:18},{id:p+'-21',label:'21',x:168,y:18},{id:p+'-a1',label:'A1',x:190,y:18},
-  {id:p+'-a2t',label:'A2',x:34,y:33},   /* 11-27 他说：上方也有个 A2，在最左上接线口正下面，跟下方 A2 内部通 */
   {id:p+'-14',label:'14',x:142,y:132},{id:p+'-22',label:'22',x:168,y:132},{id:p+'-a2',label:'A2',x:190,y:132}]; }
 const FR_PINS = [[28,18,'1'],[60,18,'3'],[92,18,'5'],[28,78,'2'],[60,78,'4'],[92,78,'6']];
 /* 11-27 晚 照他新发的互感器盘实拍重排（他说之前摆得不对）：
@@ -290,8 +289,6 @@ const SPEC = {
   buttons:[{id:'sb2',name:'启动',color:'#2f9e44'},{id:'sb1',name:'停止',color:'#c0392b'}],
   motor:{km:1}
 };
-/* 上方 A2 跟下方 A2 是线圈同一个端子：当成一直闭合的触点 */
-SPEC.coils.forEach(function(c){ SPEC.contacts.push({a:c.id+'-a2t', b:c.id+'-a2', no:false, by:'const'}); TLABEL[c.id+'-a2t'] = c.name+' A2（上方，跟下方 A2 通）'; });
 let ACTIVE = WIRES;                 /* 仿真跑哪些线：看线时是全部 42 根，自己接时是已经接上的那几根 */
 function setActive(a){ ACTIVE = a; }
 const SW_DELAY=260, PICK=150, DROP=150, MIN_PRESS=SW_DELAY+PICK+80, STEP=10;
@@ -937,7 +934,7 @@ DEVICES.forEach(function(d){
   d.terminals.forEach(function(t){
     const z = {tb:30, tbh:22, km:38, fr:30, ct:12, amp:14.6, pe:7}[d.kind] ?? 34;
     TZ[t.id] = z + 2.6;
-    if(d.kind==='km'){ screw(x+t.x, y+t.y, 38, 5); if(/-a2t$/.test(t.id)) label(t.label, x+t.x+17, y+t.y+2, 86.4, 11, '#1c6fd6'); else label(t.label, x+t.x, y+(t.y<75 ? 44 : 106), 86.4, 12, '#1c6fd6'); }
+    if(d.kind==='km'){ screw(x+t.x, y+t.y, 38, 5); label(t.label, x+t.x, y+(t.y<75 ? 44 : 106), 86.4, 12, '#1c6fd6'); }
     if(d.kind==='fr'){ screw(x+t.x, y+t.y, 30, 5); label(t.label, x+t.x-18, y+t.y, 30.4, 12, '#fff', '#2a2e33'); }
     if(d.kind==='ct'){ screw(x+t.x, y+t.y, 12, 3.6); label(t.label, x+t.x, y+t.y-8, 12.4, 4.5, '#33383f', null, true); }
     if(d.kind==='amp'){ label(t.label, x+t.x+12, y+t.y, 10.4, 7, '#33383f', null, true); }   /* 写在插孔右边：左边出线 */   /* 插孔已经画了，不再画螺钉 */
@@ -1543,7 +1540,6 @@ function mountFrame(now){ MOUNTABLE.forEach(function(k){ const d = dev(k); if(!d
 const NETP = {};               /* 标准接线下哪些端子是同一个点（并查集） */
 function nfd(x){ if(NETP[x]===undefined) NETP[x]=x; while(NETP[x]!==x){ NETP[x]=NETP[NETP[x]]; x=NETP[x]; } return x; }
 WIRES.forEach(function(w){ NETP[nfd(w.from)] = nfd(w.to); });
-SPEC.coils.forEach(function(c){ NETP[nfd(c.id+'-a2t')] = nfd(c.id+'-a2'); });   /* 上方 A2 ＝ 下方 A2 */
 function termTap(id){
   if(UI.meter){ meterTap(id); return; }
   if(SIM.qf){ UI.msg='⚠ <b>带电不能接线</b>：先点断路器 QF 分闸'; buzz([60,40,60]); return; }
