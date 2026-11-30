@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>交流接触器 3D 样品</title>
+<style>
+html,body{margin:0;height:100%;background:#1b1d21;color:#e8eaed;font:15px/1.5 system-ui,-apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif;overflow:hidden}
+#cv{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#top{position:fixed;left:0;right:0;top:0;padding:max(8px,env(safe-area-inset-top)) 8px 8px;display:flex;gap:5px;flex-wrap:nowrap;overflow-x:auto;align-items:center;background:linear-gradient(#1b1d21ee,#1b1d2100)}
+#top h1{font-size:16px;margin:0 6px 0 0;font-weight:600;white-space:nowrap}
+button{font:inherit;font-size:14px;color:#e8eaed;background:#2c3036;border:1px solid #444a52;border-radius:8px;padding:6px 8px;white-space:nowrap}
+button.on{background:#2f5d9e;border-color:#4a7cc4}
+#info{position:fixed;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));background:#23262bf0;border:1px solid #3a3f46;border-radius:12px;padding:10px 12px;font-size:14px}
+#st{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+#st span{background:#30343a;border-radius:6px;padding:2px 7px;font-size:13px;white-space:nowrap}
+#st b{font-weight:600}
+#tip{color:#c5cad1}
+#tip b{color:#fff}
+#err{position:fixed;left:8px;right:8px;top:60px;color:#ffb4a8;font-size:13px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="top">
+  <h1>接触器</h1>
+  <button id="bCoil">线圈通电</button>
+  <button id="bXray">透视</button>
+  <button data-v="front">正面</button><button data-v="side">侧面</button><button data-v="iso">斜看</button>
+</div>
+<div id="info"><div id="st"></div><div id="tip"></div></div>
+<div id="err"></div>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+/* 单位 mm。x 向右、y 向上、z 从安装板朝外；接触器背面贴在 z=0。
+   外形按 CJX2s-0911 量级（宽 50、高 80、深约 78）近似，不是厂家图纸尺寸。 */
+const W = 50, H = 80, Z_BODY = 50, Z_SH = 58, Z_COV = 72;
+const STROKE = 3.6;                                   /* 衔铁行程 */
+const COLS = [                                        /* x, 上端, 下端, 种类, 说明 */
+  [-18.5,'1/L1','2/T1','main','主触点 L1 相：上进下出'],
+  [-10,  '3/L2','4/T2','main','主触点 L2 相'],
+  [-1.5, '5/L3','6/T3','main','主触点 L3 相'],
+  [7,    '13NO','14NO','no',  '辅助常开：不吸合时断开，吸合时接通（自锁用）'],
+  [13.5, '21NC','22NC','nc',  '辅助常闭：不吸合时接通，吸合时断开（互锁用）'],
+  [20,   'A1',  'A2',  'coil','线圈两端：加上额定电压（如 220V）接触器就吸合']];
+const YT = 31, YB = -31;
+
+const cv = document.getElementById('cv');
+const R = new THREE.WebGLRenderer({canvas:cv, antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio || 1, 3));
+R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 1.0;
+R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+const S = new THREE.Scene(); S.background = new THREE.Color(0x1b1d21);
+const pm = new THREE.PMREMGenerator(R);
+S.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+S.environmentIntensity = 0.85;
+
+const cam = new THREE.PerspectiveCamera(30, 1, 5, 2000);
+const ctl = new OrbitControls(cam, cv);
+ctl.enableDamping = true; ctl.target.set(0, 0, 40); ctl.minDistance = 90; ctl.maxDistance = 420;
+
+const key = new THREE.DirectionalLight(0xfff4e8, 1.6);
+key.position.set(-90, 140, 220); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.radius = 4;
+Object.assign(key.shadow.camera, {left:-80, right:80, top:80, bottom:-80, near:10, far:600});
+S.add(key, new THREE.HemisphereLight(0xdfe6f0, 0x3a3530, 0.35));
+
+/* —— 材质 —— */
+const P = (c, r, o={}) => new THREE.MeshPhysicalMaterial(Object.assign({color:c, roughness:r, metalness:0, clearcoat:0.15, clearcoatRoughness:0.6}, o));
+const noise = (() => {                                /* 塑料表面细微颗粒，免得像光滑的塑料玩具 */
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  const d = g.createImageData(256, 256);
+  for (let i = 0; i < d.data.length; i += 4){ const v = 118 + Math.random()*20; d.data[i]=d.data[i+1]=d.data[i+2]=v; d.data[i+3]=255; }
+  g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 6); return t;
+})();
+const M = {
+  shell: P(0xd9dad6, 0.62, {bumpMap:noise, bumpScale:0.04}),
+  cover: P(0xe4e5e1, 0.55, {bumpMap:noise, bumpScale:0.03}),
+  dark:  P(0x2a2c30, 0.7),
+  hole:  new THREE.MeshStandardMaterial({color:0x0b0c0e, roughness:0.95}),
+  plung: P(0x3b3f45, 0.5, {clearcoat:0.3}),
+  steel: new THREE.MeshStandardMaterial({color:0xc9ccd0, metalness:1, roughness:0.28}),
+  zinc:  new THREE.MeshStandardMaterial({color:0xd7d2b8, metalness:1, roughness:0.35}),
+  copper:new THREE.MeshStandardMaterial({color:0xc8794a, metalness:1, roughness:0.32}),
+  silver:new THREE.MeshStandardMaterial({color:0xe6e6e6, metalness:1, roughness:0.22}),
+  core:  new THREE.MeshStandardMaterial({color:0x6d7178, metalness:0.9, roughness:0.45}),
+  coil:  P(0xc87a2e, 0.45, {clearcoat:0.5}),
+  rail:  new THREE.MeshStandardMaterial({color:0xb9bdc2, metalness:1, roughness:0.4}),
+  plate: new THREE.MeshStandardMaterial({color:0xe9e6dd, roughness:0.85}),
+};
+const SHELLS = [M.shell, M.cover];                    /* 透视时变半透明 */
+
+const root = new THREE.Group(); S.add(root);
+const picks = [];
+function rbox(w, h, d, r, mat, x, y, z, parent=root){      /* z 给的是背面位置 */
+  const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r), mat);
+  m.position.set(x, y, z + d/2); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
+}
+function box(w, h, d, mat, x, y, z, parent=root){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z + d/2); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
+}
+function decal(tex, w, h, x, y, z, parent=root){           /* 印在表面上的字 */
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+    new THREE.MeshStandardMaterial({map:tex, transparent:true, roughness:0.6, polygonOffset:true, polygonOffsetFactor:-2}));
+  m.position.set(x, y, z + 0.02); parent.add(m); return m;
+}
+function textTex(lines, w, h, opt={}){
+  const k = 24, c = document.createElement('canvas'); c.width = w*k; c.height = h*k; const g = c.getContext('2d');
+  if (opt.bg){ g.fillStyle = opt.bg; g.fillRect(0, 0, c.width, c.height); }
+  g.textAlign = opt.align || 'center'; g.textBaseline = 'middle';
+  for (const L of lines){
+    g.fillStyle = L.c || '#2a2d31';
+    g.font = (L.b ? '700 ' : '500 ') + (L.s*k) + 'px "Noto Sans CJK SC","PingFang SC",Arial,sans-serif';
+    g.fillText(L.t, (L.x ?? w/2)*k, L.y*k);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+/* —— 安装板 + 导轨 —— */
+const plate = box(170, 150, 4, M.plate, 0, 0, -11.5); plate.castShadow = false;
+box(170, 35, 1.2, M.rail, 0, 0, -7.5);
+box(170, 5, 6.5, M.rail, 0, 15, -7.5); box(170, 5, 6.5, M.rail, 0, -15, -7.5);
+
+/* —— 外壳 —— */
+const shell = new THREE.Group(); root.add(shell);
+rbox(W, H, Z_BODY, 2.2, M.shell, 0, 0, 0, shell);                      /* 底座 */
+for (const s of [1, -1]){                                              /* 上下两排端子台阶 */
+  rbox(W, 22, Z_SH - Z_BODY + 4, 1.6, M.shell, 0, s*(H/2 - 11), Z_BODY - 4, shell);
+  for (const [x,,, kind] of COLS){                                     /* 进线孔（从上下两头插线） */
+    const hw = kind === 'main' ? 6.4 : 4.6;
+    const h = box(hw, 0.6, 6.5, M.hole, x, s*(H/2 + 0.05), Z_BODY + 0.5, shell);
+    h.castShadow = false;
+  }
+  for (let i = 0; i < COLS.length - 1; i++){                           /* 端子之间的隔片 */
+    const xm = (COLS[i][0] + COLS[i+1][0]) / 2;
+    rbox(1.4, 17, 4.5, 0.5, M.shell, xm, s*(H/2 - 10.5), Z_SH - 0.5, shell);
+  }
+}
+rbox(W - 6, 42, Z_COV - Z_SH + 2, 3, M.cover, 0, 0, Z_SH - 2, shell);   /* 前盖 */
+for (const s of [1, -1]) rbox(W - 2, 4, Z_COV - Z_BODY - 6, 1.2, M.cover, 0, s*19.5, Z_BODY + 2, shell);
+
+/* 前盖上的铭牌（字是印的） */
+const nameTex = textTex([
+  {t:'CJX2s-0911', s:3.6, y:3.2, b:1},
+  {t:'交流接触器', s:2.4, y:7.2},
+  {t:'Ue 380V  Ie 9A  AC-3', s:1.8, y:10.6},
+  {t:'Ui 690V   Uimp 6kV', s:1.8, y:13.2},
+  {t:'线圈  Us 220V  50Hz', s:2.0, y:16.4, b:1},
+  {t:'GB/T 14048.4', s:1.5, y:19.4, c:'#555a61'}], 38, 21);
+decal(nameTex, 38, 21, 0, -8.5, Z_COV);
+/* 端子号：印在台阶正面 */
+for (const s of [1, -1]){
+  const tex = textTex(COLS.map(c => ({t: s > 0 ? c[1] : c[2], s: c[3]==='main' ? 2.2 : 1.9, x: c[0] + W/2, y: 2.2, b:1})), W, 4.4);
+  decal(tex, W, 4.4, 0, s*24.5, Z_SH);
+}
+/* 触点符号小图 */
+const symTex = (() => {
+  const c = document.createElement('canvas'); c.width = 760; c.height = 160; const g = c.getContext('2d');
+  g.strokeStyle = '#2a2d31'; g.lineWidth = 5; g.lineCap = 'round';
+  const xs = [60, 170, 280, 420, 540];
+  xs.forEach((x, i) => {
+    g.beginPath(); g.moveTo(x, 20); g.lineTo(x, 60); g.moveTo(x, 110); g.lineTo(x, 140);
+    if (i < 4){ g.moveTo(x, 110); g.lineTo(x - 26, 62); } else { g.moveTo(x, 110); g.lineTo(x + 22, 58); g.moveTo(x, 60); g.lineTo(x + 26, 60); }
+    g.stroke();
+  });
+  g.setLineDash([10, 10]); g.beginPath(); g.moveTo(40, 88); g.lineTo(560, 88); g.stroke(); g.setLineDash([]);
+  g.strokeRect(640, 55, 70, 50); g.beginPath(); g.moveTo(675, 20); g.lineTo(675, 55); g.moveTo(675, 105); g.lineTo(675, 140); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+decal(symTex, 26, 5.5, 0, 3.2, Z_COV);
+
+/* —— 衔铁（推杆 + 内部动触点 + 动铁芯）一起动 —— */
+const carrier = new THREE.Group(); root.add(carrier);
+box(20, 10, 4, M.hole, 0, 12, Z_COV - 3.9, shell).castShadow = false;   /* 前盖上的方窗 */
+const plunger = rbox(18, 8.4, 9, 1.0, M.plung, 0, 12, Z_COV - 5, carrier);
+for (let i = -3; i <= 3; i++) box(14, 0.5, 0.4, M.dark, 0, 12 + i*1.1, Z_COV + 4, carrier);   /* 推杆顶面防滑纹 */
+plunger.userData.act = 'plunger'; picks.push(plunger);
+const pad = new THREE.Mesh(new THREE.BoxGeometry(26, 16, 14), new THREE.MeshBasicMaterial({visible:false}));
+pad.position.set(0, 12, Z_COV + 2); pad.userData.act = 'plunger'; carrier.add(pad); picks.push(pad);
+
+/* 内部：静触点（铜，固定）+ 动触桥（银，跟衔铁走）。NO 的桥在静触点前方、按下去贴上；NC 的桥在后方、按下去离开 */
+const inner = new THREE.Group(); root.add(inner); inner.visible = false;
+const Z_FIX = 40;
+for (const [x,,, kind] of COLS){
+  if (kind === 'coil') continue;
+  const w = kind === 'main' ? 5 : 3.4;
+  for (const s of [1, -1]){
+    box(w, 19, 1.2, M.copper, x, s*14.5, Z_FIX, inner);                 /* 从端子伸进来的静触片 */
+    box(w*0.7, 2.4, 0.8, M.silver, x, s*6.2, kind === 'nc' ? Z_FIX - 0.8 : Z_FIX + 1.2, inner);
+  }
+  const zb = kind === 'nc' ? Z_FIX - 2.3 : Z_FIX + 2.0 + STROKE;  /* 桥的背面位置（未吸合） */
+  const br = box(w, 15, 1.4, M.silver, x, 0, zb, carrier);
+  br.userData.inner = true;
+}
+const coreF = new THREE.Group(); inner.add(coreF);                     /* 静铁芯 + 线圈 */
+box(36, 20, 14, M.core, -2, 0, 6, coreF);
+const coilM = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 22, 40, 1, true), M.coil);
+coilM.rotation.z = Math.PI/2; coilM.position.set(-2, 0, 12); coreF.add(coilM);
+const arm = box(36, 20, 6, M.core, -2, 0, 20 + STROKE, carrier);        /* 动铁芯，吸合时贴到静铁芯上 */
+arm.userData.inner = true;
+carrier.children.forEach(c => { if (c.userData.inner) c.visible = false; });
+
+/* —— 端子螺钉：十字槽 + 方形压板，可以拧松拧紧 —— */
+const screws = [];
+function makeScrew(x, y, name, kind){
+  const g = new THREE.Group(); g.position.set(x, y, Z_SH - 1.0); root.add(g);
+  const r = kind === 'main' ? 2.9 : 2.3;
+  box(r*2.3, r*2.3, 0.8, M.zinc, 0, 0, -0.4, g);                      /* 压板 */
+  const head = new THREE.Group(); g.add(head);
+  const hm = new THREE.Mesh(new THREE.CylinderGeometry(r, r*1.05, 2.0, 40), M.steel);
+  hm.rotation.x = Math.PI/2; hm.position.z = 1.0; hm.castShadow = true; head.add(hm);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(r, 40, 12, 0, Math.PI*2, 0, 0.55), M.steel);
+  dome.rotation.x = Math.PI/2; dome.position.z = 2.0 - r*Math.cos(0.55); head.add(dome);
+  for (const a of [0, Math.PI/2]){
+    const sl = box(r*1.5, r*0.28, 1.0, M.hole, 0, 0, 1.75, head); sl.rotation.z = a; sl.castShadow = false;
+  }
+  box(r*2.6, r*2.6, 1.1, M.hole, 0, 0, -0.6, g).castShadow = false;     /* 端子腔 */
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(r*1.9, r*1.9, 8, 12), new THREE.MeshBasicMaterial({visible:false}));
+  hit.rotation.x = Math.PI/2; hit.position.z = 2; g.add(hit);
+  const sc = {g, head, name, loose:false, t:0}; hit.userData.act = sc; picks.push(hit); screws.push(sc);
+}
+for (const c of COLS){ makeScrew(c[0], YT, c[1], c[3]); makeScrew(c[0], YB, c[2], c[3]); }
+
+/* 侧面卡扣、标签槽等小细节 */
+for (const s of [1, -1]) rbox(1.2, 30, 26, 0.5, M.shell, s*(W/2 + 0.3), 0, 12);
+box(10, 2.2, 1.2, M.dark, -W/2 + 8, 0, Z_BODY - 0.2);
+
+/* —— 状态 —— */
+const st = {coil:false, push:false, pos:0, xray:false};    /* pos 0=释放 1=吸合 */
+const $ = id => document.getElementById(id);
+function closed(){ return st.pos > 0.86; }
+function renderInfo(msg){
+  const c = closed();
+  const main = c ? '通' : '断', no = c ? '通' : '断', nc = st.pos > 0.14 ? '断' : '通';
+  $('st').innerHTML =
+    `<span>线圈 <b>${st.coil ? '有电' : '没电'}</b></span><span>衔铁 <b>${c ? '吸合' : st.pos > 0.05 ? '动作中' : '释放'}</b></span>` +
+    `<span>1-2·3-4·5-6 <b>${main}</b></span><span>13-14 <b>${no}</b></span><span>21-22 <b>${nc}</b></span>`;
+  if (msg) $('tip').innerHTML = msg;
+}
+const TIP0 = '<b>按住</b>中间深色推杆往里压，看触点怎么变；点<b>螺钉</b>拧松/拧紧；点「透视」看里面。';
+renderInfo(); $('tip').innerHTML = TIP0;
+
+/* —— 声音：吸合「咔」+ 线圈 50Hz 交流嗡声 —— */
+let AC = null, hum = null;
+function audio(){ if (!AC){ try { AC = new AudioContext(); } catch(e){} } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function click(strong){
+  const a = audio(); if (!a) return;
+  const n = a.createBufferSource(), b = a.createBuffer(1, a.sampleRate*0.05, a.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random()*2 - 1) * Math.exp(-i / (a.sampleRate*0.006));
+  n.buffer = b; const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = strong ? 1800 : 3200; f.Q.value = 0.8;
+  const g = a.createGain(); g.gain.value = strong ? 0.9 : 0.35; n.connect(f).connect(g).connect(a.destination); n.start();
+}
+function setHum(on){
+  const a = audio(); if (!a) return;
+  if (on && !hum){
+    const o = a.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 100;
+    const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260;
+    const g = a.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(0.035, a.currentTime, 0.05);
+    o.connect(f).connect(g).connect(a.destination); o.start(); hum = {o, g};
+  } else if (!on && hum){ hum.g.gain.setTargetAtTime(0, a.currentTime, 0.03); const h = hum; setTimeout(() => h.o.stop(), 200); hum = null; }
+}
+
+/* —— 操作 —— */
+$('bCoil').onclick = () => {
+  st.coil = !st.coil; $('bCoil').classList.toggle('on', st.coil); setHum(st.coil);
+  renderInfo(st.coil ? '线圈 A1-A2 加上 220V：电磁铁把衔铁<b>吸下去</b>，主触点和 13-14 接通，21-22 断开。推杆也跟着缩进去了。'
+                     : '线圈断电：弹簧把衔铁<b>弹回来</b>，触点全部复位。');
+};
+$('bXray').onclick = () => {
+  st.xray = !st.xray; $('bXray').classList.toggle('on', st.xray);
+  for (const m of SHELLS){ m.transparent = st.xray; m.opacity = st.xray ? 0.22 : 1; m.depthWrite = !st.xray; m.needsUpdate = true; }
+  inner.visible = st.xray; carrier.children.forEach(c => { if (c.userData.inner) c.visible = st.xray; });
+  renderInfo(st.xray ? '铜色是<b>静触点</b>（连着端子不动），银色是<b>动触桥</b>（跟推杆一起动）。前三个 + 13-14：压下去桥贴上 = 通；最右 21-22：桥本来贴着，压下去离开 = 断。' : TIP0);
+};
+const VIEWS = {front:[0, 0, 300], side:[260, 30, 120], iso:[-150, 110, 230]};
+let fly = null;
+document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { fly = {to:new THREE.Vector3(...VIEWS[b.dataset.v]), t:0}; });
+
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+function hitAt(e){
+  const r = cv.getBoundingClientRect(); ptr.set((e.clientX - r.left)/r.width*2 - 1, -(e.clientY - r.top)/r.height*2 + 1);
+  ray.setFromCamera(ptr, cam); const h = ray.intersectObjects(picks, false)[0]; return h && h.object.userData.act;
+}
+let downAt = null;
+cv.addEventListener('pointerdown', e => {
+  audio(); const a = hitAt(e); downAt = {x:e.clientX, y:e.clientY, a};
+  if (a === 'plunger'){ st.push = true; ctl.enabled = false; cv.setPointerCapture(e.pointerId);
+    renderInfo('手动压推杆 = 模拟吸合（检查触点用）。<b>松手</b>弹簧把它顶回来。'); }
+});
+function up(e){
+  if (st.push){ st.push = false; ctl.enabled = true; }
+  if (downAt && downAt.a && downAt.a !== 'plunger' && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 8){
+    const sc = downAt.a; sc.loose = !sc.loose; click(false);
+    const c = COLS.find(c => c[1] === sc.name || c[2] === sc.name);
+    renderInfo(`端子 <b>${sc.name}</b>：${c[4]}。螺钉${sc.loose ? '<b>已拧松</b>，压板张开，可以插线' : '<b>已拧紧</b>'}。`);
+  }
+  downAt = null;
+}
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+
+/* —— 动画 —— */
+function resize(){ const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w/h;
+  cam.fov = w < h ? 34 : 26; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+cam.position.set(...VIEWS.iso); ctl.update();
+let last = performance.now(), wasClosed = false;
+R.setAnimationLoop(now => {
+  const dt = Math.min(0.05, (now - last)/1000); last = now;
+  const want = (st.coil || st.push) ? 1 : 0;
+  st.pos += (want - st.pos) * Math.min(1, dt * (want ? (st.coil ? 40 : 18) : 26));
+  if (Math.abs(want - st.pos) < 0.002) st.pos = want;
+  carrier.position.z = -STROKE * st.pos;
+  const c = closed(); if (c !== wasClosed){ click(c && st.coil); wasClosed = c; renderInfo(); }
+  if (st.coil && c) carrier.position.z += Math.sin(now * 0.628) * 0.015;   /* 交流吸合时的微振 */
+  for (const sc of screws){
+    sc.t += ((sc.loose ? 1 : 0) - sc.t) * Math.min(1, dt*8);
+    sc.head.rotation.z = -sc.t * Math.PI * 3; sc.head.position.z = sc.t * 1.6;
+    sc.g.children[0].position.z = 0 + sc.t * 1.4;
+  }
+  if (fly){ fly.t += dt*2.2; cam.position.lerp(fly.to, Math.min(1, fly.t)); if (fly.t >= 1) fly = null; }
+  ctl.update(); R.render(S, cam);
+});
+window.__km = {st, screws};
+</script>
+<script>addEventListener('error', e => { document.getElementById('err').textContent = '出错：' + e.message; });</script>
+</body>
+</html>

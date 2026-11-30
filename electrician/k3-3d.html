@@ -3,68 +3,61 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
 <title>K3 实操 · 3D 接线板</title>
 <style>
-:root{--bg:#dfe3e8;--ink:#1f2328;--mut:#5b6470;--card:#fff;--line:#c5ccd5;--blue:#1c6fd6}
+/* 11-29 他要「像 App 不像网站」：顶部标题栏 + 底部标签栏（接线板 / 备线 / 考场流程） */
+:root{--bg:#eef1f4;--ink:#16191d;--mut:#66707c;--card:#fff;--line:#dde2e8;--blue:#1c6fd6;--bar:rgba(255,255,255,.94)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"PingFang SC","Noto Sans SC",sans-serif;
-  padding:calc(10px + env(safe-area-inset-top)) 12px calc(20px + env(safe-area-inset-bottom))}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"PingFang SC","Noto Sans SC",sans-serif;-webkit-user-select:none;user-select:none}
 a{color:inherit;text-decoration:none}
-.back{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:14px}
-h1{font-size:19px;margin:10px 0 2px}
-.sub{color:var(--mut);font-size:13px;margin:0 0 10px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 11px}
-.card:active{border-color:var(--blue)}
-.top{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
-.k{font-size:21px;font-weight:700;color:var(--blue)}
-.n{color:var(--mut);font-size:12.5px}
-.name{font-weight:600;font-size:14px;line-height:1.4;margin:3px 0 4px}
-.desc{color:var(--mut);font-size:12.5px;line-height:1.45}
-.th{display:block;width:100%;height:auto;border-radius:8px;margin-top:4px;background:#c9d0d8}   /* 11-27 他要卡片上换成每块盘的样子 */
-.todo{opacity:.55;pointer-events:none}
-.todo .k{color:var(--mut)}
-.tag{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:0 6px;color:var(--mut)}
-.note{color:var(--mut);font-size:12.5px;margin-top:12px}
-.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:12px}
-.box h2{font-size:15px;margin:0 0 6px}
-.box ol,.box ul{margin:0;padding-left:20px}
-.box li{margin:3px 0}
-.box .m{color:var(--mut);font-size:12.5px}
+.appbar{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:2px;min-height:56px;padding:env(safe-area-inset-top) 6px 0;background:var(--bar);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--ink);flex:none}
+.ib:active{background:rgba(0,0,0,.06)}
+.appbar h1{font-size:18px;margin:0;font-weight:650;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{padding:12px 14px calc(92px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+.pane[hidden]{display:none}
+.lead{color:var(--mut);font-size:13.5px;margin:2px 2px 12px}
+.board{display:flex;gap:12px;align-items:center;background:var(--card);border-radius:16px;padding:10px;margin-bottom:10px;box-shadow:0 1px 2px rgba(0,0,0,.05);transition:transform .08s}
+.board:active{transform:scale(.985)}
+.board img{width:72px;height:88px;object-fit:cover;object-position:top;border-radius:10px;background:#d8dee5;flex:none}
+.board .t{flex:1;min-width:0}
+.k{font-size:13px;font-weight:700;color:var(--blue);letter-spacing:.02em}
+.nm{font-size:16px;font-weight:600;margin:1px 0 5px;line-height:1.35}
+.meta{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:12px;color:var(--mut);background:#f1f3f6;border-radius:999px;padding:1px 8px}
+.chev{color:#a3abb5;flex:none}
+.card{background:var(--card);border-radius:16px;padding:12px 14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.05);-webkit-user-select:text;user-select:text}
+.card h2{font-size:16px;margin:0 0 8px}
+.card ol,.card ul{margin:0;padding-left:20px}
+.card li{margin:5px 0}
+.card .m,.foot{color:var(--mut);font-size:12.5px}
+.foot{margin:4px 4px 0}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:3;display:flex;background:var(--bar);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tab{flex:1;border:0;background:none;padding:8px 0 7px;display:flex;flex-direction:column;align-items:center;gap:2px;font:inherit;font-size:12px;color:var(--mut)}
+.tab .pill{width:56px;height:30px;border-radius:999px;display:grid;place-items:center;transition:background-color .15s}
+.tab.on{color:var(--blue);font-weight:600}
+.tab.on .pill{background:#dbe7fa}
 </style>
 </head>
 <body>
-<a class="back" href="../index.html">‹ 返回</a>
-<h1>K3 实操 · 3D 接线板</h1>
-<p class="sub">看线 · 自己接线 · 通电试车 · 考场模拟</p>
-<div class="grid">
-  <a class="card" href="k30-3d.html?v=1130w">
-    <div class="top"><span class="k">K31-01</span><span class="n">14 根</span></div>
-    <div class="name">低压配电箱安装接线</div>
-    <div class="desc">总开关和两路插座带漏电、电涌保护器、两路照明、零排地排；不送电，考评员核查</div>
-  </a>
-  <a class="card" href="k33-3d.html?v=1130w">
-    <div class="top"><span class="k">K31-02</span><span class="n">19 根</span></div>
-    <div class="name">电能表照明设备接线</div>
-    <img class="th" src="img/th_k33.webp" alt="K31-02 盘面" loading="lazy">
-  </a>
-  <a class="card" href="k31-3d.html?v=1130w">
-    <div class="top"><span class="k">K31-03</span><span class="n">27 根</span></div>
-    <div class="name">单向连续、点动接线</div>
-    <img class="th" src="img/th_k31.webp" alt="K31-03 盘面" loading="lazy">
-  </a>
-  <a class="card" href="k34-3d.html?v=1130w">
-    <div class="top"><span class="k">K31-04</span><span class="n">42 根</span></div>
-    <div class="name">带电流互感器的电动机接线</div>
-    <img class="th" src="img/th_k34.webp" alt="K31-04 盘面" loading="lazy">
-  </a>
-  <a class="card" href="k32-3d.html?v=1130w">
-    <div class="top"><span class="k">K31-05</span><span class="n">37 根</span></div>
-    <div class="name">正反转运行电路</div>
-    <img class="th" src="img/th_k32.webp" alt="K31-05 盘面" loading="lazy">
-  </a>
-</div>
-<div class="box">
+<header class="appbar">
+  <a class="ib" href="../index.html" aria-label="返回"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+  <h1 id="ttl">K3 实操接线</h1>
+</header>
+<main>
+<section class="pane" id="p0">
+  <p class="lead">选一块盘：看线、自己接、考场模拟</p>
+  <a class="board" href="k30-3d.html?v=1130w"><img src="img/th_k30.webp" alt="K31-01 盘面" loading="lazy"><div class="t"><div class="k">K31-01</div><div class="nm">低压配电箱安装接线</div><div class="meta"><span class="chip">14 根</span><span class="chip">30 分钟</span><span class="chip">不送电</span></div></div><svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+  <a class="board" href="k33-3d.html?v=1130w"><img src="img/th_k33.webp" alt="K31-02 盘面" loading="lazy"><div class="t"><div class="k">K31-02</div><div class="nm">电能表照明设备接线</div><div class="meta"><span class="chip">19 根</span><span class="chip">45 分钟</span></div></div><svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+  <a class="board" href="k31-3d.html?v=1130w"><img src="img/th_k31.webp" alt="K31-03 盘面" loading="lazy"><div class="t"><div class="k">K31-03</div><div class="nm">单向连续、点动接线</div><div class="meta"><span class="chip">27 根</span><span class="chip">45 分钟</span></div></div><svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+  <a class="board" href="k34-3d.html?v=1130w"><img src="img/th_k34.webp" alt="K31-04 盘面" loading="lazy"><div class="t"><div class="k">K31-04</div><div class="nm">带电流互感器的电动机接线</div><div class="meta"><span class="chip">42 根</span><span class="chip">50 分钟</span></div></div><svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+  <a class="board" href="k32-3d.html?v=1130w"><img src="img/th_k32.webp" alt="K31-05 盘面" loading="lazy"><div class="t"><div class="k">K31-05</div><div class="nm">正反转运行电路</div><div class="meta"><span class="chip">37 根</span><span class="chip">50 分钟</span></div></div><svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+  <p class="foot">编号按 11-27 新版实操讲义。11-28 五块盘都照他发的考场电路图截图核对过（端子顺序 L、N、PE；控制电源 L1、L2；正反转在下口换相）。四块盘都已改成新规（照考场实拍、元件自己装、全部线自己接、新讲义考场流程）。</p>
+</section>
+<section class="pane" id="p1" hidden>
+  <div class="card">
   <h2>拿到成品线怎么分</h2>
   <ol>
     <li><b>先按颜色分堆</b>：主电路黄、绿、红（2.5 平方）一堆，控制线黑（1.0 平方，比主电路线细）一堆，黄绿地线单放；照明盘是红、蓝、黄绿；配电箱还要再按线径分（4.0 / 2.5 / 1.5）。</li>
@@ -72,7 +65,9 @@ h1{font-size:19px;margin:10px 0 2px}
     <li><b>对着下面的数数够再接</b>，缺了多了马上知道。<b>先接长线</b>：长线能借短一点的路，短线没得借。</li>
     <li>拿不准就先接一头，顺着线槽走到另一头比一下。长了把多的盘进线槽，短了换一根，别硬拉。</li>
   </ol>
-  <h2 style="margin-top:10px">每块盘各要几根（短 / 中 / 长）</h2>
+  </div>
+  <div class="card">
+  <h2>每块盘各要几根（短 / 中 / 长）</h2>
   <ul>
     <li><b>K31-01 配电箱</b>（14 根，按线径分）：红 4.0 1/0/0，蓝 4.0 1/0/0，红 2.5 2/1/0，蓝 2.5 1/1/2，红 1.5 2/0/0，黄绿软线 2/1/0</li>
     <li><b>K31-02 照明</b>（19 根）：红 5/3/3，蓝 2/2/3，黄绿 1/0/0</li>
@@ -80,8 +75,62 @@ h1{font-size:19px;margin:10px 0 2px}
     <li><b>K31-04 互感器</b>（42 根）：黄 2/3/2，绿 2/3/2，红 1/3/2，黑 3/2/14，黄绿 0/0/3</li>
     <li><b>K31-05 正反转</b>（37 根）：黄 1/5/2，绿 1/5/2，红 1/4/2，黑 4/7/3</li>
   </ul>
-  <p class="m" style="margin:6px 0 0">按网页里的布局沿线槽算的，考场板子元件位置不完全一样，长短按实物稍调；总根数和颜色是准的。同一段的几根（比如三相）按最长那根算档。黄绿红根数不一样：4、5 号熔断器的控制电源线照电路图从 L1、L2 取，用黄、绿。每块盘点「自己接」也能看到本盘的数。</p>
+  <p class="m" style="margin:8px 0 0">按网页里的布局沿线槽算的，考场板子元件位置不完全一样，长短按实物稍调；总根数和颜色是准的。同一段的几根（比如三相）按最长那根算档。黄绿红根数不一样：4、5 号熔断器的控制电源线照电路图从 L1、L2 取，用黄、绿。每块盘点「自己接」也能看到本盘的数。</p>
 </div>
-<p class="note">编号按 11-27 新版实操讲义。11-28 五块盘都照他发的考场电路图截图核对过（端子顺序 L、N、PE；控制电源 L1、L2；正反转在下口换相）。四块盘都已改成新规（照考场实拍、元件自己装、全部线自己接、新讲义考场流程）。</p>
+</section>
+<section class="pane" id="p2" hidden>
+  <div class="card">
+  <h2>K31-02～K31-05 四盘考试流程</h2>
+  <ol>
+    <li>按规范穿戴安全帽、工作服、绝缘鞋进入考位。</li>
+    <li>统一 15 分钟准备：从抽屉或货架上正确选择所需工器具，一次性放置在工作桌面；根据电路图选择元器件，一次性放置在工作桌面；使用万用表检测所选元器件是否正常。</li>
+    <li>倒计时开始，安装元器件：根据电路图和设备功率，选用正确颜色和线径的导线完成安装，在指定位置进行导线锡焊/绞合连接并做好绝缘处理。安装完毕，报告「报告安装完毕」，停止安装、检查电盘。</li>
+    <li>将电盘挂到通电台上，考官宣布「开始操作」。确认操作台电源开关断开，验电（验明操作台电源 A、B、C 三孔不带电），悬挂“禁止合闸，有人工作”标示牌。按安全顺序连接 PE 线、电机线、电源线，完成接线后用万用表检测电路。</li>
+    <li>报告「报告考官，接线完毕，申请送电调试」，考官同意后按操作台电源开关、线路总断路器、各支路断路器顺序送电。</li>
+    <li>调试：首次或二次通电考评安全、停送电顺序、标志牌正确使用、是否短路；功能不正常不扣分（短路除外），允许调试 2 次。完成调试后倒计时停止，进行试车核查。</li>
+    <li>核查完毕按相反顺序断电。</li>
+    <li>拆除安装的导线、元器件。</li>
+    <li>将拆除的导线、元器件、标示牌及工器具放置在指定位置，清理场地。</li>
+  </ol>
+  </div>
+  <div class="card">
+  <h2>K31-01 配电箱（不送电）</h2>
+  <ol>
+    <li>按规范穿戴安全帽、工作服、绝缘鞋进入考位，统一 15 分钟准备。</li>
+    <li>倒计时开始：一次性选出螺丝刀、剥线钳、压接钳、尖嘴钳、扳手、万用表，放在工作桌面。</li>
+    <li>根据电路图选择元器件，一次性放在工作桌面，并用万用表正确检查。</li>
+    <li>检查配电箱外观有无变形破损，检查箱体内导轨、接地端子、接零端子是否安装牢固。</li>
+    <li>黄绿线（软线压接 OT 端子）连接接地排与箱体（箱体接地点用螺母紧固）。</li>
+    <li>在零线排和地线排处粘贴标识（磁吸标）。</li>
+    <li>根据电路图正确安装断路器、漏电保护器、电涌保护器等。</li>
+    <li>安装导线并正确检测，报告「安装完毕」，倒计时停止，停止安装、检查配电箱。</li>
+    <li>考评员核查配电盘并评分。</li>
+    <li>拆除安装元件及导线并将导线顺直，包括剪掉 OT 端子。</li>
+    <li>将拆除的导线、元器件、配电箱及工器具放置在指定位置，清理场地。</li>
+  </ol>
+  <p class="m" style="margin:8px 0 0">出自 11-27 新版实操讲义第 36、38 页。</p>
+  </div>
+</section>
+</main>
+<nav class="tabbar">
+  <button class="tab" data-i="0"><span class="pill"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h3M13 12h3M8 16h8"/></svg></span>接线板</button>
+  <button class="tab" data-i="1"><span class="pill"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h7"/></svg></span>备线</button>
+  <button class="tab" data-i="2"><span class="pill"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6M10 2h4M12 8v5l3 2"/><circle cx="12" cy="13" r="8"/></svg></span>考场流程</button>
+</nav>
+<script>
+(function(){
+  var T = ['K3 实操接线', '备线', '考场流程'];
+  var tabs = document.querySelectorAll('.tab'), panes = document.querySelectorAll('.pane');
+  function show(i){
+    for(var k = 0; k < tabs.length; k++){ tabs[k].classList.toggle('on', k===i); panes[k].hidden = k!==i; }
+    document.getElementById('ttl').textContent = T[i];
+    window.scrollTo(0, 0);
+    try{ localStorage.setItem('elec_k3_tab', String(i)); }catch(e){}
+  }
+  for(var k = 0; k < tabs.length; k++) tabs[k].onclick = (function(i){ return function(){ show(i); }; })(k);
+  var i0 = 0; try{ i0 = +(localStorage.getItem('elec_k3_tab') || 0) || 0; }catch(e){}
+  show(i0 >= 0 && i0 < 3 ? i0 : 0);
+})();
+</script>
 </body>
 </html>

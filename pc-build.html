@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>3D 装机 · 小样（CPU + 内存）</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#1b1e22;color:#e8eaed;font:15px/1.5 system-ui,-apple-system,"PingFang SC","Noto Sans SC",sans-serif}
+body{display:flex;flex-direction:column;touch-action:none;user-select:none;-webkit-user-select:none}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#24282d;border-bottom:1px solid #33383e}
+header h1{font-size:16px;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stepNo{font-size:13px;color:#9aa3ad;white-space:nowrap}
+.vbtn{background:#33383e;border:0;color:#e8eaed;border-radius:8px;padding:5px 9px;font-size:13px}
+#wrap{flex:1;position:relative;min-height:0}
+canvas{display:block;width:100%;height:100%}
+#toast{position:absolute;left:12px;right:12px;top:10px;padding:9px 12px;border-radius:10px;background:rgba(190,60,50,.94);color:#fff;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none}
+#toast.ok{background:rgba(40,140,80,.94)}
+#toast.show{opacity:1}
+#panel{background:#24282d;border-top:1px solid #33383e;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+#hint{min-height:44px;font-size:15px}
+#hint b{color:#ffd479}
+#row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.card{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:#30353b;border:1px solid #444b53;border-radius:10px;padding:7px 9px;touch-action:none}
+.card .ic{width:34px;height:34px;border-radius:5px;flex:none}
+.card .t{font-size:13px;line-height:1.3}
+.card .t small{color:#9aa3ad}
+.card.used{opacity:.35;pointer-events:none}
+#cpuIc{background:linear-gradient(#d0d3d7,#a9adb3);border:4px solid #1f5a3a}
+#ramIc{background:repeating-linear-gradient(90deg,#3a3f46 0 6px,#2a2e33 6px 8px);border-bottom:6px solid #d4a547}
+.act{background:#3b6fd6;border:0;color:#fff;border-radius:10px;padding:8px 12px;font-size:14px;white-space:nowrap}
+.act.gray{background:#40464e}
+.act[hidden]{display:none}
+#err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;color:#ffb4a8}
+</style>
+</head>
+<body>
+<header>
+  <h1>3D 装机 · CPU + 内存</h1>
+  <span id="stepNo"></span>
+  <button class="vbtn" id="vSock">看插座</button>
+  <button class="vbtn" id="vRam">看内存</button>
+</header>
+<div id="wrap"><canvas id="c"></canvas><div id="toast"></div><div id="err"></div></div>
+<div id="panel">
+  <div id="hint"></div>
+  <div id="row">
+    <div class="card" id="cardCpu"><div class="ic" id="cpuIc"></div><div class="t">CPU<br><small>按住拖进插座</small></div></div>
+    <div class="card" id="cardRam"><div class="ic" id="ramIc"></div><div class="t">内存 16G<br><small>按住拖到插槽</small></div></div>
+  </div>
+  <div id="row2" style="display:flex;gap:8px;margin-top:8px">
+    <button class="act" id="rotCpu" hidden>CPU 转 90°</button>
+    <button class="act" id="flipRam" hidden>内存掉个头</button>
+    <span style="flex:1"></span>
+    <button class="act gray" id="reset">重来</button>
+  </div>
+</div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* 单位：毫米。主板平放在 XZ 平面，板面 y=0，x 向右，z 朝自己（板子上沿 = I/O 那边 = z 负方向） */
+const Q = new URLSearchParams(location.search);
+const $ = id => document.getElementById(id);
+const canvas = $('c');
+let renderer;
+try{ renderer = new THREE.WebGLRenderer({canvas, antialias:true, preserveDrawingBuffer:Q.has('shot')}); }
+catch(e){ $('err').style.display='flex'; $('err').textContent='这台设备打不开 3D（WebGL 不可用）'; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2.5));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a2f35);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.9;
+const camera = new THREE.PerspectiveCamera(32, 1, 5, 4000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.minDistance = 40; controls.maxDistance = 700;
+controls.maxPolarAngle = 1.45;
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(-120, 300, 160); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {left:-170, right:170, top:170, bottom:-170, near:50, far:700});
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.3;
+scene.add(sun, new THREE.HemisphereLight(0xdde6f0, 0x303438, 0.5));
+
+/* ── 材质 ── */
+function M(color, o){ return new THREE.MeshStandardMaterial(Object.assign({color, roughness:0.6, metalness:0}, o||{})); }
+const MAT = {
+  pcb:   M(0x17191c, {roughness:0.5}),
+  plastic: M(0x141518, {roughness:0.55}),
+  socket: M(0x2b2d31, {roughness:0.7}),
+  steel: M(0xa4aab0, {metalness:1, roughness:0.38}),
+  alu:   M(0x8e949b, {metalness:0.9, roughness:0.42}),
+  aluDark: M(0x4a4f56, {metalness:0.8, roughness:0.45}),
+  gold:  M(0xd6a64a, {metalness:1, roughness:0.28}),
+  substrate: M(0x1d4f35, {roughness:0.55}),
+  chip:  M(0x202226, {roughness:0.4}),
+  cap:   M(0x1a1a1c, {roughness:0.35}),
+  latch: M(0xb9bec4, {roughness:0.5}),
+  choke: M(0x55585d, {roughness:0.5, metalness:0.3}),
+  white: M(0xe6e6e2, {roughness:0.6}),
+  ghost: new THREE.MeshBasicMaterial({color:0x40e080, transparent:true, opacity:0.28, depthWrite:false}),
+};
+function box(w, h, d, mat, x, y, z, parent){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x||0, (y||0) + h/2, z||0); m.castShadow = m.receiveShadow = true;
+  (parent||scene).add(m); return m;
+}
+function tex(w, h, draw){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t;
+}
+/* 随机数要固定，每次打开板子长一样 */
+let seed = 7; const rnd = () => (seed = (seed*16807) % 2147483647) / 2147483647;
+/* ══ 主板（M-ATX 244×244）══ 布局照常见 Z890 M-ATX 摆：左上 I/O，插座偏左上，右边 4 根内存槽，下面显卡槽 */
+const BW = 244;
+const SX = -28, SZ = -42;                       /* CPU 插座中心 */
+const SLOTS = [['A1',38],['A2',47],['B1',56],['B2',65]];   /* 内存槽 x；离 CPU 第二根是 A2 */
+const SLOT_Z = -40, SLOT_L = 142, KEY_OFF = 3.5;           /* 槽中心 z、长度、防呆键偏离中心的距离 */
+const A2 = 1;
+
+const pcbTex = tex(2048, 2048, (g, w) => {
+  const k = w / BW, P = (x, z) => [(x + BW/2) * k, (z + BW/2) * k];
+  g.fillStyle = '#17191c'; g.fillRect(0, 0, w, w);
+  /* 走线：细的、颜色只比底色亮一点，像真板子斜看才看得出来 */
+  g.lineCap = 'round';
+  for(let i = 0; i < 520; i++){
+    let x = (rnd() - 0.5) * BW, z = (rnd() - 0.5) * BW;
+    g.strokeStyle = rnd() < 0.5 ? '#1e2125' : '#202428'; g.lineWidth = (0.18 + rnd() * 0.35) * k;
+    g.beginPath(); g.moveTo(...P(x, z));
+    for(let s = 0; s < 4; s++){
+      const L = 5 + rnd() * 35, dir = Math.floor(rnd() * 8) * Math.PI / 4;
+      x += Math.cos(dir) * L; z += Math.sin(dir) * L; g.lineTo(...P(x, z));
+    }
+    g.stroke();
+  }
+  /* 过孔 */
+  g.fillStyle = '#3a3d40';
+  for(let i = 0; i < 900; i++){ const [px, pz] = P((rnd()-0.5)*BW, (rnd()-0.5)*BW); g.beginPath(); g.arc(px, pz, 0.25*k, 0, 7); g.fill(); }
+  /* 丝印 */
+  g.fillStyle = '#d8d8d2'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `bold ${3.2*k}px sans-serif`;
+  SLOTS.forEach(([n, x]) => { const [px, pz] = P(x, SLOT_Z + SLOT_L/2 + 5); g.fillText('DDR5_' + n, px, pz); });
+  g.font = `bold ${3.6*k}px sans-serif`;
+  { const [px, pz] = P(SX, SZ + 40); g.fillText('CPU · LGA1851', px, pz); }
+  { const [px, pz] = P(-40, 52); g.fillText('PCIEX16', px, pz); }
+  { const [px, pz] = P(-40, 12); g.fillText('M2A_CPU', px, pz); }
+  g.font = `${2.6*k}px sans-serif`;
+  { const [px, pz] = P(108, -48); g.save(); g.translate(px, pz); g.rotate(Math.PI/2); g.fillText('ATX_24P', 0, 0); g.restore(); }
+  { const [px, pz] = P(-75, -112); g.fillText('ATX_12V_2X4', px, pz); }
+  /* 插槽旁的白色框线 */
+  g.strokeStyle = '#cfcfc8'; g.lineWidth = 0.25*k;
+  SLOTS.forEach(([n, x]) => { const [a, b] = P(x - 4, SLOT_Z - SLOT_L/2 - 1); g.strokeRect(a, b, 8*k, (SLOT_L + 2)*k); });
+});
+const pcbTop = new THREE.MeshStandardMaterial({map:pcbTex, roughness:0.5});
+const board = new THREE.Mesh(new THREE.BoxGeometry(BW, 1.6, BW), [MAT.pcb, MAT.pcb, pcbTop, MAT.pcb, MAT.pcb, MAT.pcb]);
+board.position.y = -0.8; board.receiveShadow = true; scene.add(board);
+/* 桌面（防静电垫） */
+const mat = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), M(0x34383d, {roughness:0.95}));
+mat.rotation.x = -Math.PI/2; mat.position.y = -8; mat.receiveShadow = true; scene.add(mat);
+/* 板子下面的铜柱，让板子悬空在垫子上 */
+[[-118,-118],[-118,40],[-118,118],[118,-118],[118,40],[118,118],[40,-118],[40,118],[-20,40]].forEach(([x, z]) => {
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.05, 24), MAT.gold); ring.position.set(x, 0.03, z); scene.add(ring);
+  const hole = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.08, 20), M(0x050505)); hole.position.set(x, 0.05, z); scene.add(hole);
+  const st = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 6.4, 6), MAT.gold); st.position.set(x, -4.8, z); scene.add(st);
+});
+
+/* 带鳍片的散热片 */
+function heatsink(x0, x1, z0, z1, h, finAlongX){
+  const g = new THREE.Group(); scene.add(g);
+  box(x1 - x0, h * 0.45, z1 - z0, MAT.aluDark, (x0 + x1)/2, 0, (z0 + z1)/2, g);
+  const n = Math.floor((finAlongX ? (z1 - z0) : (x1 - x0)) / 3.2);
+  for(let i = 0; i < n; i++){
+    const t = (i + 0.5) / n;
+    if(finAlongX) box(x1 - x0, h * 0.55, 1.6, MAT.alu, (x0 + x1)/2, h * 0.45, z0 + t * (z1 - z0), g);
+    else box(1.6, h * 0.55, z1 - z0, MAT.alu, x0 + t * (x1 - x0), h * 0.45, (z0 + z1)/2, g);
+  }
+  return g;
+}
+/* I/O 挡罩 */
+box(24, 34, 70, M(0x2a2d31, {roughness:0.45, metalness:0.4}), -110, 0, -82);
+box(2, 30, 66, MAT.alu, -97.5, 2, -82);
+/* 供电散热片：插座左边一条、上边一条 */
+heatsink(-92, -68, -108, -8, 28, true);
+heatsink(-62, 8, -121, -96, 24, false);
+/* 电感（灰方块）沿散热片内侧排一排 */
+for(let i = 0; i < 9; i++) box(6.5, 5, 6.5, MAT.choke, -63, 0, -100 + i * 9.5);
+for(let i = 0; i < 6; i++) box(6.5, 5, 6.5, MAT.choke, -52 + i * 9.5, 0, -88);
+/* CPU 8pin 供电口 */
+box(19, 11, 9, MAT.plastic, -75, 0, -116);
+/* 24pin 主供电口（右边沿） */
+box(10, 12, 53, MAT.plastic, 108, 0, -48);
+/* 显卡槽 PCIe x16（带金属加固） */
+box(91, 9, 9, MAT.steel, -38, 0.5, 62);
+box(89, 11.2, 7.4, MAT.plastic, -38, 0, 62);
+box(6, 12, 9, MAT.latch, 10, 0, 62);
+/* M.2 散热片 */
+heatsink(-82, 2, 8, 30, 8, false);
+/* 芯片组散热片 */
+heatsink(40, 98, 66, 104, 12, true);
+/* 插座周围的小电容、小电阻 */
+for(let i = 0; i < 160; i++){
+  const x = SX + (rnd() - 0.5) * 90, z = SZ + (rnd() - 0.5) * 95;
+  if(Math.abs(x - SX) < 34 && Math.abs(z - SZ) < 40) continue;      /* 别长进插座和压杆里 */
+  if(x > 33 || x < -60 || z < -86) continue;
+  const big = rnd() < 0.15;
+  box(big ? 2 : 1.0, big ? 1.2 : 0.5, big ? 1.25 : 0.5, rnd() < 0.5 ? MAT.chip : MAT.choke, x, 0, z).raycast = () => {};   /* 装饰件，别挡手指 */
+}
+/* ══ CPU 插座 LGA1851 ══ 封装 45×37.5，长边沿 z。尺寸按 LGA1700/1851 公开尺寸近似，不是厂家图纸 */
+const PKG_W = 37.5, PKG_L = 45, FLOOR = 2.2;
+const pinTex = tex(512, 616, (g, w, h) => {
+  g.fillStyle = '#25272b'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#b8913f';
+  for(let y = 6; y < h - 4; y += 7.2) for(let x = 6 + ((y / 7.2) % 2) * 3.6; x < w - 4; x += 7.2){
+    if(Math.abs(x - w/2) < 60 && Math.abs(y - h/2) < 90) continue;     /* 中间那块空的，真插座也是 */
+    g.fillRect(x, y, 2.4, 2.4);
+  }
+});
+const sock = new THREE.Group(); sock.position.set(SX, 0, SZ); scene.add(sock);
+/* 钢底框（ILM） */
+box(56, 1.2, 4, MAT.steel, 0, 0, -31, sock); box(56, 1.2, 4, MAT.steel, 0, 0, 31, sock);
+box(4, 1.2, 66, MAT.steel, -27, 0, 0, sock); box(4, 1.2, 66, MAT.steel, 27, 0, 0, sock);
+/* 塑料座：底 + 四面矮墙，中间是放 CPU 的凹槽 */
+box(46, FLOOR, 53, MAT.socket, 0, 0, 0, sock);
+const pins = new THREE.Mesh(new THREE.PlaneGeometry(PKG_W - 1, PKG_L - 1), new THREE.MeshStandardMaterial({map:pinTex, metalness:0.6, roughness:0.4}));
+pins.rotation.x = -Math.PI/2; pins.position.y = FLOOR + 0.02; sock.add(pins);
+const iw = PKG_W + 0.6, il = PKG_L + 0.6, wall = 0.9;
+box(46, wall, (53 - il)/2, MAT.socket, 0, FLOOR, -(il/2 + (53 - il)/4), sock);
+box(46, wall, (53 - il)/2, MAT.socket, 0, FLOOR,  (il/2 + (53 - il)/4), sock);
+box((46 - iw)/2, wall, il, MAT.socket, -(iw/2 + (46 - iw)/4), FLOOR, 0, sock);
+box((46 - iw)/2, wall, il, MAT.socket,  (iw/2 + (46 - iw)/4), FLOOR, 0, sock);
+/* 防呆：插座左下角的金色三角 + 两侧的定位凸起 */
+function tri(size, mat){
+  const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(size, 0); s.lineTo(0, size); s.closePath();
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(s), mat); m.rotation.x = -Math.PI/2; return m;
+}
+const sTri = tri(2.6, MAT.gold); sTri.position.set(-22.7, FLOOR + wall + 0.02, 26.2); sock.add(sTri);
+[[-iw/2, -8], [-iw/2, 12], [iw/2, -8], [iw/2, 12]].forEach(([x, z]) => box(0.9, 1.6, 2.2, MAT.socket, x + Math.sign(-x) * 0.2, FLOOR, z, sock));
+
+/* 压板：铰链在上沿（z 负），合上时平躺盖住 CPU 四边，中间开窗露出顶盖 */
+const PLATE_Y = FLOOR + 3.65;
+const plate = new THREE.Group(); plate.position.set(0, PLATE_Y, -33); sock.add(plate);
+box(50, 0.8, 9, MAT.steel, 0, 0, 4.5, plate); box(50, 0.8, 9, MAT.steel, 0, 0, 61.5, plate);
+box(8.5, 0.8, 48, MAT.steel, -20.75, 0, 33, plate); box(8.5, 0.8, 48, MAT.steel, 20.75, 0, 33, plate);
+box(14, 0.8, 5, MAT.steel, 0, -0.3, 68, plate);                      /* 前舌：压杆扣它 */
+box(50, 2.2, 2.5, MAT.steel, 0, -1.6, 0.5, plate);                   /* 卷边 */
+/* 黑色保护盖，卡在压板上，压杆扣到底会自己弹出来 */
+const capG = new THREE.Group(); plate.add(capG);
+box(40, 2, 49, MAT.cap, 0, 0.8, 33, capG);
+box(10, 1.2, 6, MAT.cap, 0, 2.8, 33, capG);
+const capTex = tex(256, 64, (g, w, h) => { g.fillStyle = '#1a1a1c'; g.fillRect(0, 0, w, h); g.fillStyle = '#9a9a9a'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.fillText('REMOVE AFTER INSTALL', w/2, 40); });
+const capLbl = new THREE.Mesh(new THREE.PlaneGeometry(30, 7.5), new THREE.MeshStandardMaterial({map:capTex, roughness:0.4}));
+capLbl.rotation.x = -Math.PI/2; capLbl.position.set(0, 2.82, 22); capG.add(capLbl);
+
+/* 压杆：沿右侧的一根钢丝，绕自身轴转；前端弯出来是手柄 */
+const lever = new THREE.Group(); lever.position.set(31, 1.8, 0); sock.add(lever);
+{ const rod = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 62, 12), MAT.steel); rod.rotation.x = Math.PI/2; rod.castShadow = true; lever.add(rod);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 14, 12), MAT.steel); arm.rotation.z = Math.PI/2; arm.position.set(7, 0, 31); arm.castShadow = true; lever.add(arm);
+  const tip = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 8, 14), MAT.plastic); tip.rotation.z = Math.PI/2; tip.position.set(12, 0, 31); lever.add(tip);
+  /* 中间那段凸轮，往左弯一下压住压板前舌 */
+  const cam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 6, 10), MAT.steel); cam.rotation.z = Math.PI/2; cam.position.set(-3, 0.8, 24); lever.add(cam); }
+box(3, 2.4, 4, MAT.steel, 37, 0, 31, sock);                           /* 侧边卡钩 */
+
+/* ══ CPU ══ 原点在基板底面中心 */
+const cpu = new THREE.Group(); scene.add(cpu);
+const ihsTex = tex(512, 640, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#d7dadd'); gr.addColorStop(1, '#bcc0c4');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.globalAlpha = 0.07; g.fillStyle = '#000';
+  for(let i = 0; i < 400; i++) g.fillRect(0, rnd() * h, w, 1);         /* 拉丝纹 */
+  g.globalAlpha = 1; g.fillStyle = '#5d6166'; g.textAlign = 'left';
+  g.font = 'bold 50px sans-serif'; g.fillText('CORE ULTRA 7', 46, 250);
+  g.font = 'bold 72px sans-serif'; g.fillText('265K', 46, 335);
+  g.font = '30px monospace'; g.fillText('SRQ29  3.9GHZ', 46, 400); g.fillText('L4XXA123  e4', 46, 444);
+});
+box(PKG_W, 1.2, PKG_L, MAT.substrate, 0, 0, 0, cpu);
+const ihs = box(31, 2.4, 39, [MAT.steel, MAT.steel, new THREE.MeshStandardMaterial({map:ihsTex, metalness:1, roughness:0.32}), MAT.steel, MAT.steel, MAT.steel], 0, 1.2, 0, cpu);
+/* 基板上的小电容，露在顶盖外面 */
+for(let i = 0; i < 26; i++){ const s = i % 2 ? 1 : -1; box(0.9, 0.4, 0.5, MAT.chip, s * 16.9, 1.2, -18 + i * 1.4, cpu); }
+/* 左下角金三角（跟插座的对上才是方向对）+ 两边缺口用深色块示意 */
+const cTri = tri(3.6, MAT.gold); cTri.position.set(-18.2, 1.22, 21.9); cpu.add(cTri);
+[[-PKG_W/2, -8], [-PKG_W/2, 12], [PKG_W/2, -8], [PKG_W/2, 12]].forEach(([x, z]) => box(0.6, 1.22, 2.4, MAT.socket, x - Math.sign(x) * 0.1, 0.01, z, cpu));
+cpu.traverse(o => { if(o.isMesh) o.userData.part = 'cpu'; });
+/* ══ 内存槽 ══ 只有远离显卡那头（z 负）有卡扣，近显卡那头是固定的（很多新板子是单边卡扣；你那块具体是哪种不确定） */
+const SEAT_Y = 1.6, REST_Y = 7.4;              /* 内存条底边：插到底时 / 刚放进槽口时 */
+const slots = SLOTS.map(([name, x], i) => {
+  const g = new THREE.Group(); g.position.set(x, 0, SLOT_Z); scene.add(g);
+  box(6.6, 1.2, SLOT_L, MAT.plastic, 0, 0, 0, g);
+  box(2.4, 7.6, SLOT_L - 12, MAT.plastic, -2.1, 1.2, 0, g); box(2.4, 7.6, SLOT_L - 12, MAT.plastic, 2.1, 1.2, 0, g);
+  box(1.8, 0.6, SLOT_L - 12, M(0x050506), 0, 1.2, 0, g);
+  box(1.6, 3.2, 1.6, MAT.latch, 0, 1.2, KEY_OFF, g);                  /* 防呆键（浅色，好认） */
+  box(6.6, 9, 6, MAT.plastic, 0, 0, SLOT_L/2 - 3, g);                 /* 固定端 */
+  const latch = new THREE.Group(); latch.position.set(0, 0, -SLOT_L/2 + 5); g.add(latch);
+  box(6.6, 12, 3.6, MAT.latch, 0, 0, -1.8, latch);
+  box(6.6, 2, 5.5, MAT.latch, 0, 11, -3.4, latch);                    /* 卡扣顶上那个往外的扳手 */
+  latch.traverse(o => { if(o.isMesh) o.userData.part = 'latch' + i; });
+  return {name, x, g, latch, open:0};
+});
+
+/* ══ 内存条 DDR5 ══ 133.35 长，高 31.25；原点在金手指底边中心；notch 在 +KEY_OFF 处（掉头就变成 −KEY_OFF） */
+const RAM_L = 133.35, RAM_H = 31.25;
+const ram = new THREE.Group(); scene.add(ram);
+const fingerTex = tex(1024, 32, (g, w, h) => {
+  g.fillStyle = '#1d4f35'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#d6a64a';
+  for(let x = 3; x < w - 3; x += 7) g.fillRect(x, 4, 4.4, h - 4);
+});
+/* PCB 下段分两截，中间留缺口 */
+const gapZ = KEY_OFF, gapW = 2.2;
+const segA = (RAM_L/2 + gapZ - gapW/2), segB = (RAM_L/2 - gapZ - gapW/2);
+function fingerMatFor(len){ const t = fingerTex.clone(); t.repeat.x = len / 133.35 * 1; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true;
+  const m = new THREE.MeshStandardMaterial({map:t, metalness:0.8, roughness:0.3}); return [m, m, MAT.substrate, MAT.substrate, MAT.substrate, MAT.substrate]; }
+box(1.2, 4.2, segA, fingerMatFor(segA), 0, 0, -RAM_L/2 + segA/2, ram);
+box(1.2, 4.2, segB, fingerMatFor(segB), 0, 0, RAM_L/2 - segB/2, ram);
+box(1.2, RAM_H - 4.2, RAM_L, MAT.substrate, 0, 4.2, 0, ram);
+/* 散热马甲（两片夹着），贴标签 */
+const lblTex = tex(1024, 200, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#3c4148'); gr.addColorStop(1, '#2a2e33');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#8a9098'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 6, w, 6);
+  g.fillStyle = '#c9ced4'; g.font = 'bold 64px sans-serif'; g.fillText('DDR5', 40, 120);
+  g.font = '40px sans-serif'; g.fillStyle = '#9aa1a9'; g.fillText('6000 MT/s  ·  16GB  ·  CL30', 250, 116);
+  g.font = '24px monospace'; g.fillText('1.35V', 40, 170);
+});
+const sinkMat = new THREE.MeshStandardMaterial({map:lblTex, metalness:0.7, roughness:0.4});
+const sinkSide = M(0x30343a, {metalness:0.8, roughness:0.4});
+const sinkMats = [sinkMat, sinkSide, sinkSide, sinkSide, sinkSide, sinkSide];
+const s1 = box(2.4, 28, RAM_L, sinkMats, 1.8, 7.5, 0, ram);
+const sinkMats2 = [sinkSide, sinkMat, sinkSide, sinkSide, sinkSide, sinkSide];
+box(2.4, 28, RAM_L, sinkMats2, -1.8, 7.5, 0, ram);
+box(6, 1.6, RAM_L, sinkSide, 0, 35.4, 0, ram);
+ram.traverse(o => { if(o.isMesh) o.userData.part = 'ram'; });
+/* ══ 状态 ══ */
+const LEVER_MAX = 1.75, PLATE_MAX = 1.95;       /* 压杆抬起约 100°，压板掀开约 112° */
+const CPU_HELD_Y = 16, RAM_HELD_Y = 16;
+let S;
+function initState(){
+  S = {lever:0, plate:0, cpu:'bar', cpuRot:2, capOn:true, ram:'bar', ramFlip:true, ramY:REST_Y, ramSlot:-1, done:false};
+  slots.forEach(s => s.open = 0);
+  cpu.visible = false; ram.visible = false;
+  cpu.position.set(SX, CPU_HELD_Y, SZ + 60); ram.position.set(80, RAM_HELD_Y, 60);
+  if(capG.parent !== plate){ plate.add(capG); }
+  capG.position.set(0, 0, 0); capG.rotation.set(0, 0, 0); capG.visible = true;
+}
+function applyPose(){
+  lever.rotation.z = S.lever;
+  plate.rotation.x = -S.plate;
+  cpu.rotation.y = S.cpuRot * Math.PI/2;
+  ram.rotation.y = S.ramFlip ? Math.PI : 0;
+  slots.forEach(s => s.latch.rotation.x = -s.open * 0.55);
+  if(S.cpu === 'seated') cpu.position.set(SX, FLOOR, SZ);
+  if(S.ram === 'rest' || S.ram === 'seated'){ const sl = slots[S.ramSlot]; ram.position.set(sl.x, S.ramY, SLOT_Z); }
+}
+const cpuOK = () => S.cpu === 'seated' && S.lever === 0 && S.plate === 0;
+function step(){
+  if(!cpuOK()){
+    if(S.cpu !== 'seated'){
+      if(S.lever < LEVER_MAX * 0.9 && S.plate < 0.05) return 0;
+      if(S.plate < PLATE_MAX * 0.9) return 1;
+      return 2;
+    }
+    if(S.plate > 0.02) return 3;
+    return 4;
+  }
+  if(S.ram === 'seated') return 8;
+  if(S.ram === 'rest') return 7;
+  if(!slots[A2].open) return 5;
+  return 6;
+}
+const HINTS = [
+  '<b>第 1 步</b>：把插座右边的<b>压杆</b>往外、往上掰起来（手指按住压杆的黑色手柄往上拖）。',
+  '<b>第 2 步</b>：把<b>压板</b>掀开（按住压板往上翻）。黑色保护盖先别拿，它跟着压板走。',
+  '<b>第 3 步</b>：按住下面的 <b>CPU</b> 拖进插座。看<b>金色小三角</b>：CPU 上的要和插座左下角的对上。方向不对点「CPU 转 90°」。',
+  '<b>第 4 步</b>：把压板<b>合上</b>（往下翻）。',
+  '<b>第 5 步</b>：把压杆<b>压下去</b>扣进右边卡钩。会有点紧，这是正常的；扣到底保护盖会自己弹开。',
+  '<b>第 6 步</b>：CPU 装好了。现在装内存：先把 <b>A2</b> 槽（离 CPU 第二根）上端的<b>卡扣</b>点一下掰开。',
+  '<b>第 7 步</b>：按住 <b>内存</b> 拖到 A2 槽上方松手。金手指的<b>缺口</b>要和槽里的浅色凸起对上，对不上点「内存掉个头」。',
+  '<b>第 8 步</b>：按住内存<b>往下推</b>，推到底听到「咔」、卡扣自己扣上才算插好。',
+  '<b>装好了</b> ✅ CPU 和内存都到位。下一步（完整版）是涂硅脂、装散热器。可以点「重来」再练一遍。',
+];
+let lastStep = -1;
+function refreshUI(){
+  const k = step();
+  $('stepNo').textContent = k >= 8 ? '完成' : `${k + 1} / 8`;
+  $('hint').innerHTML = HINTS[k];
+  $('cardCpu').classList.toggle('used', S.cpu !== 'bar');
+  $('cardRam').classList.toggle('used', S.ram !== 'bar');
+  $('rotCpu').hidden = S.cpu !== 'held';
+  $('flipRam').hidden = S.ram !== 'held';
+  if(k !== lastStep){
+    if(lastStep >= 0 && k === 5) setTimeout(() => focus('ram'), 700);
+    if(k === 8 && !S.done){ S.done = true; toast('装好了！CPU 和内存都到位', true); }
+    lastStep = k;
+  }
+}
+let toastT;
+function toast(msg, ok){
+  const t = $('toast'); t.textContent = msg; t.className = 'show' + (ok ? ' ok' : '');
+  clearTimeout(toastT); toastT = setTimeout(() => t.className = ok ? 'ok' : '', 2600);
+}
+/* 咔哒声：一小段带通噪声 */
+let AC;
+function click(strong){
+  try{
+    AC = AC || new AudioContext();
+    const n = AC.sampleRate * 0.05, b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0);
+    for(let i = 0; i < n; i++) d[i] = (Math.random()*2 - 1) * Math.exp(-i / (n * 0.12));
+    const s = AC.createBufferSource(); s.buffer = b;
+    const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = strong ? 2600 : 3800; f.Q.value = 1.5;
+    const g = AC.createGain(); g.gain.value = strong ? 1.2 : 0.6;
+    s.connect(f).connect(g).connect(AC.destination); s.start();
+  }catch(e){}
+}
+/* 小动画 */
+const anims = [];
+function tween(ms, fn, done){ anims.push({t0:performance.now(), ms, fn, done}); }
+function runAnims(now){
+  for(let i = anims.length - 1; i >= 0; i--){
+    const a = anims[i], t = Math.min(1, (now - a.t0) / a.ms);
+    a.fn(t); if(t >= 1){ anims.splice(i, 1); a.done && a.done(); }
+  }
+}
+const ease = t => 1 - Math.pow(1 - t, 3);
+function shake(obj){
+  const x0 = obj.position.x;
+  tween(360, t => obj.position.x = x0 + Math.sin(t * 30) * 1.6 * (1 - t), () => obj.position.x = x0);
+}
+/* ══ 手指操作 ══ */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function setNDC(e){ const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, camera); }
+let lastHit = null;
+function hitPart(e){
+  setNDC(e);
+  const hits = ray.intersectObjects([sock, cpu, ram, ...slots.map(s => s.g)], true);
+  const shown = o => { for(; o; o = o.parent) if(!o.visible) return false; return true; };
+  for(const h of hits){
+    if(!shown(h.object) || h.object.material === MAT.ghost) continue;   /* 射线不管隐藏，自己跳过 */
+    lastHit = h.point.clone();
+    let o = h.object; while(o && !o.userData.part && o !== scene){ if(o === lever) return 'lever'; if(o === plate) return 'plate'; o = o.parent; }
+    if(o && o.userData.part) return o.userData.part;
+    for(let p = h.object; p; p = p.parent){ if(p === lever) return 'lever'; if(p === plate) return 'plate'; }
+    return null;                                    /* 最前面挡着的是别的东西 */
+  }
+  return null;
+}
+function planeHit(e, y){ setNDC(e); const p = new THREE.Vector3(); return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), p) ? p : null; }
+/* 「某个量变一点点，屏幕上那个点往哪走多少像素」——用来把手指拖动换成转角/下推量 */
+function scrDeriv(setter, val, worldPt){
+  const r = canvas.getBoundingClientRect(), pr = v => { const q = v.clone().project(camera); return new THREE.Vector2(q.x * r.width / 2, -q.y * r.height / 2); };
+  setter(val); scene.updateMatrixWorld(true); const a = pr(worldPt());
+  setter(val + 0.02); scene.updateMatrixWorld(true); const b = pr(worldPt());
+  setter(val); scene.updateMatrixWorld(true);
+  return b.sub(a).divideScalar(0.02);
+}
+const ramTop = () => ram.localToWorld(new THREE.Vector3(0, 36, 0));
+
+let drag = null;
+function startDrag(kind, e, fromBar){
+  drag = {kind, x:e.clientX, y:e.clientY, moved:0, off:new THREE.Vector3()};
+  controls.enabled = false;
+  /* 压杆、压板：记住手指按在它身上哪一点，拖的时候让这一点跟着手指走 */
+  if(kind === 'lever' || kind === 'plate'){
+    const o = kind === 'lever' ? lever : plate;
+    drag.local = lastHit ? o.worldToLocal(lastHit.clone()) : (kind === 'lever' ? new THREE.Vector3(12, 0, 31) : new THREE.Vector3(0, 0, 50));
+    if(kind === 'lever' && Math.hypot(drag.local.x, drag.local.y) < 4) drag.local.set(12, 0, 31);   /* 按在转轴上转不动，改用手柄 */
+  }
+  /* 从零件栏拿出来：零件放在手指前上方一点，免得被手指挡住；在 3D 里抓起：记住抓的是哪个位置，不跳 */
+  if(kind === 'cpu' || kind === 'ram'){
+    const obj = kind === 'cpu' ? cpu : ram, py = kind === 'cpu' ? CPU_HELD_Y : RAM_HELD_Y + 18;
+    if(fromBar) drag.off.set(0, 0, kind === 'cpu' ? -16 : -20);
+    else { const p = planeHit(e, py); if(p) drag.off.set(obj.position.x - p.x, 0, obj.position.z - p.z); }
+  }
+}
+canvas.addEventListener('pointerdown', e => {
+  const p = hitPart(e);
+  if(p === 'lever') startDrag('lever', e);
+  else if(p === 'plate' || (p === 'cpu' && S.cpu === 'seated' && S.plate > 0.02)) startDrag('plate', e);
+  else if(p === 'cpu' && S.cpu === 'held') startDrag('cpu', e);
+  else if(p === 'ram' && S.ram === 'held') startDrag('ram', e);
+  else if(p === 'ram' && S.ram === 'rest') startDrag('push', e);
+  else if(p && p.startsWith('latch')) startDrag(p, e);
+});
+function fromCard(kind, e){
+  e.preventDefault();
+  if(kind === 'cpu'){ S.cpu = 'held'; cpu.visible = true; }
+  else { S.ram = 'held'; ram.visible = true; }
+  startDrag(kind, e, true); onMove(e); refreshUI();
+}
+$('cardCpu').addEventListener('pointerdown', e => fromCard('cpu', e));
+$('cardRam').addEventListener('pointerdown', e => fromCard('ram', e));
+function onMove(e){
+  if(!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+  const d = new THREE.Vector2(dx, dy);
+  if(drag.kind === 'lever' || drag.kind === 'plate'){
+    const isL = drag.kind === 'lever';
+    const set = isL ? v => lever.rotation.z = v : v => plate.rotation.x = -v;
+    const o = isL ? lever : plate, v = scrDeriv(set, isL ? S.lever : S.plate, () => o.localToWorld(drag.local.clone()));
+    /* 往上拖=抬/掀，往下拖=压/合；再叠上零件真实的屏幕运动方向 */
+    v.y -= 0.8 * v.length();
+    const L2 = v.lengthSq(); if(L2 < 1) return;
+    let nv = (isL ? S.lever : S.plate) + 1.7 * d.dot(v) / L2;      /* 1.7 倍：手机上手指拨一小段就够 */
+    if(isL){
+      nv = Math.max(0, Math.min(LEVER_MAX, nv));
+      if(S.plate > 0.02 && nv < LEVER_MAX * 0.6){ nv = LEVER_MAX * 0.6; warn('压板还开着，压杆压不下去——先合上压板'); }
+      S.lever = nv;
+    } else {
+      nv = Math.max(0, Math.min(PLATE_MAX, nv));
+      if(S.lever < LEVER_MAX * 0.85 && nv > 0){ nv = 0; warn('压杆没抬到底，压板被它压着掀不开'); }
+      S.plate = nv;
+    }
+  } else if(drag.kind === 'cpu'){
+    const p = planeHit(e, CPU_HELD_Y); if(p){ cpu.position.set(p.x + drag.off.x, CPU_HELD_Y, p.z + drag.off.z); }
+    ghostCpu.visible = cpu.position.distanceTo(new THREE.Vector3(SX, CPU_HELD_Y, SZ)) < 14;
+  } else if(drag.kind === 'ram'){
+    const p = planeHit(e, RAM_HELD_Y + 18); if(p){ ram.position.set(p.x + drag.off.x, RAM_HELD_Y, p.z + drag.off.z); }
+    const near = nearSlot(); ghostRam.visible = near >= 0; if(near >= 0) ghostRam.position.x = slots[near].x;
+  } else if(drag.kind === 'push'){
+    const v = scrDeriv(y => ram.position.y = y, S.ramY, ramTop);
+    const L2 = v.lengthSq(); if(L2 < 0.01) return;
+    S.ramY = Math.max(SEAT_Y, Math.min(REST_Y, S.ramY + d.dot(v) / L2));
+    if(S.ramY <= SEAT_Y + 0.05) seatRam();
+  }
+  applyPose(); refreshUI();
+}
+let warnT = 0;
+function warn(m){ const n = performance.now(); if(n - warnT > 1500){ toast(m); warnT = n; } }
+function nearSlot(){
+  let best = -1, bd = 7;
+  slots.forEach((s, i) => { const dd = Math.abs(ram.position.x - s.x); if(dd < bd && Math.abs(ram.position.z - SLOT_Z) < 30){ bd = dd; best = i; } });
+  return best;
+}
+function onUp(){
+  if(!drag) return;
+  const k = drag.kind, tap = drag.moved < 8; drag = null; controls.enabled = true;
+  ghostCpu.visible = ghostRam.visible = false;
+  if(k === 'lever'){
+    if(tap) toast('按住压杆手柄往上拖（或往下压），不是点一下');
+    else if(S.lever < 0.3 && S.plate <= 0.02) closeLever();
+    else if(S.lever > LEVER_MAX * 0.5) settle('lever', LEVER_MAX);
+  }
+  else if(k === 'plate'){
+    if(tap) toast('按住压板往上翻 / 往下合');
+    else settle('plate', S.plate > PLATE_MAX * 0.25 ? PLATE_MAX : 0);
+  }
+  else if(k === 'cpu') dropCpu();
+  else if(k === 'ram') dropRam();
+  else if(k === 'push'){
+    if(S.ram === 'rest'){ const y0 = S.ramY; if(y0 < REST_Y) { toast('没按到底，一松手又弹回来了。要一直推到「咔」一声'); tween(200, t => { S.ramY = y0 + (REST_Y - y0) * ease(t); applyPose(); }); } else if(tap) toast('按住内存往下推，不是点一下'); }
+  }
+  else if(k.startsWith('latch')){
+    const i = +k.slice(5), sl = slots[i];
+    if(S.ram === 'seated' && S.ramSlot === i){ toast('要拆内存才需要掰开卡扣，现在不用动'); }
+    else if(S.ram === 'rest' && S.ramSlot === i && sl.open){ toast('内存还没插到底，卡扣留着开着'); }
+    else { const o0 = sl.open, o1 = o0 ? 0 : 1; tween(180, t => { sl.open = o0 + (o1 - o0) * ease(t); applyPose(); }); click(false);
+      if(o1 && i !== A2) toast(`这是 ${sl.name} 槽。只有一根内存时插 A2（离 CPU 第二根），以主板说明书为准`); }
+  }
+  applyPose(); refreshUI();
+}
+window.addEventListener('pointermove', onMove);
+window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
+
+/* 松手后转到头（拖过一半就算） */
+function settle(key, to){
+  const v0 = S[key]; if(v0 === to) return;
+  tween(220, t => { S[key] = t >= 1 ? to : v0 + (to - v0) * ease(t); applyPose(); refreshUI(); });
+}
+function closeLever(){
+  S.lever = 0; click(true);
+  if(S.cpu === 'seated' && S.capOn){
+    S.capOn = false;
+    const wp = new THREE.Vector3(); capG.getWorldPosition(wp); scene.attach(capG);
+    const p0 = capG.position.clone();
+    tween(700, t => { capG.position.set(p0.x - 40 * t, p0.y + 30 * Math.sin(t * Math.PI) + 2 * t, p0.z + 55 * t); capG.rotation.z = t * 0.6; capG.rotation.x = -t * 0.4; });
+    toast('压杆扣好了，保护盖弹出来了——盖子要收好，CPU 以后返修要用', true);
+  } else if(S.cpu !== 'seated'){ toast('压杆扣上了，但插座里还没有 CPU'); }
+}
+function dropCpu(){
+  const near = cpu.position.distanceTo(new THREE.Vector3(SX, CPU_HELD_Y, SZ)) < 14;
+  if(!near) return;
+  if(S.plate < PLATE_MAX * 0.85){ toast('压板还没掀开，CPU 放不进去'); shake(cpu); return; }
+  if(S.cpuRot % 4 !== 0){
+    toast(S.cpuRot % 2 ? 'CPU 是长方形的，横着放不进去' : '方向反了！金三角没对上，硬压会压弯插座针脚（整块主板就废了）。点「CPU 转 90°」');
+    shake(cpu); return;
+  }
+  const p0 = cpu.position.clone();
+  S.cpu = 'seating';
+  tween(450, t => { const e = ease(t); cpu.position.set(p0.x + (SX - p0.x) * e, p0.y + (FLOOR - p0.y) * e, p0.z + (SZ - p0.z) * e); },
+    () => { S.cpu = 'seated'; click(false); toast('放进去了。CPU 是「平放下去」的，不用按，也不能按', true); applyPose(); refreshUI(); });
+}
+function dropRam(){
+  const i = nearSlot(); if(i < 0) return;
+  const sl = slots[i];
+  if(i !== A2){ toast(`这是 ${sl.name} 槽。只有一根内存时插 A2（离 CPU 第二根）`); shake(ram); return; }
+  if(!sl.open){ toast('卡扣还扣着，先点一下 A2 槽上端的卡扣把它掰开'); shake(ram); return; }
+  if(S.ramFlip){ toast('缺口和槽里的浅色凸起对不上（缺口不在正中间，一头长一头短）。点「内存掉个头」'); shake(ram); return; }
+  const p0 = ram.position.clone(); S.ram = 'seating'; S.ramSlot = i; S.ramY = REST_Y;
+  tween(350, t => { const e = ease(t); ram.position.set(p0.x + (sl.x - p0.x) * e, p0.y + (REST_Y - p0.y) * e, p0.z + (SLOT_Z - p0.z) * e); },
+    () => { S.ram = 'rest'; applyPose(); refreshUI(); });
+}
+function seatRam(){
+  S.ram = 'seated'; S.ramY = SEAT_Y; drag = null; controls.enabled = true;
+  const sl = slots[S.ramSlot]; tween(120, t => { sl.open = 1 - t; applyPose(); });
+  click(true); setTimeout(() => click(true), 60);
+}
+$('rotCpu').onclick = () => { S.cpuRot = (S.cpuRot + 1) % 4; applyPose(); };
+$('flipRam').onclick = () => { S.ramFlip = !S.ramFlip; applyPose(); };
+$('reset').onclick = () => { initState(); applyPose(); refreshUI(); focus('sock'); };
+
+/* 半透明绿影：拖到附近时提示「放这里」 */
+const ghostCpu = new THREE.Mesh(new THREE.BoxGeometry(PKG_W, 3.6, PKG_L), MAT.ghost); ghostCpu.position.set(SX, FLOOR + 1.8, SZ); ghostCpu.visible = false; scene.add(ghostCpu);
+const ghostRam = new THREE.Mesh(new THREE.BoxGeometry(6, 36, RAM_L), MAT.ghost); ghostRam.position.set(0, SEAT_Y + 18, SLOT_Z); ghostRam.visible = false; scene.add(ghostRam);
+/* ══ 镜头 ══ */
+const VIEWS = {
+  sock: {t:[SX + 6, 2, SZ + 4], p:[SX + 30, 150, SZ + 140]},
+  ram:  {t:[52, 10, SLOT_Z + 5], p:[110, 165, SLOT_Z + 165]},
+  all:  {t:[0, 0, 0], p:[0, 330, 300]},
+};
+function focus(k, instant){
+  const v = VIEWS[k], t1 = new THREE.Vector3(...v.t), p1 = new THREE.Vector3(...v.p);
+  if(instant){ controls.target.copy(t1); camera.position.copy(p1); return; }
+  const t0 = controls.target.clone(), p0 = camera.position.clone();
+  tween(650, t => { const e = ease(t); controls.target.lerpVectors(t0, t1, e); camera.position.lerpVectors(p0, p1, e); });
+}
+$('vSock').onclick = () => focus('sock');
+$('vRam').onclick = () => focus('ram');
+function resize(){
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(canvas);
+
+/* ?step=N 直接摆到第 N 步开始前的样子（截图、调试用）；?v=ram/all 换镜头 */
+function jump(n){
+  initState();
+  if(n >= 1) S.lever = LEVER_MAX;
+  if(n >= 2) S.plate = PLATE_MAX;
+  if(n >= 3){ S.cpu = 'seated'; S.cpuRot = 0; cpu.visible = true; }
+  if(n >= 4) S.plate = 0;
+  if(n >= 5){ S.lever = 0; S.capOn = false; capG.visible = false; }
+  if(n >= 6) slots[A2].open = 1;
+  if(n >= 7){ S.ram = 'rest'; S.ramFlip = false; S.ramSlot = A2; S.ramY = REST_Y; ram.visible = true; }
+  if(n >= 8){ S.ram = 'seated'; S.ramY = SEAT_Y; slots[A2].open = 0; S.done = true; }
+}
+initState();
+if(Q.has('step')) jump(+Q.get('step'));
+if(Q.has('held')){ S.cpu = 'held'; cpu.visible = true; cpu.position.set(SX + 8, CPU_HELD_Y, SZ + 10); }
+applyPose(); refreshUI();
+focus(Q.get('v') || (Q.has('step') && +Q.get('step') >= 5 ? 'ram' : 'sock'), true);
+resize();
+renderer.setAnimationLoop(now => { runAnims(now); controls.update(); renderer.render(scene, camera); });
+window.__S = () => S;
+</script>
+</body>
+</html>
