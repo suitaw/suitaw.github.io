@@ -506,7 +506,7 @@ function ferrule(parent, p, q){
 /* 文字贴片：h 是字高（板面单位），平贴在 z 高度上，正对正面 */
 const SMALL = [];              /* 小字（端子号、型号）：镜头拉近了才显示，全景下只会糊成一片 */
 /* 12-02 他说火零地看不清：端子上的 L / N / PE 用色块大字（相线红、零线蓝、地线绿） */
-const PLC = {L:'#d42f2f', N:'#1c6dd0', PE:'#2e8b3a'};
+const PLC = {L:'#d42f2f', N:'#1c6dd0', PE:'#2e8b3a', L1:'#4a5058', L2:'#4a5058'};   /* 开关的 L1、L2 也做成深灰色块 */
 function label(text, x, y, z, h, color, bg, small, force){
   /* 11-26 他说字不清楚：常显字至少 14 高；字描一圈边（深字描白、白字描深），压在线上、灰板上也看得清；画 96px 再缩、开满各向异性 */
   if(!small && !bg && !force && h < 14) h = 14;
@@ -886,7 +886,7 @@ DEVICES.forEach(function(d){
     if(d.kind==='km'){ screw(x+t.x, y+t.y, 38, 5); label(t.label, x+t.x, y+(t.y<75 ? 44 : 106), 86.4, 12, '#1c6fd6'); }
     if(d.kind==='fr'){ screw(x+t.x, y+t.y, 30, 5); label(t.label, x+t.x-18, y+t.y, 30.4, 12, '#fff', '#2a2e33'); }
     if(['meter','src','mbt','lterm','mcb2','mcb1','spd','pebar','nbar','stud','socket','sw'].indexOf(d.kind)>=0){ if(d.kind!=='stud') screw(x+t.x, y+t.y, z, /mcb|spd/.test(d.kind) ? 5.6 : 4.8);
-      if(t.label && d.kind!=='lterm'){ const pc = PLC[t.label], ox = d.kind==='src' ? (pc ? 18 : 13) : 0, oy = d.kind==='src' ? 0 : /mcb|spd/.test(d.kind) && t.y>60 ? (pc ? -16 : -12) : d.kind==='meter' ? -14 : (pc ? 14 : 10); label(t.label, x+t.x+ox, y+t.y+oy, z+0.4, pc ? 10 : 6.5, pc ? '#fff' : d.kind==='meter' ? '#dfe3e8' : '#33383f', pc || null, true); } }
+      if(t.label && d.kind!=='lterm'){ const pc = PLC[t.label], ox = d.kind==='src' ? (pc ? 18 : 13) : pc && /mcb|spd/.test(d.kind) ? 15 : 0, oy = d.kind==='src' || (pc && /mcb|spd/.test(d.kind)) ? 0 : /mcb|spd/.test(d.kind) && t.y>60 ? -12 : d.kind==='meter' ? -14 : (pc ? 14 : 10); label(t.label, x+t.x+ox, y+t.y+oy, z+0.4, pc ? 10 : 6.5, pc ? '#fff' : d.kind==='meter' ? '#dfe3e8' : '#33383f', pc || null, true); } }
   });
   PARENT = PARENT0;
   if(PINZ[d.id]!==undefined) PINZ[d.id] *= s;
