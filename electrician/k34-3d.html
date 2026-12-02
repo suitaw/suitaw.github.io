@@ -256,7 +256,15 @@ const WIRES = [];
     .forEach(function(a){ WIRES.push({from:a[0], to:a[1], group:a[2], color:0x22262b}); });
   [1,2,3].forEach(function(i){ [['ta'+i+'-s1','mj'+i+'-1'],['mj'+i+'-2','ta'+i+'-s2'],['ta'+i+'-s2','pe-'+i]].forEach(function(a){ WIRES.push({from:a[0], to:a[1], group:11, color:a[1].indexOf('pe-')===0 ? 0x8fbf2f : 0x22262b}); }); });   /* 11-27 他确认：S2 接地用黄绿 */
   WIRES.forEach(function(w, i){ w.id = i+1; });
+  /* 12-02 他说：线数只算要自己接的——热继 → U V W、S2 → 接地排 算出厂接好（fac，一直在、不算数）；
+     接触器 → 互感器孔 → 热继 是一根线穿过去，前半段（half）不单独算，跟后半段同一个编号 */
+  WIRES.forEach(function(w){ if(w.group===6 || (w.group===11 && /^pe-/.test(w.to))) w.fac = true; if(w.group===4) w.half = true; });
+  let n = 0; WIRES.forEach(function(w){ if(!w.fac && !w.half) w.no = ++n; });
+  WIRES.forEach(function(w){ if(w.half){ const q = WIRES.filter(function(x){ return x.group===5 && x.from===w.to; })[0]; w.no = q ? q.no : 0; } });
 })();
+const FACW = WIRES.filter(function(w){ return w.fac; });
+function CNT(ws){ return ws.filter(function(w){ return !w.fac && !w.half; }).length; }
+function WT(w){ return w.fac ? '出厂接好的线' : w.half ? '第 '+w.no+' 根（前半段：穿过互感器）' : '第 '+w.no+' 根'; }
 const NW = WIRES.length;
 /* 第 i 相电流表回路接通没有：S1—表1、表2—S2 都连着，且 S1、S2 没被直接短接 */
 const FIXW = [{from:'pe-1',to:'pe-2'},{from:'pe-2',to:'pe-3'}];   /* 出厂就通的：接地排各孔 */
@@ -1119,7 +1127,7 @@ function lenTier(n){ return n<260 ? '短线' : n<560 ? '中线' : '长线'; }
 /* 成品线怎么分（11-27 他要记到网站上）：先按颜色分堆，再在每堆里按长短分，对着这个数数够再接 */
 const WIRE_SUM = (function(){
   const CN = {0xe0a92e:'黄', 0x3fa845:'绿', 0xcf4436:'红', 0x22262b:'黑', 0x8fbf2f:'黄绿', 0xd42f2f:'红', 0x1c6dd0:'蓝'}, C = {}, O = [];
-  CW.forEach(function(c){ const k = CN[c.w.color] || '其他'; if(!C[k]){ C[k] = {短线:0, 中线:0, 长线:0}; O.push(k); } C[k][c.w.tier]++; });
+  CW.forEach(function(c){ if(c.w.fac) return; const k = CN[c.w.color] || '其他'; if(!C[k]){ C[k] = {短线:0, 中线:0, 长线:0}; O.push(k); } C[k][c.w.tier]++; });
   return '成品线怎么分（短/中/长）：'+O.map(function(k){ return k+' '+C[k].短线+'/'+C[k].中线+'/'+C[k].长线; }).join('，')+'。先按颜色分堆，再每堆里按长短分，数够再接';
 })();
 /* 自己接线用：每个端子一个点击靶（放大了的隐形球）+ 一个蓝圈标记「这儿能接」 */
@@ -1343,8 +1351,8 @@ function fwReset(){ FW = []; fwShow(UI.wire && UI.free); fwSave(); UI.mark = nul
 UI.scope = 'all';
 const MAINRE = /^主电路|互感器|电流表/;
 const HAS_SCOPE = Object.keys(GROUPS).some(function(k){ return MAINRE.test(GROUPS[k][0]); });
-function inScope(w){ if(UI.scope==='all' || !w.group) return true; const m = MAINRE.test((GROUPS[w.group]||[''])[0]); return UI.scope==='main' ? m : !m; }
-function preW(){ return UI.scope==='all' ? [] : WIRES.filter(function(w){ return !inScope(w); }); }
+function inScope(w){ if(w.fac) return false; if(UI.scope==='all' || !w.group) return true; const m = MAINRE.test((GROUPS[w.group]||[''])[0]); return UI.scope==='main' ? m : !m; }
+function preW(){ return WIRES.filter(function(w){ return !inScope(w); }); }
 function scopeW(){ return WIRES.filter(inScope); }
 function doneS(){ return scopeW().filter(function(w){ return DONE[w.id]; }).length; }
 try{ const s = localStorage.getItem(LSF+'_scope'); if(HAS_SCOPE && (s==='main' || s==='ctl')) UI.scope = s; }catch(e){}
@@ -1586,7 +1594,7 @@ function fwCheck(){
   if(fx.length) h += '<div class="sec">哪里要改（'+fx.length+' 处 · 板上橙＝接错，白影子＝漏接）</div><ul>'+fx.map(function(x){ return '<li'+(x.bad ? ' class="bad"' : '')+'>'+x.t+'</li>'; }).join('')+'</ul>';
   h += '<div class="sec">通电逐条试（过了 '+ok+' / '+g.checks.length+' 条）</div><ol class="std">'+g.checks.map(function(c){
     return '<li>'+mk(c.ok)+c.n+(c.ok===false ? '<span class="why">'+c.h+'</span>' : c.ok===null ? '<span class="why" style="color:var(--mut)">前一步没成，这条试不了</span>' : '')+'</li>'; }).join('')+'</ol>';
-  h += '<div class="sec">跟标准接法比（数）</div><ul><li>接对 '+(scopeW().length-g.miss.length)+' / '+scopeW().length+' 根</li>'+
+  h += '<div class="sec">跟标准接法比（数）</div><ul><li>接对 '+(CNT(scopeW())-CNT(g.miss))+' / '+CNT(scopeW())+' 根</li>'+
     (g.extra.length ? '<li class="bad">接错或多接 '+g.extra.length+' 根（板上橙色）：'+L(g.extra)+'</li>' : '')+
     (g.miss.length ? '<li>漏接 '+g.miss.length+' 根（板上影子）：'+L(g.miss)+'</li>' : '')+'</ul>';
   const cb = fwColorBad(); if(cb.length) h += '<div class="sec">线色线径不对 '+cb.length+' 根</div><ul>'+cb.slice(0, 8).map(function(w){ return '<li class="bad">'+tname(w.from)+' → '+tname(w.to)+'：用了'+WK[w.wk][0]+'，应该 '+WK[wkWant(w.from, w.to)[0]][0]+'</li>'; }).join('')+'</ul>';
@@ -1693,7 +1701,7 @@ function termTap(id){
   if(UI.pend===id){ UI.pend=null; UI.msg=''; return; }
   const a=UI.pend; UI.pend=null;
   if(UI.free){
-    if(preW().some(function(w){ return wkey(w.from, w.to)===wkey(a, id); })){ UI.msg = '这根是预先接好的（'+scopeName()+'）'; return; }
+    if(preW().some(function(w){ return wkey(w.from, w.to)===wkey(a, id); })){ UI.msg = '这根是预先接好的（'+(scopeName() || '出厂就接好了，不用自己接')+'）'; return; }
     if(FW.some(function(w){ return wkey(w.from, w.to)===wkey(a, id); })){ UI.msg = '这两个端子之间已经有线了'; return; }
     fwAdd(a, id); click(1500, 0.05, 0.5); buzz(18); UI.msg = '接上了：'+tname(a)+' → '+tname(id); return;
   }
@@ -1708,12 +1716,12 @@ function termTap(id){
         UI.msg = '✗ <b>'+tname(hx)+'</b> 已经接了一根进线：一个孔只进一相，三相要分开三个孔'; return; }
       w = wg; swp = hx!==g;
       if(!DONE[wg.id]){ UI.srcAs[g] = hx; try{ localStorage.setItem(LS+'_as', JSON.stringify(UI.srcAs)); }catch(e){} } } }
-  if(w && !inScope(w)){ UI.msg = '这根是预先接好的（'+scopeName()+'）'; return; }
+  if(w && !inScope(w)){ UI.msg = '这根是预先接好的（'+(scopeName() || '出厂就接好了，不用自己接')+'）'; return; }
   if(w && DONE[w.id]){ UI.msg='这根已经接过了'; return; }
   if(w){
     DONE[w.id]=1; DORD.push(w.id); applyDone(); click(1500, 0.05, 0.5); buzz(18);
-    UI.msg = doneS()===scopeW().length ? IC.ok+' <b>'+scopeW().length+' 根全部接对</b>，接错 '+UI.err+' 次。点断路器 QF 合闸试车'
-      : '✓ <b>第 '+w.id+' 根</b>（'+GROUPS[w.group][0]+'）· '+w.tier+'：'+tname(w.from)+' → '+tname(w.to)+(swp ? '（接线排进电源那三位换着用也行，<b>试车台的电源线要跟着接对应的孔</b>，不然相序变了电动机会反转；图上还画在标准那个孔）' : [w.from, w.to].indexOf(a)<0 || [w.from, w.to].indexOf(id)<0 ? '（接地排哪个孔都行，图上画在标准那个孔）' : '');
+    UI.msg = doneS()===scopeW().length ? IC.ok+' <b>'+CNT(scopeW())+' 根全部接对</b>，接错 '+UI.err+' 次。点断路器 QF 合闸试车'
+      : '✓ <b>'+WT(w)+'</b>（'+GROUPS[w.group][0]+'）· '+w.tier+'：'+tname(w.from)+' → '+tname(w.to)+(swp ? '（接线排进电源那三位换着用也行，<b>试车台的电源线要跟着接对应的孔</b>，不然相序变了电动机会反转；图上还画在标准那个孔）' : [w.from, w.to].indexOf(a)<0 || [w.from, w.to].indexOf(id)<0 ? '（接地排哪个孔都行，图上画在标准那个孔）' : '');
     return;
   }
   UI.err++; buzz([40,40,40]); click(400, 0.12, 0.6);
@@ -1848,15 +1856,15 @@ function refresh(){
     info.innerHTML = (SIM.qf ? simExplain() : R ? (R.note ? R.note+'<br>' : '')+'<span class="st"><b>检查结果</b>：接对 <b>'+(scopeW().length-R.nMiss)+'</b> / '+scopeW().length+' 根 · <span style="color:#e06a00">橙线＝接错/多接 '+R.nExtra+'</span> · <span style="color:#7d8590">白影子＝漏接 '+R.nMiss+'</span>'+
         '</span><div class="st">点线看是哪根；再点「检查」看全部</div>'
       : (UI.msg || '<b>自由接</b>：想往哪接就往哪接，接的时候不判对错。接完点<b>检查</b>：通电逐条试，再跟标准接法比，告诉你哪根错、漏了哪根。也可以直接合 <b>QF</b> 试车，看接触器吸不吸、电动机转不转、亮点（电流）怎么走'))+
-      '<div class="st">'+(scopeName() ? scopeName()+' · ' : '')+'已接 '+FW.length+' 根（标准 '+scopeW().length+' 根）'+'</div>';   /* 11-28 修：电动机盘没有 ld()（照明盘才有），送电就报错 */
+      '<div class="st">'+(scopeName() ? scopeName()+' · ' : '')+'已接 '+FW.length+' 根（标准 '+CNT(scopeW())+' 根）'+'</div>';   /* 11-28 修：电动机盘没有 ld()（照明盘才有），送电就报错 */
   }
   else if(UI.wire && !s){
     const intro = inMount() ? '先<b>装元件</b>：点下面<b>零件盒</b>里的零件，再点导轨上它的位置（虚线框）。'+MOUNTABLE.length+' 个都装好再接线'
       : '点一个<b>蓝圈端子</b>，再点另一个，接一根线（端子小就双指放大，点「复原」或双击空白处回到原样）。顺序：主电路（电源进线 → QF → FU1 → KM → 穿互感器 → 热继 → 出线）→ 控制电源 → 热继电器支路 → 线圈支路 → 自锁与跳线 → 互感器二次侧 → 电流表 → 仪表箱';
-    info.innerHTML = (SIM.qf ? simExplain() : (UI.msg || intro))+'<div class="st">'+(inMount() ? '已装 '+MOUNTABLE.filter(function(k){ return UI.mount[k]; }).length+' / '+MOUNTABLE.length+' 个元件 · ' : '')+(scopeName() ? scopeName()+' · ' : '')+'已接 '+doneS()+' / '+scopeW().length+' 根 · 接错 '+UI.err+' 次'+(SIM.qf ? ' · 电动机'+(SIM.motor?'运转':'停') : '')+(inMount() ? '' : '<br>'+WIRE_SUM)+'</div>';
+    info.innerHTML = (SIM.qf ? simExplain() : (UI.msg || intro))+'<div class="st">'+(inMount() ? '已装 '+MOUNTABLE.filter(function(k){ return UI.mount[k]; }).length+' / '+MOUNTABLE.length+' 个元件 · ' : '')+(scopeName() ? scopeName()+' · ' : '')+'已接 '+CNT(scopeW().filter(function(w){ return DONE[w.id]; }))+' / '+CNT(scopeW())+' 根 · 接错 '+UI.err+' 次'+(SIM.qf ? ' · 电动机'+(SIM.motor?'运转':'停') : '')+(inMount() ? '' : '<br>'+WIRE_SUM)+'</div>';
   }
   else if(s){ const g=GROUPS[s.w.group];
-    info.innerHTML = '<b>第 '+s.w.id+' 根</b>（'+g[0]+'）· <b>'+s.w.tier+'</b>：'+tname(s.w.from)+' → '+tname(s.w.to)+'<div class="st">'+g[1]+'<br>'+TIER_TIP+'</div>'; }
+    info.innerHTML = '<b>'+WT(s.w)+'</b>（'+g[0]+'）· <b>'+s.w.tier+'</b>：'+tname(s.w.from)+' → '+tname(s.w.to)+'<div class="st">'+g[1]+'<br>'+TIER_TIP+'</div>'; }
   else info.innerHTML = (noteOn() ? UI.note+'<br>' : '')+simExplain()+st;
 }
 /* 一闪而过的提示（转旋钮、按复位这种），3 秒后消失 */
@@ -1955,7 +1963,7 @@ function revEnter(){
     w.mesh = tube(pts, 2.6, M(0xff7a00, {roughness:0.4, emissive:0xff7a00, emissiveIntensity:0.35}));
     w.pick = tube(pts, 9, new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false})); w.pick.castShadow = false;
     w.pick.userData.act = {type:'wire', id:'rx'+i}; picks.push(w.pick); });
-  UI.rev = {has:has, extras:extras, miss:WIRES.filter(function(w){ return !has[w.id]; }), k:0, note:''};
+  UI.rev = {has:has, extras:extras, miss:WIRES.filter(function(w){ return !has[w.id] && !w.fac; }), k:0, note:''};
   UI.sel = 0; UI.step = false; UI.hint = 0; simQF(false, performance.now());
 }
 function revExit(){
@@ -1964,8 +1972,8 @@ function revExit(){
   UI.rev = null;
 }
 function revInfo(){
-  const R = UI.rev, good = WIRES.length - R.miss.length;
-  let h = '<b>对照你考场接的线</b>：接对 <b>'+good+'</b> / '+WIRES.length+' 根 · <span style="color:#7d8590">影子＝漏接 '+R.miss.length+'</span> · <span style="color:#e06a00">橙线＝接错/多接 '+R.extras.length+'</span>';
+  const R = UI.rev, good = CNT(WIRES) - CNT(R.miss);
+  let h = '<b>对照你考场接的线</b>：接对 <b>'+good+'</b> / '+CNT(WIRES)+' 根 · <span style="color:#7d8590">影子＝漏接 '+R.miss.length+'</span> · <span style="color:#e06a00">橙线＝接错/多接 '+R.extras.length+'</span>';
   if(R.note) return h+'<div class="st">'+R.note+'</div>';
   const L = R.miss.slice(0, 3).map(function(w){ return '漏：'+tname(w.from)+' → '+tname(w.to); })
     .concat(R.extras.slice(0, 3).map(function(w){ return '错：'+tname(w.from)+' → '+tname(w.to); }));
@@ -1976,7 +1984,7 @@ function revTap(id){
   if(typeof id==='string' && id.indexOf('rx')===0){ const w = R.extras[+id.slice(2)];
     R.note = '<span style="color:#e06a00">✗ 你接的</span>：'+tname(w.from)+' → '+tname(w.to)+'（标准接法里没有这根）'; return; }
   const w = WIRES.filter(function(x){ return x.id===id; })[0]; if(!w) return;
-  R.note = (R.has[id] ? '✓ 接对了' : '<span style="color:#7d8590">○ 漏接</span>')+'：第 '+id+' 根 '+tname(w.from)+' → '+tname(w.to)+(GROUPS[w.group] ? '（'+GROUPS[w.group][0]+'）' : '');
+  R.note = (R.has[id] ? '✓ 接对了' : '<span style="color:#7d8590">○ 漏接</span>')+'：'+WT(w)+' '+tname(w.from)+' → '+tname(w.to)+(GROUPS[w.group] ? '（'+GROUPS[w.group][0]+'）' : '');
 }
 function exHas(){ EX.has = {}; EX.wires.forEach(function(w){ if(w.std) EX.has[w.std] = 1; }); }
 /* 考场里接的每一根线都现造管子：颜色、粗细按当时选的线（标准那 27 根的现成管子考场里不用）*/
@@ -1991,13 +1999,13 @@ function exAddWire(a, b, wk){
   const pick = tube(pts, 9, new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false}));
   pick.castShadow = false; pick.userData.act = {type:'wire', id:w.id}; picks.push(pick);
   XW.push({w:w, mesh:mesh, mat:mat, base:K[1], pick:pick, ends:[pts[0], pts[pts.length-1]], dirs:[outDir(pts, false), outDir(pts, true)], x:true});
-  setActive(EX.wires.slice()); return w;
+  setActive(EX.wires.concat(FACW)); return w;
 }
 function exDelWire(id){
   EX.wires = EX.wires.filter(function(w){ return w.id!==id; }); exHas();
   const i = XW.findIndex(function(c){ return c.w.id===id; });
   if(i>=0){ const c = XW.splice(i, 1)[0]; root.remove(c.mesh); root.remove(c.pick); c.mesh.geometry.dispose(); c.pick.geometry.dispose(); picks.splice(picks.indexOf(c.pick), 1); }
-  setActive(EX.wires.slice());
+  setActive(EX.wires.concat(FACW));
 }
 function exEnter(mode){
   revExit();
@@ -2007,7 +2015,7 @@ function exEnter(mode){
     chk:{}, rep:{}, p1:{}, p2:{}, seq:0, guide:(mode||'exam')==='practice', mode:mode||'exam', hand:'R', tool:null, cab:'messy', t0:performance.now(),
     probeAt:null, probeLive:false, probeN:0, hinted:false, msg:'', result:null});
   UI.sel=0; UI.step=false; UI.pend=null; UI.hint=0;
-  setActive([]);
+  setActive(FACW.slice());
   UI.part = null; UI.hintSlot = null;
   SIM.sup=false; SIM.noMotor=true; exRows();
 }
@@ -2058,10 +2066,10 @@ function exTermTap(id){
 /* 「跳过」：用标准接法把盘内线一次接好（线色也对），还要自己做接头、报告安装完毕 */
 function exWireDone(){
   menu('跳过盘内接线？', [['跳过：用标准接法接好（线色线径都对）', function(){ while(EX.wires.length) exDelWire(EX.wires[0].id);
-    WIRES.forEach(function(w){ exAddWire(w.from, w.to, wkWant(w.from, w.to)[0]); }); EX.skipped = true; exSave(); EX.msg = '标准接法接好了。做一个「接头」，再按住「报告」：报告安装完毕'; }]]);
+    WIRES.forEach(function(w){ if(!w.fac) exAddWire(w.from, w.to, wkWant(w.from, w.to)[0]); }); EX.skipped = true; exSave(); EX.msg = '标准接法接好了。做一个「接头」，再按住「报告」：报告安装完毕'; }]]);
 }
 /* 报告安装完毕 → 电盘挂到通电台上，考官宣布开始操作（标示牌这时在桌上，要自己挂） */
-function exTrial(){ EX.grade = gradeWires(EX.wires); exSave(); EX.phase='trial'; EX.sign='flat'; EX.delMode=false; UI.sel=0; UI.pend=null; UI.part=null;
+function exTrial(){ EX.grade = gradeWires(EX.wires.concat(FACW)); exSave(); EX.phase='trial'; EX.sign='flat'; EX.delMode=false; UI.sel=0; UI.pend=null; UI.part=null;
   exLog('hang', {}); EX.msg='电盘挂到通电台上了，考官宣布「开始操作」'; exRows(); view('desk'); }
 /* 试车阶段的操作（11-26 改成动手版）：底栏选手（右手/左手）和手上拿什么（空手 / 指认 / 验电笔），再去点画面。
    空手点开关、牌、接线点＝直接动手（记下用哪只手）；指认点＝确认状态 / 检查；拿着验电笔点＝验电。不再弹「用哪只手」 */
@@ -2458,7 +2466,7 @@ function exSheet(){
     h += ul([(R.wire.pass ? '<span class="ok">通电检查 '+R.wire.checks.length+' 项全过</span>' : '<span class="bad">通电检查没过 '+badC.length+' 项</span>')+
       (R.wire.bad==='short' ? '；<span class="bad">控制回路短路</span>' : R.wire.bad==='both' ? '；<span class="bad">两只接触器会同时吸合（相间短路）</span>' : R.wire.bad==='buzz' ? '；<span class="bad">接触器来回跳</span>' : '')]
       .concat(badC.map(function(c){ return '✗ '+c.n+'<br><span style="color:var(--mut)">'+c.h+'</span>'; }))
-      .concat(R.wire.miss.length ? ['跟你背的那版比，少了：'+R.wire.miss.map(function(w){ return '第 '+w.id+' 根（'+tname(w.from)+' → '+tname(w.to)+'）'; }).join('；')] : [])
+      .concat(R.wire.miss.length ? ['跟你背的那版比，少了：'+R.wire.miss.map(function(w){ return WT(w)+'（'+tname(w.from)+' → '+tname(w.to)+'）'; }).join('；')] : [])
       .concat(R.wire.extra.length ? ['多了 / 不一样的：'+R.wire.extra.map(function(w){ return tname(w.from)+' → '+tname(w.to); }).join('；')] : []));
   }
   h += '<div style="color:var(--mut);font-size:12.5px;margin-top:10px">分值只有材料写明的三条：合闸状态接拆线 25、不立牌 10、顺序相反累计 20（我按「有就扣 20」算）。</div>';
@@ -2543,11 +2551,11 @@ function exNext(){
     const sl = p.fits.filter(function(k){ return !EX.mount[k]; })[0]; return hl({pos:SLOTS[sl].pl.position.clone()}, '把 <b>'+p.name+'</b> 装到橙圈那个位置'); }
   if(EX.phase==='wire'){
     const has = {}; EX.wires.forEach(function(w){ has[wkey(w.from, w.to)] = 1; });
-    const w = WIRES.filter(function(x){ return !has[wkey(x.from, x.to)]; })[0];
+    const w = WIRES.filter(function(x){ return !x.fac && !has[wkey(x.from, x.to)]; })[0];
     if(w){ const want = wkWant(w.from, w.to)[0];
       if(EX.wk!==want) return hl(null, '先在上面选 <b>'+WK[want][0]+'</b> 的线');
       const nxtT = UI.pend===w.from ? w.to : UI.pend===w.to ? w.from : w.from;
-      return hl({pos:TERMS[nxtT].pos}, '接第 '+w.id+' 根（'+GROUPS[w.group][0]+'）· <b>'+w.tier+'</b>：'+tname(w.from)+' → '+tname(w.to)); }
+      return hl({pos:TERMS[nxtT].pos}, '接'+WT(w)+'（'+GROUPS[w.group][0]+'）· <b>'+w.tier+'</b>：'+tname(w.from)+' → '+tname(w.to)); }
     if(EX.splice.step<3) return hl(BTN('esplice'), '点「接头」，在指定位置做绞合连接');
     return hl(BTN('einst'), '<b>按住「报告」</b>说：报告安装完毕'); }
   /* 通电台上 */
@@ -2569,10 +2577,10 @@ function exNext(){
   if(EX.seq<SEQ.length && !F.everOff){
     if(!EX.main || !SIM.qf){
       if(!powerOff()) return rh() || hl(!SIM.qf ? QFT() : MAINT(), '送电：先操作台电源开关，再总断路器');
-      if(!EX.grade || !gradeWires(EX.wires).pass) return hl(null, '断电了：盘上功能不对就改线调试（还能调 '+(2-EX.debug)+' 次），改好再送电');
+      if(!EX.grade || !gradeWires(EX.wires.concat(FACW)).pass) return hl(null, '断电了：盘上功能不对就改线调试（还能调 '+(2-EX.debug)+' 次），改好再送电');
       return hl(MAINT(), '<b>右手</b>先合操作台电源开关');
     }
-    if(!gradeWires(EX.wires).pass && EX.debug<2) return hl(QFT(), '功能不对：先断总断路器、再断操作台电源开关，然后改线调试');
+    if(!gradeWires(EX.wires.concat(FACW)).pass && EX.debug<2) return hl(QFT(), '功能不对：先断总断路器、再断操作台电源开关，然后改线调试');
     if(CFG.amp && EX.seq===1 && !EX.ampSaid && SIM.motor) return hl(BTN('erep'), '电动机转着：看仪表板三只电流表，<b>按住「报告」</b>口述「'+REPT.amp+'」');
     return hl(SEQT(), '试车核查第 '+(EX.seq+1)+' / '+SEQ.length+' 步：'+SEQN[EX.seq]);
   }
@@ -2824,7 +2832,7 @@ function exWatch(e){
     examinerSay('请按规范穿戴安全帽、工作服、绝缘鞋，进入考位。'); }; }
 /* 11-28 他说：先把通电试车步骤删了，他重新讲（电源控制台留着）。报告安装完毕后不再挂通电台，停在 hold，只能交卷；
    试车阶段的验电、挂牌、外部接线等函数先留着不接入口，新流程多半还要用 */
-if(typeof exTrial==='function'){ exTrial = function(){ EX.grade = gradeWires(EX.wires); exSave(); EX.phase = 'hold'; EX.delMode = false; UI.sel = 0; UI.pend = null; UI.part = null;
+if(typeof exTrial==='function'){ exTrial = function(){ EX.grade = gradeWires(EX.wires.concat(FACW)); exSave(); EX.phase = 'hold'; EX.delMode = false; UI.sel = 0; UI.pend = null; UI.part = null;
   exLog('hold', {}); exRows(); examinerSay('安装完毕。'); }; }
 { const base = exStd; exStd = function(F){ const S = base(F).slice(0, 3); if(EX.phase==='hold' && S[2][1]===0) S[2][1] = 1; return S; }; }   /* 成绩单只对照到第 3 步（安装、报告安装完毕） */
 { const base = exGrade; exGrade = function(){ const R = base(); R.undone = R.undone.filter(function(t){ return !/送电|试车|开关还合着|外部线|拆完|清理场地/.test(t); }); return R; }; }
@@ -2998,7 +3006,7 @@ function up(e){
         bad ? '<p class="bad">标准接法里没有这根</p>' : ''); }
     else if(c && UI.mark){ const w = c.w; UI.mark.note = '<span style="color:#7d8590">○ 漏接</span>：'+tname(w.from)+' → '+tname(w.to)+(GROUPS[w.group] ? '（'+GROUPS[w.group][0]+'）' : ''); } }
   else if(a && a.type==='wire' && UI.wire && !EX.on && DONE[a.id]){ const w = WIRES.filter(function(x){ return x.id===a.id; })[0];
-    menu('第 '+w.id+' 根：'+tname(w.from)+' → '+tname(w.to), [['拆掉这根', function(){ if(SIM.qf){ UI.msg='⚠ <b>带电不能拆线</b>：先分闸'; return; } delete DONE[w.id]; UI.msg='拆掉了第 '+w.id+' 根'; UI.sel=0; applyDone(); }]]); }
+    menu(WT(w)+'：'+tname(w.from)+' → '+tname(w.to), [['拆掉这根', function(){ if(SIM.qf){ UI.msg='⚠ <b>带电不能拆线</b>：先分闸'; return; } delete DONE[w.id]; UI.msg='拆掉了'+WT(w); UI.sel=0; applyDone(); }]]); }
   else if(a && a.type==='wire'){ UI.sel = UI.sel===a.id && !UI.step ? 0 : a.id; UI.step = false; UI.pend = null; UI.hint = 0; }
   else { UI.sel = 0; UI.step = false; UI.pend = null; }
 }
@@ -3112,7 +3120,7 @@ ov.onclick = function(e){ if(e.target===ov && !menuFresh()) closeMenu(); };
 document.getElementById('mode').onclick = function(){ revExit(); if(UI.wire) return setMode(false); UI.free = true; setMode(true); };
 /* 11-29 模式切换条：看线 / 自己接 / 考场。离开考场要确认（同顶栏「退出考场」） */
 (function(){
-  const g = function(id){ return document.getElementById(id); }, NN = '36 根';
+  const g = function(id){ return document.getElementById(id); }, NN = CNT(WIRES)+' 根';
   function cur(){ return EX.on ? 'E' : UI.wire ? 'W' : 'V'; }
   function go(to){
     if(to==='V' && UI.wire) g('mode').onclick();
@@ -3138,15 +3146,15 @@ document.getElementById('hint').onclick = function(){
     UI.part = p.k; UI.hintSlot = p.fits.filter(function(k){ return !UI.mount[k]; })[0]; UI.msg = '提示：<b>'+p.name+'</b> 装在橙色那个位置'; return; }
   const w = WIRES.filter(function(w){ return inScope(w) && (UI.free ? !FW.some(function(f){ return wkey(f.from, f.to)===wkey(w.from, w.to); }) : !DONE[w.id]); })[0];
   UI.pend=null; UI.sel=0; UI.mark=null;
-  if(!w){ UI.msg=scopeW().length+' 根都接完了，点断路器 QF 合闸试车'; return; }
-  UI.hint=w.id; UI.msg='提示 · <b>第 '+w.id+' 根</b>（'+GROUPS[w.group][0]+'）：'+tname(w.from)+' → '+tname(w.to)+'<div class="st">'+GROUPS[w.group][1]+'</div>';
+  if(!w){ UI.msg=CNT(scopeW())+' 根都接完了，点断路器 QF 合闸试车'; return; }
+  UI.hint=w.id; UI.msg='提示 · <b>'+WT(w)+'</b>（'+GROUPS[w.group][0]+'）：'+tname(w.from)+' → '+tname(w.to)+'<div class="st">'+GROUPS[w.group][1]+'</div>';
 };
 document.getElementById('del').onclick = function(){   /* 撤销：拆掉最后接对的那根 */
   if(SIM.qf){ UI.msg='⚠ <b>带电不能拆线</b>：先分闸'; UI.sel=0; return; }
   if(UI.free){ const w = FW[FW.length-1]; if(w){ fwDel(w.id); UI.msg = '撤销了：'+tname(w.from)+' → '+tname(w.to); UI.sel = 0; } return; }
   let id = 0; while(DORD.length && !id){ const k = DORD.pop(); if(DONE[k]) id = k; }
   if(!id){ const ks = Object.keys(DONE).map(Number); if(!ks.length) return; id = Math.max.apply(null, ks); }
-  delete DONE[id]; UI.msg='撤销了第 '+id+' 根'; UI.sel=0; applyDone();
+  delete DONE[id]; UI.msg='撤销了'+WT(WIRES[id-1]); UI.sel=0; applyDone();
 };
 /* 11-28 他要：重来可以只拆线、元件留着（「重来」挪到顶栏，底栏放回「撤销」） */
 document.getElementById('reset').onclick = function(){

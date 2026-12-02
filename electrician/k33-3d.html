@@ -345,6 +345,8 @@ function solveNet(ws, closedFn){
   return res;
 }
 function powered(){ return SIM.qf && SIM.sup && !SIM.blown; }
+/* 12-02 他要：自己接不用试车台，总闸默认合着（一直有电，接线拆线都不拦；短路照样跳，再合空开就恢复） */
+function FREEPW(){ return UI.wire && UI.free && !EX.on; }
 function simSolve(){
   if(powered()) return solveNet(ACTIVE, function(c){ return contactClosed(c); });
   const res={coil:{}, cur:{}, pot:{}, short:false}; SPEC.coils.forEach(function(c){ res.coil[c.id]=false; }); return res;
@@ -406,7 +408,7 @@ function simStep(){
 }
 function simAdvance(){ simStep(); }
 function simQF(on){ if(on) SIM.blown=''; SIM.qf = on; ev('qf'); simStep(); }
-function simTog(id, v){ SIM.tog[id] = v===undefined ? (SIM.tog[id] ? 0 : 1) : v; ev('tog', id); simStep(); }
+function simTog(id, v){ if(FREEPW() && !SIM.qf && !UI.meter){ SIM.qf = true; SIM.blown = ''; } SIM.tog[id] = v===undefined ? (SIM.tog[id] ? 0 : 1) : v; ev('tog', id); simStep(); }
 function simExplain(){
   const k = SIM.km;
   if(SIM.blown) return '⚠ '+SIM.blown;
@@ -528,6 +530,8 @@ function ferrule(parent, p, q){
 }
 /* 文字贴片：h 是字高（板面单位），平贴在 z 高度上，正对正面 */
 const SMALL = [];              /* 小字（端子号、型号）：镜头拉近了才显示，全景下只会糊成一片 */
+/* 12-02 他说火零地看不清：端子上的 L / N / PE 用色块大字（相线红、零线蓝、地线绿） */
+const PLC = {L:'#d42f2f', N:'#1c6dd0', PE:'#2e8b3a'};
 function label(text, x, y, z, h, color, bg, small, force){
   /* 11-26 他说字不清楚：常显字至少 14 高；字描一圈边（深字描白、白字描深），压在线上、灰板上也看得清；画 96px 再缩、开满各向异性 */
   if(!small && !bg && !force && h < 14) h = 14;
@@ -860,7 +864,7 @@ DEVICES.forEach(function(d){
     if(d.kind==='km'){ screw(x+t.x, y+t.y, 38, 5); label(t.label, x+t.x, y+(t.y<75 ? 44 : 106), 86.4, 12, '#1c6fd6'); }
     if(d.kind==='fr'){ screw(x+t.x, y+t.y, 30, 5); label(t.label, x+t.x-18, y+t.y, 30.4, 12, '#fff', '#2a2e33'); }
     if(['meter','src','mbt','lterm','mcb2','pebar','socket','sw'].indexOf(d.kind)>=0){ screw(x+t.x, y+t.y, z, d.kind==='mcb2' ? 5.6 : 4.8);
-      if(t.label && d.kind!=='lterm') label(t.label, x+t.x+(d.kind==='src' ? 13 : 0), y+t.y+(d.kind==='src' ? 0 : d.kind==='mcb2' && t.y>60 ? -12 : d.kind==='meter' ? -14 : d.kind==='src' ? -10 : 10), z+0.4, 6.5, d.kind==='meter' ? '#dfe3e8' : '#33383f', null, true); }
+      if(t.label && d.kind!=='lterm'){ const pc = PLC[t.label], ox = d.kind==='src' ? (pc ? 18 : 13) : 0, oy = d.kind==='src' ? 0 : /mcb|spd/.test(d.kind) && t.y>60 ? (pc ? -16 : -12) : d.kind==='meter' ? -14 : (pc ? 14 : 10); label(t.label, x+t.x+ox, y+t.y+oy, z+0.4, pc ? 10 : 6.5, pc ? '#fff' : d.kind==='meter' ? '#dfe3e8' : '#33383f', pc || null, true); } }
   });
   PARENT = PARENT0;
   if(PINZ[d.id]!==undefined) PINZ[d.id] *= s;
@@ -1269,7 +1273,7 @@ function meterSig(){ return JSON.stringify([SIM.tog, SIM.qf, SIM.fu, SIM.frTrip,
 function meterTap(id){ if(!UI.mp.r || UI.mp.b) UI.mp = {r:id, b:null}; else UI.mp.b = id; click(2600, 0.02, 0.2); }
 function meterOn(on){
   UI.meter = on; UI.mp = {r:null, b:null}; UI.pend = null; UI.hint = 0; UI.sel = 0;
-  if(MOTOR){ if(!EX.on){ SIM.sup = !on; simAdvance(performance.now()); } } else if(on && SIM.qf) simQF(false, performance.now());
+  if(MOTOR){ if(!EX.on){ SIM.sup = !on; simAdvance(performance.now()); } } else if(on && SIM.qf) simQF(false, performance.now()); else if(!on && FREEPW()) simQF(true, performance.now());
   document.getElementById('meter').classList.toggle('on', on);
 }
 function meterInfo(){
@@ -1313,7 +1317,7 @@ function fwCheck(){
     (g.miss.length ? '<li>漏接 '+g.miss.length+' 根（板上影子）：'+L(g.miss)+'</li>' : '')+'</ul>';
   const cb = fwColorBad(); if(cb.length) h += '<div class="sec">线色线径不对 '+cb.length+' 根</div><ul>'+cb.slice(0, 8).map(function(w){ return '<li class="bad">'+tname(w.from)+' → '+tname(w.to)+'：用了'+WK[w.wk][0]+'，应该 '+WK[wkWant(w.from, w.to)[0]][0]+'</li>'; }).join('')+'</ul>';
   if(g.pass && !all) h += '<p>通电每条都对：电上没毛病，只是走法跟标准不一样。考场照图接，评分按图来。</p>';
-  menu(all && g.pass ? '全部接对 · 通电也全对' : '检查结果', [['回到板上看（橙＝接错/多接，影子＝漏接，点线看是哪根）', null], ['上试车台：自己送电，看灯亮不亮、电流怎么走', function(){ UI.bench = true; UI.mark = null; UI.msg = '试车台摆上了：点<b>试车台总开关</b>送电，再从左到右合空开，扳开关看灯'; }]], h);
+  menu(all && g.pass ? '全部接对 · 通电也全对' : '检查结果', [['回到板上看（橙＝接错/多接，影子＝漏接，点线看是哪根）', null]], h);
 }
                  /* 自己接：接对的先后顺序（撤销用） */
 const LS = 'elec_k33_3d_done';
@@ -1408,7 +1412,7 @@ function nfd(x){ if(NETP[x]===undefined) NETP[x]=x; while(NETP[x]!==x){ NETP[x]=
 WIRES.forEach(function(w){ NETP[nfd(w.from)] = nfd(w.to); });
 function termTap(id){
   if(UI.meter){ meterTap(id); return; }
-  if(SIM.qf){ UI.msg='⚠ <b>带电不能接线</b>：先点试车台总开关断电'; buzz([60,40,60]); return; }
+  if(SIM.qf && !FREEPW()){ UI.msg='⚠ <b>带电不能接线</b>：先点试车台总开关断电'; buzz([60,40,60]); return; }
   UI.hint=0; UI.sel=0;
   if(!UI.pend){ UI.pend=id; UI.msg='起点：<b>'+tname(id)+'</b>。再点这根线的另一头'; click(2600, 0.02, 0.2); return; }
   if(UI.pend===id){ UI.pend=null; UI.msg=''; return; }
@@ -1446,6 +1450,7 @@ function setMode(wire){
   UI.wire=wire; UI.sel=0; UI.step=false; UI.pend=null; UI.hint=0; UI.msg='';
   setActive(wire ? (UI.free ? FW.concat(preW()) : WIRES.filter(function(w){ return DONE[w.id] || !inScope(w); })) : WIRES);
   if(UI.meter) meterOn(false);
+  if(FREEPW()) simQF(true, performance.now());
   document.getElementById('chk').hidden = !(wire && UI.free);
   document.getElementById('reset').hidden = !wire;   /* 11-28 重来挪到顶栏，底栏放回撤销 */
   exRows();
@@ -1473,7 +1478,7 @@ function drawDots(now){
 }
 function tname(id){ return TLABEL[id] || id; }
 /* 11-28 他说左下大片留白：试车台只在要送电时摆出来（看答案、考场、线接完、自由接里点「上试车台」），接线时收起，板子放大 */
-function benchWant(){ return EX.on || !UI.wire || SIM.qf || (UI.free ? !!UI.bench : doneN()===NW); }
+function benchWant(){ return EX.on || !UI.wire || (!UI.free && (SIM.qf || doneN()===NW)); }
 function benchSync(){ const b = benchWant(); if(b===BENCH || !CONTENT_B) return;
   const keep = CAM==='front' && !zoomedIn() && !rotOn; BENCH = b; EXG.visible = b; stretchBoard(); if(keep) view('front'); }
 function refresh(){
@@ -1529,7 +1534,7 @@ function refresh(){
   const exW = EX.on && EX.phase==='wire', exT = EX.on && EX.phase==='trial';
   const mm = inMount();
   for(const id in TERMS){ const md = mounted(TPOS[id].device) && !mm;
-    TERMS[id].mark.visible = md && ((UI.wire && !SIM.qf) || exW || (exT && EX.pen && PROBE1.indexOf(id)>=0)); TERMS[id].pick.userData.off = !md || !(UI.wire || EX.on); }
+    TERMS[id].mark.visible = md && ((UI.wire && (!SIM.qf || UI.free)) || exW || (exT && EX.pen && PROBE1.indexOf(id)>=0)); TERMS[id].pick.userData.off = !md || !(UI.wire || EX.on); }
   document.getElementById('del').disabled = !(UI.wire && UI.free ? FW.length : doneN());
   /* 考场道具 */
   for(const id in XT) XT[id].meshes.forEach(function(m){ m.visible = !!(EX.on && EX.con[id]); });
@@ -1560,9 +1565,9 @@ function refresh(){
   }
   else if(UI.wire && UI.free && !s && !inMount()){
     const R = UI.mark;
-    info.innerHTML = (SIM.qf ? simExplain() : R ? (R.note ? R.note+'<br>' : '')+'<span class="st"><b>检查结果</b>：接对 <b>'+(scopeW().length-R.nMiss)+'</b> / '+scopeW().length+' 根 · <span style="color:#e06a00">橙线＝接错/多接 '+R.nExtra+'</span> · <span style="color:#7d8590">白影子＝漏接 '+R.nMiss+'</span>'+
+    info.innerHTML = (SIM.blown ? simExplain() : R ? (R.note ? R.note+'<br>' : '')+'<span class="st"><b>检查结果</b>：接对 <b>'+(scopeW().length-R.nMiss)+'</b> / '+scopeW().length+' 根 · <span style="color:#e06a00">橙线＝接错/多接 '+R.nExtra+'</span> · <span style="color:#7d8590">白影子＝漏接 '+R.nMiss+'</span>'+
         '</span><div class="st">点线看是哪根；再点「检查」看全部</div>'
-      : (UI.msg || '<b>自由接</b>：想往哪接就往哪接，接的时候不判对错。接完点<b>检查</b>：通电逐条试，再跟标准接法比，告诉你哪根错、漏了哪根。想送电看通不通：点「检查」→「上试车台」'))+
+      : (UI.msg || '<b>自由接</b>：想往哪接就往哪接，接的时候不判对错。接完点<b>检查</b>：通电逐条试，再跟标准接法比，告诉你哪根错、漏了哪根。已经送电（总闸默认合着）：合上盘上的空开就能看通不通，短路照样跳闸'))+
       '<div class="st">'+(scopeName() ? scopeName()+' · ' : '')+'已接 '+FW.length+' 根（标准 '+scopeW().length+' 根）'+(SIM.qf ? ' · '+ld() : '')+'</div>';
   }
   else if(UI.wire && !s){
@@ -2710,11 +2715,11 @@ function up(e){
   else if(a && a.type==='wire' && UI.wire && UI.free && !EX.on){ const c = wrec(a.id);
     if(c && c.free){ const w = c.w, bad = UI.mark && UI.mark.bad[w.id];
       if(UI.mark) UI.mark.note = (bad ? '<span style="color:#e06a00">✗ 接错/多接</span>' : '✓ 接对了')+'：'+tname(w.from)+' → '+tname(w.to)+(bad ? '（标准接法里没有这根）' : '');
-      menu('这根线：'+tname(w.from)+' → '+tname(w.to), [['拆掉这根', function(){ if(SIM.qf){ UI.msg='⚠ <b>带电不能拆线</b>：先断电'; return; } fwDel(w.id); UI.msg = '拆掉了：'+tname(w.from)+' → '+tname(w.to); }]],
+      menu('这根线：'+tname(w.from)+' → '+tname(w.to), [['拆掉这根', function(){ if(SIM.qf && !FREEPW()){ UI.msg='⚠ <b>带电不能拆线</b>：先断电'; return; } fwDel(w.id); UI.msg = '拆掉了：'+tname(w.from)+' → '+tname(w.to); }]],
         bad ? '<p class="bad">标准接法里没有这根</p>' : ''); }
     else if(c && UI.mark){ const w = c.w; UI.mark.note = '<span style="color:#7d8590">○ 漏接</span>：'+tname(w.from)+' → '+tname(w.to)+(GROUPS[w.group] ? '（'+GROUPS[w.group][0]+'）' : ''); } }
   else if(a && a.type==='wire' && UI.wire && !EX.on && DONE[a.id]){ const w = WIRES.filter(function(x){ return x.id===a.id; })[0];
-    menu('第 '+w.id+' 根：'+tname(w.from)+' → '+tname(w.to), [['拆掉这根', function(){ if(SIM.qf){ UI.msg='⚠ <b>带电不能拆线</b>：先分闸'; return; } delete DONE[w.id]; UI.msg='拆掉了第 '+w.id+' 根'; UI.sel=0; applyDone(); }]]); }
+    menu('第 '+w.id+' 根：'+tname(w.from)+' → '+tname(w.to), [['拆掉这根', function(){ if(SIM.qf && !FREEPW()){ UI.msg='⚠ <b>带电不能拆线</b>：先分闸'; return; } delete DONE[w.id]; UI.msg='拆掉了第 '+w.id+' 根'; UI.sel=0; applyDone(); }]]); }
   else if(a && a.type==='wire'){ UI.sel = UI.sel===a.id && !UI.step ? 0 : a.id; UI.step = false; UI.pend = null; UI.hint = 0; }
   else { UI.sel = 0; UI.step = false; UI.pend = null; }
 }
@@ -2858,7 +2863,7 @@ document.getElementById('hint').onclick = function(){
   UI.hint=w.id; UI.msg='提示 · <b>第 '+w.id+' 根</b>（'+GROUPS[w.group][0]+'）：'+tname(w.from)+' → '+tname(w.to)+'<div class="st">'+GROUPS[w.group][1]+'</div>';
 };
 document.getElementById('del').onclick = function(){   /* 撤销：拆掉最后接对的那根 */
-  if(SIM.qf){ UI.msg='⚠ <b>带电不能拆线</b>：先分闸'; UI.sel=0; return; }
+  if(SIM.qf && !FREEPW()){ UI.msg='⚠ <b>带电不能拆线</b>：先分闸'; UI.sel=0; return; }
   if(UI.free){ const w = FW[FW.length-1]; if(w){ fwDel(w.id); UI.msg = '撤销了：'+tname(w.from)+' → '+tname(w.to); UI.sel = 0; } return; }
   let id = 0; while(DORD.length && !id){ const k = DORD.pop(); if(DONE[k]) id = k; }
   if(!id){ const ks = Object.keys(DONE).map(Number); if(!ks.length) return; id = Math.max.apply(null, ks); }
