@@ -166,7 +166,7 @@ function kmTerms(p){ return [
 const FR_PINS = [[28,18,'1'],[60,18,'3'],[92,18,'5'],[28,78,'2'],[60,78,'4'],[92,78,'6']];
 /* 11-27 晚 照他新发的互感器盘实拍重排（他说之前摆得不对）：
    上导轨从左到右 QF → FU1 → 4、5 号；中导轨 KM（在 QF 正下方）；下层 FR，右边三只电流互感器横排；
-   最下面一条长横端子排：左段 L1 L2 L3 / U V W，右段电流表接线（背面出厂接到仪表箱）；
+   最下面一条长横端子排：左段 L1 L2 L3 / U V W，右段原来是电流表接线，12-02 他说没必要已去掉；
    右边一列：仪表箱（电压表在上、三只电流表竖排），下面按钮盒（绿启动、红停止），按钮盒左边竖端子排＝控制 1~8（他说接按钮的：右列出厂接按钮盒，盘内线接左列）；接地排在左下角。
    推测的：电流表接线在横排右段（照片上二次线接到横排）；S2 → 接地排 照旧要自己接。
    只有空开、熔断器、接触器自己装 */
@@ -188,10 +188,7 @@ const DEVICES = [
   /* 11-27 晚 他说：按钮盒左边那条竖端子排就是接按钮的。右列出厂接按钮盒，盘内控制线接左列 */
   {id:'tb', tag:'端子排（接按钮）', kind:'tb', x:406, y:404, w:62, h:212, s:1.0,
    terminals:[1,2,3,4,5,6,7,8].map(function(i){ return {id:'tb-'+i, label:String(i), x:14, y:22+24*(i-1)}; })},
-  /* 横端子排右段：电流表接线。上排接互感器 S1/S2，下排接线去仪表箱电流表插孔；同一节上下排是通的（11-27 晚 照实拍：仪表箱也要自己接） */
-  {id:'tbs', tag:'电流表接线', kind:'tbh', x:244, y:682, w:180, h:52, s:1.0,
-   terminals:[1,2,3].reduce(function(o,i){ const P='ABC'[i-1], a=15+60*(i-1), b=45+60*(i-1);
-     return o.concat([{id:'am'+i+'-1',label:P+'1',x:a,y:11},{id:'am'+i+'-2',label:P+'2',x:b,y:11},{id:'ab'+i+'-1',label:'',x:a,y:41},{id:'ab'+i+'-2',label:'',x:b,y:41}]); }, [])},
+  /* 12-02 他说：A1~C2 那段「电流表接线」端子排没必要，去掉；互感器 S1、S2 直接接到仪表箱电流表插孔 */
   /* 仪表箱：电压表在上 + 三只电流表竖排（指针在 ANIM.meters 里转），接线在背面 */
   {id:'amp', tag:'仪表', kind:'amp', x:412, y:30, w:132, h:318,   /* 每只电流表左边两个插孔：上 1、下 2 */
    terminals:[1,2,3].reduce(function(o,i){ return o.concat([{id:'mj'+i+'-1',label:'1',x:18,y:40+72*i-12},{id:'mj'+i+'-2',label:'2',x:18,y:40+72*i+12}]); }, [])},
@@ -209,18 +206,15 @@ function wkey(a, b){ return [tk(a), tk(b)].sort().join('|'); }
 /* 新规（11-27）：主电路也自己接 —— 主触点、出线端子也登记成能点的端子。PHASE：这个端子本来属于哪一相（自己接线时按它给线上色） */
 const MTERM = {qf:['qf-1','qf-3','qf-5','qf-2','qf-4','qf-6'], fu1:['fu1-i1','fu1-i2','fu1-i3','fu1-o1','fu1-o2','fu1-o3'], fu4:['fu4-in'], fu5:['fu5-in'],
   km:['km-1','km-3','km-5','km-2','km-4','km-6'], ct:['ct-1','ct-2','ct-3'], fr:['fr-1','fr-3','fr-5','fr-2','fr-4','fr-6'], tbm:['x-U','x-V','x-W','x-L1','x-L2','x-L3']};
-const PHASE = {'fu4-in':1, 'fu5-in':2};
+const PHASE = {'fu4-in':0, 'fu5-in':1};
 Object.keys(MTERM).forEach(function(k){ const d = dev(k), s = d.s||1;
   MTERM[k].forEach(function(id, i){ const p = d.pins[i]; TPOS[id] = {x:d.x+p[0]*s, y:d.y+p[1]*s, device:k, label:p[2], main:true}; if(PHASE[id]===undefined) PHASE[id] = i%3; }); });
 
 const TLABEL = {
-  'fu4-out':'4号熔断器（L2）','fu5-out':'5号熔断器（L3）','fr-96':'热继电器96','fr-95':'热继电器95',
+  'fu4-out':'4号熔断器（L1）','fu5-out':'5号熔断器（L2）','fr-96':'热继电器96','fr-95':'热继电器95',
   'km-a1':'接触器A1','km-a2':'接触器A2','km-13':'接触器13NO','km-14':'接触器14NO',
   'tb-1':'端子排1（启动·常开）','tb-2':'端子排2（启动·常开）','tb-3':'端子排3（启动·常闭·不用）','tb-4':'端子排4（启动·常闭·不用）',
   'tb-5':'端子排5（停止·常开·不用）','tb-6':'端子排6（停止·常开·不用）','tb-7':'端子排7（停止·常闭）','tb-8':'端子排8（停止·常闭）',
-  'am1-1':'电流表接线 A相 1（横端子排右段）','am1-2':'电流表接线 A相 2（横端子排右段）','am2-1':'电流表接线 B相 1（横端子排右段）','am2-2':'电流表接线 B相 2（横端子排右段）',
-  'am3-1':'电流表接线 C相 1（横端子排右段）','am3-2':'电流表接线 C相 2（横端子排右段）',
-  'ab1-1':'电流表接线 A相 1 下排','ab1-2':'电流表接线 A相 2 下排','ab2-1':'电流表接线 B相 1 下排','ab2-2':'电流表接线 B相 2 下排','ab3-1':'电流表接线 C相 1 下排','ab3-2':'电流表接线 C相 2 下排',
   'mj1-1':'仪表箱 A相电流表 插孔1（上）','mj1-2':'仪表箱 A相电流表 插孔2（下）','mj2-1':'仪表箱 B相电流表 插孔1（上）','mj2-2':'仪表箱 B相电流表 插孔2（下）','mj3-1':'仪表箱 C相电流表 插孔1（上）','mj3-2':'仪表箱 C相电流表 插孔2（下）',
   'ta1-s1':'A相互感器 S1','ta1-s2':'A相互感器 S2','ta2-s1':'B相互感器 S1','ta2-s2':'B相互感器 S2','ta3-s1':'C相互感器 S1','ta3-s2':'C相互感器 S2',
   'pe-1':'接地铜排','pe-2':'接地铜排','pe-3':'接地铜排',
@@ -245,10 +239,9 @@ const GROUPS = {
   8:['热继电器支路','4 号熔断器下方 → 热继电器 95，96 → 端子排 8（停止常闭）'],
   9:['线圈支路','5 号熔断器下方 → 接触器 A1；A2 → 14NO；14NO → 端子排 2'],
   10:['自锁与跳线','13NO → 端子排 1；跳线 1 — 7'],
-  11:['互感器二次侧','每相一组：互感器 S1 → 横端子排右段「电流表接线」该相 1，该相 2 → 互感器 S2，S2 → 接地铜排（黄绿线）。端子排下排到仪表箱那 6 根也要自己接（下一组）。二次侧一端必须接地；运行中二次侧不许开路（会感应出高压）。⚠ 这 9 根是按常规接法排的，Notion 没记逐根走法'],
-  12:['电流表 → 仪表箱','横端子排「电流表接线」下排 → 仪表箱电流表插孔：A1 → A相表插孔 1（上），A2 → 插孔 2（下）；B、C 相同样。同一节端子上下排是通的']
+  11:['互感器二次侧','每相一组：互感器 S1 → 仪表箱该相电流表插孔 1（上），插孔 2（下）→ 互感器 S2，S2 → 接地铜排（黄绿线）。A 相互感器接 A 表，别串相。二次侧一端必须接地；运行中二次侧不许开路（会感应出高压）']
 };
-/* 42 根：主电路 18 + 控制电源 2 + 控制 7 + 互感器二次 9 + 端子排到仪表箱 6（11-27 晚加）。数组顺序＝接线顺序；线都自动走线槽（routeWire） */
+/* 36 根：主电路 18 + 控制电源 2 + 控制 7 + 互感器二次 9（12-02 去掉中间端子排，S1/S2 直接接表）。数组顺序＝接线顺序；线都自动走线槽（routeWire） */
 const WIRES = [];
 (function(){
   const mw = function(g, a, b){ [0,1,2].forEach(function(i){ WIRES.push({from:a[i], to:b[i], group:g, color:PH[i]}); }); };
@@ -261,13 +254,12 @@ const WIRES = [];
   WIRES.push({from:'fu1-i1', to:'fu4-in', group:7, color:PH[0]}, {from:'fu1-i2', to:'fu5-in', group:7, color:PH[1]});   /* 11-28 照电路图：FU2 从 L1、L2 取，在断路器出来、FU1 前面分出来（接 FU1 上口）；热继电器那一边接 L1、线圈那一边接 L2 */
   [['fu4-out','fr-95',8],['fr-96','tb-8',8],['fu5-out','km-a1',9],['km-a2','km-14',9],['km-14','tb-2',9],['km-13','tb-1',10],['tb-1','tb-7',10]]
     .forEach(function(a){ WIRES.push({from:a[0], to:a[1], group:a[2], color:0x22262b}); });
-  [1,2,3].forEach(function(i){ [['ta'+i+'-s1','am'+i+'-1'],['am'+i+'-2','ta'+i+'-s2'],['ta'+i+'-s2','pe-'+i]].forEach(function(a){ WIRES.push({from:a[0], to:a[1], group:11, color:a[1].indexOf('pe-')===0 ? 0x8fbf2f : 0x22262b}); }); });   /* 11-27 他确认：S2 接地用黄绿 */
-  [1,2,3].forEach(function(i){ [1,2].forEach(function(k){ WIRES.push({from:'ab'+i+'-'+k, to:'mj'+i+'-'+k, group:12, color:0x22262b}); }); });
+  [1,2,3].forEach(function(i){ [['ta'+i+'-s1','mj'+i+'-1'],['mj'+i+'-2','ta'+i+'-s2'],['ta'+i+'-s2','pe-'+i]].forEach(function(a){ WIRES.push({from:a[0], to:a[1], group:11, color:a[1].indexOf('pe-')===0 ? 0x8fbf2f : 0x22262b}); }); });   /* 11-27 他确认：S2 接地用黄绿 */
   WIRES.forEach(function(w, i){ w.id = i+1; });
 })();
 const NW = WIRES.length;
 /* 第 i 相电流表回路接通没有：S1—表1、表2—S2 都连着，且 S1、S2 没被直接短接 */
-const FIXW = [1,2,3].reduce(function(o,i){ return o.concat([{from:'am'+i+'-1',to:'ab'+i+'-1'},{from:'am'+i+'-2',to:'ab'+i+'-2'}]); }, [{from:'pe-1',to:'pe-2'},{from:'pe-2',to:'pe-3'}]);   /* 出厂就通的：端子排上下排、接地排各孔 */
+const FIXW = [{from:'pe-1',to:'pe-2'},{from:'pe-2',to:'pe-3'}];   /* 出厂就通的：接地排各孔 */
 function ampLoopOk(i, ws){
   const Pn = {}; function f(x){ if(Pn[x]===undefined) Pn[x]=x; while(Pn[x]!==x){ Pn[x]=Pn[Pn[x]]; x=Pn[x]; } return x; }
   (ws||ACTIVE).concat(FIXW).forEach(function(w){ Pn[f(w.from)] = f(w.to); });
@@ -289,7 +281,7 @@ const SPEC = {
   buttons:[{id:'sb2',name:'启动',color:'#2f9e44'},{id:'sb1',name:'停止',color:'#c0392b'}],
   motor:{km:1}
 };
-let ACTIVE = WIRES;                 /* 仿真跑哪些线：看线时是全部 42 根，自己接时是已经接上的那几根 */
+let ACTIVE = WIRES;                 /* 仿真跑哪些线：看线时是全部 36 根，自己接时是已经接上的那几根 */
 function setActive(a){ ACTIVE = a; }
 const SW_DELAY=260, PICK=150, DROP=150, MIN_PRESS=SW_DELAY+PICK+80, STEP=10;
 const SIM = {qf:false, frTrip:false, frSet:2, fu:{}, blown:'', motor:0, phaseLoss:false, btn:{}, km:{}, tLast:0, last:null, ev:[], sup:true, noMotor:false};   /* sup：考场里试车台没送电时 QF 上口是空的 */
@@ -483,7 +475,7 @@ const CHECKS = [
    h:'停止的常闭 7-8 要串在回路里：8 接热继 96，7 用跳线接到 1'},
   {n:'热继动作：KM 释放', f:function(T){ T.tap('sb2'); if(!T.on('km')) return null; T.fr(true); return !T.on('km'); },
    h:'热继的 95-96 要串在回路里：95 接 4 号熔断器，96 接端子排 8'},
-  {n:'三只电流表都接在自己那相的互感器上（S1→端子排→表插孔 1、表插孔 2→端子排→S2）', f:function(T){ return [1,2,3].every(function(i){ return ampLoopOk(i, T.ws); }); },
+  {n:'三只电流表都接在自己那相的互感器上（S1→表插孔 1、表插孔 2→S2）', f:function(T){ return [1,2,3].every(function(i){ return ampLoopOk(i, T.ws); }); },
    h:'每相一个回路：互感器 S1 → 电流表接线柱 1，电流表接线柱 2 → 互感器 S2。A 相互感器接 A 表，别串到别的相；S1、S2 不能直接短接'},
   {n:'互感器二次侧一端接地（三只 S2 都接到接地铜排）', f:function(T){ return [1,2,3].every(function(i){ return T.conn('ta'+i+'-s2','pe-1'); }); },
    h:'二次侧要有一个接地点，防止一次侧高压串到二次侧：每只互感器的 S2 接到接地铜排'}
@@ -1035,7 +1027,7 @@ const DUCTS = {
   V:[{x:24, y0:18, y1:768}, {x:388, y0:18, y1:652}, {x:548, y0:652, y1:752}]   /* 右下一段：电流表接线下排去仪表箱的线走这儿 */   /* 左竖槽延到接地排旁：S2 接地线从这儿下去，不压横端子排 */
 };
 const DUCT_D = 22;
-[1,2,3].forEach(function(i){ TPOS['ta'+i+'-s1'].exit = TPOS['ta'+i+'-s2'].exit = 'U'; [1,2].forEach(function(k){ TPOS['ab'+i+'-'+k].exit = 'D'; TPOS['am'+i+'-'+k].exit = 'U'; TPOS['mj'+i+'-'+k].exit = 'L'; }); });
+[1,2,3].forEach(function(i){ TPOS['ta'+i+'-s1'].exit = TPOS['ta'+i+'-s2'].exit = 'U'; [1,2].forEach(function(k){ TPOS['mj'+i+'-'+k].exit = 'L'; }); });
 ['pe-1','pe-2','pe-3'].forEach(function(id){ TPOS[id].exit = 'L'; });   /* 接地排在左下：线往左出、进左竖槽 */
 (function(){
   /* 槽底深灰、两壁下半截实心、上半截梳齿（浅灰近白）：俯视时读得出是一条槽，不像虚线框 */
@@ -1878,7 +1870,7 @@ function sig(){ if(UI.meter) return [UI.mp.r, UI.mp.b, meterSig(), FW.length, UI
    K31 材料里没写手套、没写最后报告「操作完毕」，所以这两样不判。
    先盘内接线（随便接，接错了合闸就出真后果），再走外部接线 → 送电验电 → 试车 → 断电拆线。 */
 const EX = {on:false};
-const XW = [];                 /* 考场里接的、不在标准 42 根里的线（现造管子）*/
+const XW = [];                 /* 考场里接的、不在标准 36 根里的线（现造管子）*/
 const LSX = 'elec_k34_3d_exam2';
 const CON_ORDER = ['gA','gM','mY','mG','mR','pY','pG','pR','sY','sG','sR'];
 const DIS_ORDER = ['sY','sG','sR','pY','pG','pR','mY','mG','mR','gM','gA'];   /* K31：插孔黄绿红 → 接线排电源线黄绿红 → 电机线黄绿红 → 电机地线 → 电源箱地线 */
@@ -3120,7 +3112,7 @@ ov.onclick = function(e){ if(e.target===ov && !menuFresh()) closeMenu(); };
 document.getElementById('mode').onclick = function(){ revExit(); if(UI.wire) return setMode(false); UI.free = true; setMode(true); };
 /* 11-29 模式切换条：看线 / 自己接 / 考场。离开考场要确认（同顶栏「退出考场」） */
 (function(){
-  const g = function(id){ return document.getElementById(id); }, NN = '42 根';
+  const g = function(id){ return document.getElementById(id); }, NN = '36 根';
   function cur(){ return EX.on ? 'E' : UI.wire ? 'W' : 'V'; }
   function go(to){
     if(to==='V' && UI.wire) g('mode').onclick();

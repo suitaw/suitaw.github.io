@@ -194,12 +194,12 @@ function wkey(a, b){ return [tk(a), tk(b)].sort().join('|'); }
 /* 新规（11-27）：主电路也自己接 —— 主触点、出线端子也登记成能点的端子。PHASE：这个端子本来属于哪一相（自己接线时按它给线上色） */
 const MTERM = {qf:['qf-1','qf-3','qf-5','qf-2','qf-4','qf-6'], fu1:['fu1-i1','fu1-i2','fu1-i3','fu1-o1','fu1-o2','fu1-o3'], fu4:['fu4-in'], fu5:['fu5-in'],
   km1:['km1-1','km1-3','km1-5','km1-2','km1-4','km1-6'], km2:['km2-1','km2-3','km2-5','km2-2','km2-4','km2-6'], fr:['fr-1','fr-3','fr-5','fr-2','fr-4','fr-6'], tbm:['x-U','x-V','x-W','x-L1','x-L2','x-L3']};
-const PHASE = {'fu4-in':1, 'fu5-in':2, 'km2-1':2, 'km2-5':0};   /* KM2 进线 L1、L3 对调：1/L1 接的是 L3（红）、5/L3 接的是 L1（黄） */
+const PHASE = {'fu4-in':0, 'fu5-in':1, 'km2-1':2, 'km2-5':0};   /* KM2 进线 L1、L3 对调：1/L1 接的是 L3（红）、5/L3 接的是 L1（黄） */
 Object.keys(MTERM).forEach(function(k){ const d = dev(k), s = d.s||1;
   MTERM[k].forEach(function(id, i){ const p = d.pins[i]; TPOS[id] = {x:d.x+p[0]*s, y:d.y+p[1]*s, device:k, label:p[2], main:true}; if(PHASE[id]===undefined) PHASE[id] = i%3; }); });
 
 const TLABEL = {
-  'fu4-out':'4号熔断器（L2）','fu5-out':'5号熔断器（L3）','fr-96':'热继电器96','fr-95':'热继电器95',
+  'fu4-out':'4号熔断器（L1）','fu5-out':'5号熔断器（L2）','fr-96':'热继电器96','fr-95':'热继电器95',
   'km1-a1':'KM1 A1','km1-a2':'KM1 A2','km1-13':'KM1 13NO','km1-14':'KM1 14NO','km1-21':'KM1 21NC','km1-22':'KM1 22NC',
   'km2-a1':'KM2 A1','km2-a2':'KM2 A2','km2-13':'KM2 13NO','km2-14':'KM2 14NO','km2-21':'KM2 21NC','km2-22':'KM2 22NC',
   'tb-1':'端子排1（正转·动合）','tb-2':'端子排2（正转·动合）','tb-3':'端子排3（正转·动断·不用）','tb-4':'端子排4（正转·动断·不用）',
