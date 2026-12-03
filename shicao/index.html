@@ -61,6 +61,25 @@ input[type=search]{width:100%;height:44px;border-radius:12px;border:1px solid va
 #zv{position:fixed;inset:0;background:#000;z-index:99;display:none;overflow:auto;touch-action:pinch-zoom}
 #zv img{width:100%;min-height:100%;object-fit:contain;display:block}
 #zv button{position:fixed;right:10px;top:10px;width:44px;height:44px;border-radius:22px;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:30px;line-height:44px}
+/* 说出来检测 */
+.row.or{border-color:var(--say)}.row.or .n:before{content:"🎤 "}
+textarea{display:block;width:100%;min-height:9em;font:16px/1.6 inherit;padding:10px;margin-top:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.btn{display:block;width:100%;margin-top:10px;height:48px;font-size:17px;font-weight:600;border:0;border-radius:12px;background:var(--pri);color:#fff}
+.btn.g2{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.sum{margin:14px 0 6px;font-size:18px;font-weight:bold;text-align:center}
+.ok{color:#2e7d32}.bad{color:var(--red)}
+.osec{margin:10px 0 2px;font-weight:bold;font-size:14px;color:var(--pri)}
+.cl{margin:3px 0;padding:4px 8px;border-radius:6px;border-left:4px solid;font-size:16px}
+.cl.g{background:#e8f5e9;border-color:#2e7d32}.cl.o{background:#fff4e0;border-color:#e69500}.cl.r{background:#fde7e7;border-color:#c62828}.cl.d{background:#f1e6fb;border-color:#7b1fa2}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cl.g{background:#1f3a24}:root:not([data-theme="light"]) .cl.o{background:#4a3a14}:root:not([data-theme="light"]) .cl.r{background:#4a2323}:root:not([data-theme="light"]) .cl.d{background:#3a2448}}
+.cl i{font-style:normal;font-size:13px;margin-left:6px;color:var(--sub)}
+.ded{background:var(--card);border:1.5px solid var(--red);border-radius:12px;padding:8px 12px;margin:10px 0}
+.ded b{color:var(--red)}.ded li{margin:3px 0}
+.tag{display:inline-block;font-size:13px;font-weight:600;color:#fff;background:var(--red);border-radius:8px;padding:0 7px;margin-left:4px}
+.tag.s{background:#e69500}
+.said{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:15px;color:var(--sub);margin-top:6px}
+.lg{font-size:13px;color:var(--sub);margin-top:6px}
+.ref summary{font-size:14px}
 </style>
 </head>
 <body>
@@ -74,14 +93,55 @@ input[type=search]{width:100%;height:44px;border-radius:12px;border:1px solid va
 <div id="zv"><img alt=""><button aria-label="关闭">×</button></div>
 <script src="data.js"></script>
 <script>
+// 比对算法照搬 Anki「说出来检测」卡（/sdcard/webdev/shicao_oral.py 的 LIB）
+var OCMP=(function(){
+var D='零一二三四五六七八九';
+function zi(n){n=parseInt(n,10);if(n===0)return'零';var u=['','十','百','千'],s='',z=false,str=String(n);
+ for(var i=0;i<str.length;i++){var d=+str[i],p=str.length-1-i;if(d===0){z=true;continue;}if(z&&s)s+='零';z=false;s+=D[d]+u[p];}
+ return s.replace(/^一十/,'十');}
+function num(m){var p=m.split('.');var s=zi(p[0]);if(p[1])s+='点'+p[1].split('').map(function(c){return D[+c]}).join('');return s;}
+var SAME={'得':'的','地':'的','戴':'带','作':'做','哪':'那','她':'他','它':'他','再':'在','象':'像','帐':'账','以':'已'};
+function norm(s){s=(s||'').replace(/（[^）]*）|\([^)]*\)/g,'').replace(/\d+(\.\d+)?/g,num).replace(/两/g,'二');
+ s=s.replace(/[^一-龥a-zA-Z]/g,'').toLowerCase().replace(/有点/g,'有电').replace(/无点/g,'无电').replace(/[一幺]二零/g,'一百二十');var o='';for(var i=0;i<s.length;i++)o+=SAME[s[i]]||s[i];return o;}
+function lcs(a,b){var p=new Array(b.length+1).fill(0);for(var i=1;i<=a.length;i++){var prev=0;for(var j=1;j<=b.length;j++){var t=p[j];p[j]=a[i-1]===b[j-1]?prev+1:Math.max(p[j],p[j-1]);prev=t;}}return p[b.length];}
+function cands(c,T){var m=c.length,L=[];if(!m)return L;
+ var head=c.substr(0,3);for(var s=0;s<T.length;s++){if(head.indexOf(T[s])<0)continue;var r=lcs(c,T.substr(s,m+3))/m;if(r>=0.6)L.push({s:s,e:s+Math.round(m*r),r:r});}  // 起点要是句子开头几个字之一
+ L.sort(function(x,y){return y.r-x.r||x.s-y.s;});var K=[];  // 去掉挨得太近的重复候选，最多留 12 个
+ for(var i=0;i<L.length&&K.length<12;i++){var ok=true;for(var j=0;j<K.length;j++)if(Math.abs(K[j].s-L[i].s)<3){ok=false;break;}if(ok)K.push(L[i]);}
+ return K;}
+function run(ref,said){var T=norm(said),n=ref.length,C=[],best=[],back=[];
+ for(var i=0;i<n;i++){var c=norm(ref[i][1]);C.push({len:c.length,k:cands(c,T)});}
+ // 动态规划：按原文顺序，挑一组互不重叠、位置递增的配对，使「相似度×句长」总和最大
+ for(var i=0;i<n;i++){best.push([]);back.push([]);
+  for(var k=0;k<C[i].k.length;k++){var ck=C[i].k[k],v=ck.r*C[i].len,bp=null,add=0;
+   for(var i2=0;i2<i;i2++)for(var k2=0;k2<C[i2].k.length;k2++){if(C[i2].k[k2].e<=ck.s+2&&best[i2][k2]>add){add=best[i2][k2];bp=[i2,k2];}}
+   best[i].push(v+add);back[i].push(bp);}}
+ var top=0,cur=null;for(var i=0;i<n;i++)for(var k=0;k<best[i].length;k++)if(best[i][k]>top){top=best[i][k];cur=[i,k];}
+ var pick={},used=[];while(cur){pick[cur[0]]=C[cur[0]].k[cur[1]];used.push(pick[cur[0]]);cur=back[cur[0]][cur[1]];}
+ var res=[],ok=0,mid=0,ord=0;
+ for(var i=0;i<n;i++){var p=pick[i],od=false,r=0;
+  if(p)r=p.r;else{for(var k=0;k<C[i].k.length;k++){var q=C[i].k[k],free=true;  // 没进最优序列、但别处说过 → 顺序不对
+    for(var u=0;u<used.length;u++)if(q.s<used[u].e-2&&q.e-2>used[u].s){free=false;break;}
+    if(free){r=q.r;od=true;used.push(q);break;}}}
+  var st=r>=0.85?'g':(r>=0.6?'o':'r');if(st==='g'&&!od)ok++;else if(st==='o')mid++;if(od)ord++;
+  res.push({sec:ref[i][0],t:ref[i][1],st:st,od:od,p:Math.round(r*100)});}
+ return{res:res,ok:ok,mid:mid,ord:ord,n:n};}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+function draw(R){var h='',sec='';R.res.forEach(function(x){if(x.sec!==sec){sec=x.sec;h+='<div class=sec>'+esc(sec)+'</div>';}
+ h+='<div class="cl '+(x.od?'d':x.st)+'">'+esc(x.t)+'<i>'+(x.od?'↕ 说了，但顺序不对':x.st==='g'?'✓':x.st==='o'?'≈ 差一点（'+x.p+'%），看看是不是识别错字':'✗ 漏了 / 说错了')+'</i></div>';});return h;}
+return{run:run,draw:draw,esc:esc};})();
+</script>
+<script>
 const $=s=>document.querySelector(s), m=$('#m'), ttl=$('#ttl'), back=$('#back');
 const E=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const total=x=>x.k.length+x.c.reduce((a,y)=>a+total(y),0);
+const ototal=x=>(x.o||[]).length+x.c.reduce((a,y)=>a+ototal(y),0);
 // 牌组路径 "0.2.1" → 节点链
 function chain(p){const r=[TREE];if(p!=='')for(const i of p.split('.').map(Number))r.push(r[r.length-1].c[i]);return r}
 // 卡片下标 → 所在牌组路径；顺序表（上一张/下一张按全站顺序）
 const OWN={},ORDER=[];
-(function walk(x,p){x.k.forEach(i=>{OWN[i]=p;ORDER.push(i)});x.c.forEach((y,j)=>walk(y,p===''?''+j:p+'.'+j))})(TREE,'');
+const OOWN={};
+(function walk(x,p){x.k.forEach(i=>{OWN[i]=p;ORDER.push(i)});(x.o||[]).forEach(i=>OOWN[i]=p);x.c.forEach((y,j)=>walk(y,p===''?''+j:p+'.'+j))})(TREE,'');
 function setNav(t){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t))}
 function go(h){location.hash=h}
 function deckView(p){
@@ -89,9 +149,10 @@ function deckView(p){
   setNav('d'); back.style.visibility=p===''?'hidden':'visible';
   ttl.textContent=p===''?'低压电工实操 完整版':x.n;
   let h='';
-  if(p==='') h+=`<p class="note">新讲义（10-09 题库）全部背诵卡 ${ORDER.length} 张，按 Anki 牌组分层；讲义逐页原文在「讲义原文」。点图可看大图。</p>`;
+  if(p==='') h+=`<p class="note">新讲义（10-09 题库）全部背诵卡 ${ORDER.length} 张、🎤 说出来检测 ${ORAL.length} 个，按 Anki 牌组分层；讲义逐页原文在「讲义原文」。点图可看大图。</p>`;
   else h+=`<div class="crumb">${ch.slice(1,-1).map(y=>E(y.n)).join(' › ')}</div>`;
-  x.c.forEach((y,j)=>{h+=`<a class="row" href="#d/${p===''?j:p+'.'+j}"><span class="n">${E(y.n)}</span><span class="c">${total(y)} 张</span></a>`});
+  (x.o||[]).forEach(i=>{h+=`<a class="row cd or" href="#o/${i}"><span class="n">说出来检测：${E(ORAL[i].t)}<div class="snip">${ORAL[i].r.length} 句</div></span></a>`});
+  x.c.forEach((y,j)=>{h+=`<a class="row" href="#d/${p===''?j:p+'.'+j}"><span class="n">${E(y.n)}</span><span class="c">${total(y)} 张${ototal(y)?' · 🎤'+ototal(y):''}</span></a>`});
   if(x.k.length){ if(x.c.length) h+='<div class="grp">本组卡片</div>';
     x.k.forEach(i=>{h+=`<a class="row cd" href="#c/${i}"><span class="n">${E(CARDS[i].t)}</span></a>`}) }
   m.innerHTML=h;
@@ -133,15 +194,43 @@ function run(){
   let hb='';BTXT.forEach((t,i)=>{if(t.includes(q))hb+=`<a class="row cd" href="#b/${i}"><span class="n">讲义 ${BOOK.pages[i].n}　${E(BOOK.pages[i].t)}<div class="snip">${snip(t,q)}</div></span></a>`});
   r.innerHTML=(h?`<div class="grp">卡片（${n}）</div>`+h:'')+(hb?'<div class="grp">讲义</div>'+hb:'')||'<p class="note">没找到</p>';
 }
+const tagOf=s=>{const m=String(s).match(/（([^（）]*(?:分|终止)[^（）]*)）/);return m?m[1]:''};
+const SAID={};
+function oralView(i){
+  i=+i; const o=ORAL[i]; if(!o) return go('');
+  const p=OOWN[i], ch=chain(p);
+  setNav('d'); back.style.visibility='visible'; ttl.textContent='说出来检测';
+  m.innerHTML=`<div class="crumb">${ch.slice(1).map(y=>E(y.n)).join(' › ')}</div><h2 class="ct">🎤 ${E(o.t)}</h2>
+  <div class="hint">要说的：${E(o.g)}</div>
+  <textarea id="said" placeholder="点输入法的话筒，像考场一样一口气说完">${E(SAID[i]||'')}</textarea>
+  <button class="btn" id="chk">检查</button><div id="res"></div>
+  <details class="ref"><summary>看标准答案（${o.r.length} 句）</summary>${o.r.map(r=>`<div class="cl g" style="border-color:var(--line);background:none">${E(r[1])}<i>${E(r[0])}</i></div>`).join('')}</details>`;
+  const t=$('#said'); t.oninput=()=>SAID[i]=t.value;
+  $('#chk').onclick=()=>{const v=t.value.trim(); if(!v){t.focus();return}
+    const R=OCMP.run(o.r,v);
+    if(o.free){R.res.forEach(x=>{if(x.od){x.od=false;if(x.st==='g')R.ok++}});R.ord=0}
+    const bad=R.res.filter(x=>x.od||x.st!=='g');
+    let h=R.ok===R.n?'<div class="sum ok">✓ 全部说对</div>':`<div class="sum bad">说对 ${R.ok} / ${R.n} 句${R.mid?'，'+R.mid+' 句差一点':''}${R.ord?'，'+R.ord+' 句顺序乱了':''}</div>`;
+    if(bad.length){const secs=[...new Set(bad.map(x=>x.sec))];
+      h+=`<div class="ded"><b>会扣分的地方</b><ul>${secs.map(sc=>{const tg=tagOf(sc),nm=sc.replace(/（[^（）]*(?:分|终止)[^（）]*）/,'');
+        const n=bad.filter(x=>x.sec===sc).length;return `<li>${E(nm)}${tg?`<span class="tag">${E(tg)}</span>`:''} <span class="snip" style="display:inline">漏/错 ${n} 句</span></li>`}).join('')}</ul>
+        <div class="lg">橙色只是差一点的，多半是语音识别错字；红色是漏了；紫色是说了但顺序不对${o.free?'（这题不判顺序）':''}</div></div>`}
+    let sec='';R.res.forEach(x=>{if(x.sec!==sec){sec=x.sec;const tg=tagOf(sec);h+=`<div class="osec">${E(sec.replace(/（[^（）]*(?:分|终止)[^（）]*）/,''))}${tg?`<span class="tag s">${E(tg)}</span>`:''}</div>`}
+      h+=`<div class="cl ${x.od?'d':x.st}">${E(x.t)}<i>${x.od?'↕ 说了，但顺序不对':x.st==='g'?'✓':x.st==='o'?'≈ 差一点（'+x.p+'%）':'✗ 漏了 / 说错了'}</i></div>`});
+    h+=`<div class="osec">你说的</div><div class="said">${E(v)}</div><button class="btn g2" id="again">清空重说</button>`;
+    $('#res').innerHTML=h; $('#res').scrollIntoView({behavior:'smooth'});
+    $('#again').onclick=()=>{t.value='';SAID[i]='';$('#res').innerHTML='';window.scrollTo(0,0);t.focus()};
+  };
+}
 function route(){
   const h=decodeURIComponent(location.hash.slice(1)); const [t,a='']=h.split('/');
-  if(t==='c') cardView(a); else if(t==='b') a===''?bookList():bookPage(a); else if(t==='s') searchView(); else deckView(t==='d'?a:'');
+  if(t==='c') cardView(a); else if(t==='o') oralView(a); else if(t==='b') a===''?bookList():bookPage(a); else if(t==='s') searchView(); else deckView(t==='d'?a:'');
   if(t!=='s') window.scrollTo(0,0);
 }
 back.onclick=()=>{
   const h=location.hash.slice(1); const [t,a='']=h.split('/');
   if(history.state&&history.state.inner) history.back();
-  else if(t==='c') go('d/'+OWN[a]); else if(t==='b') go('b'); else if(t==='d') go('d/'+a.split('.').slice(0,-1).join('.')); else go('');
+  else if(t==='c') go('d/'+OWN[a]); else if(t==='o') go('d/'+OOWN[a]); else if(t==='b') go('b'); else if(t==='d') go('d/'+a.split('.').slice(0,-1).join('.')); else go('');
 };
 // 页面内点进去的都记一笔，返回键/手势直接 history.back()
 addEventListener('click',e=>{
