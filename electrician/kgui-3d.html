@@ -91,9 +91,9 @@ button.on{background:var(--blue);border-color:var(--blue);color:#fff}
 .pin button{position:absolute;right:-8px;top:-8px;width:26px;height:26px;padding:0;border-radius:50%;font-size:14px;line-height:1;background:#fff}
 #hand{position:fixed;z-index:3;border:2px solid #fff;border-radius:10px;outline:1px solid rgba(0,0,0,.25);box-shadow:0 4px 16px rgba(0,0,0,.3);touch-action:none;-webkit-user-select:none;user-select:none}
 #hand[hidden]{display:none}
-#detail{position:fixed;left:6px;right:6px;z-index:4;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.2);display:flex;flex-direction:column;overflow:hidden}
+#detail{position:fixed;left:6px;right:6px;z-index:4;background:transparent;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.2);display:flex;flex-direction:column;overflow:hidden}
 #detail[hidden]{display:none}
-#detail .dhd{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #eee}
+#detail .dhd{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #eee;background:#fff}
 #detail .dt{font-size:14px;white-space:nowrap}#detail .tabs{display:flex;gap:4px;flex:1}#detail .tabs button{padding:4px 10px;font-size:14px}
 #detail .dx{padding:6px 12px;font-size:15px}
 #detail .db{flex:1;min-height:0;touch-action:none}
@@ -146,7 +146,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{
 <script type="module">
 import * as THREE from 'three';
 /* 12-04 他要能看出是哪个版本：改完一版就把这里 +1，跟 k3-3d.html 链接的 ?v= 一起改 */
-const VER = 'v6 · 12-04';
+const VER = 'v8 · 12-04';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -432,6 +432,7 @@ function nextStep(){
     const p = PH.filter(function(k){ return !gnd[k]; })[0]; return {t:'再把接地棒夹到下口 <b>'+PHN[p]+'</b> 母排', k:'in-lo-'+p, tool:'gnd', v:'inin'}; }
   if(!S.sign2) return {t:'进线柜挂「<b>禁止合闸，有人工作</b>」：选这块牌点断路器面板', k:'acb', tool:'s2', v:'in'};
   }
+  if((!S.fixed || !S.dusted) && !S.door.cap) return {t:'排故：打开<b>电容柜后柜门</b>', k:'door-cap', v:'back'};   /* 12-04 分段练停电时门是关的，提示漏了这步 */
   if(!S.fixed){ if(S.hotSign) return {t:'排故：先<b>摘下「发热点」牌</b>（空手点牌）', k:'hotsign', tool:'hand', v:'capin'};
     return {t:'选<b>扳手</b>点那颗螺母，模拟紧固', k:'cap-bolt', tool:'wrench', v:'capin'}; }
   if(!S.dusted){ if(S.dustSign) return {t:'除尘：先<b>摘下「此处积灰」牌</b>（空手点牌）', k:'dustsign', tool:'hand', v:'capin'};
@@ -467,9 +468,9 @@ const canvas = document.getElementById('gl');
 let renderer;
 try{ renderer = new THREE.WebGLRenderer({canvas:canvas, antialias:true, preserveDrawingBuffer:Q.has('shot'), logarithmicDepthBuffer:true});   /* 12-04 他说柜底黑条闪：深度精度不够（远近面比太大），改对数深度 */ }
 catch(e){ fatal('这个浏览器开不了 3D（WebGL）。换 Chrome 试试。'); throw e; }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 3));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));   /* 12-04 流畅度：3 倍像素太费，2 倍肉眼看不出差别 */
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;   /* 阴影不每帧算，东西动了才算 */
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xe9eaec);
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.6;
@@ -484,7 +485,7 @@ const ANISO = renderer.capabilities.getMaxAnisotropy();
 /* 画布贴图 */
 function ctex(w, h, draw){ const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO; t.userData = {c:c, g:g, draw:draw}; return t; }
-function redraw(t, ...a){ const u = t.userData; u.g.clearRect(0, 0, u.c.width, u.c.height); u.draw(u.g, u.c.width, u.c.height, ...a); t.needsUpdate = true; }
+function redraw(t, ...a){ const u = t.userData; const key = JSON.stringify(a); if(u.last===key) return; u.last = key;   /* 内容没变就不重画（流畅度） */ u.g.clearRect(0, 0, u.c.width, u.c.height); u.draw(u.g, u.c.width, u.c.height, ...a); t.needsUpdate = true; }
 function noiseCanvas(n, base, amp, seed){ const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), im = g.createImageData(n, n);
   let s = seed||7; const rnd = function(){ s = (s*16807) % 2147483647; return s/2147483647; };
   for(let i=0;i<n*n;i++){ const v = base + (rnd()-0.5)*amp; im.data[i*4] = im.data[i*4+1] = im.data[i*4+2] = v; im.data[i*4+3] = 255; }
@@ -1100,7 +1101,8 @@ function itemG(id, par, x, y, z, ry){ const g = grp(x, y, z, par); g.rotation.y 
 function pickAll(g, key){ g.traverse(function(o){ if(o.isMesh) pick(o, key); });
   /* 小工具手指点不中：按外框加一块看不见的点击块，最小 16×10×16 cm（挂在物件下，拿走一起藏） */
   g.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3()), c = g.worldToLocal(bb.getCenter(new THREE.Vector3()));
-  const pd = box(Math.max(sz.x, 16), Math.max(sz.y, 10), Math.max(sz.z, 16), HIDE, c.x, c.y, c.z, g); pick(pd, key); }
+  if(Math.max(sz.x, sz.z) > 30) return;                                                  /* 长杆子本身就好点，不加 */
+  const pd = box(Math.max(sz.x, 11), Math.max(sz.y, 7), Math.max(sz.z, 11), HIDE, c.x, c.y, c.z, g); pd.userData.loose = true; pick(pd, key); }
 const RUBBER = M(0xb5221c, {roughness:0.55}), YEL = M(0xf0c419, {roughness:0.45});
 function mkGlove(g, col, long){                                                            /* 平放的手套：手掌 + 四指 + 拇指 + 袖筒 */
   const m = M(col, {roughness:0.6});
@@ -1200,7 +1202,7 @@ function sync(){
   const sm = S.sim, R = ROT.sim; ease(R['sim-acb'], 'rz', sm.acb ? 0 : -Math.PI/2); ease(R['sim-capMain'], 'rz', sm.capMain ? 0 : -Math.PI/2); ease(R['sim-capSel'], 'rz', sm.capSel==='stop' ? 0 : 0.75);
   for(let i=0;i<5;i++) ease(R['sim-out-'+i], 'rz', sm.out[i] ? 0 : -Math.PI/2);
   METERS.forEach(function(m){ const v = m.get(); if(Math.abs(v-m.v) > 1e-4){ m.v = v; redraw(m.t, v); } });
-  dirty = true;
+  renderer.shadowMap.needsUpdate = true; dirty = true; if(typeof DET!=='undefined' && DET.open) detailHelp();
 }
 /* ══ 操作动作：手里的工具出现在点的位置，动一下再收走 ══ */
 const FX = [];          /* {g, t0, dur, step(k)} */
@@ -1463,6 +1465,11 @@ RING.userData.base = new THREE.Vector3();   /* 12-04 贴图做的圈在真显卡
 RING.renderOrder = 99; RING.visible = false; scene.add(RING);
 
 /* ══ 点选 ══ */
+/* 12-04 他说误触：看不见的放大点击块互相盖住（高压验电器长杆最严重）→ 先认看得见的零件，没点中才用点击块 */
+function pickHit(){ const hs = ray.intersectObjects(picks, false).filter(function(h){ return shown(h.object); });
+  const vis = hs.filter(function(h){ return h.object.material!==HIDE; })[0], pad = hs[0];
+  if(pad && pad.object.userData.loose && vis) return vis;   /* 只有货架上放大的点击块让位；柜子上的控件本来就靠点击块 */
+  return pad; }
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function shown(o){ while(o){ if(!o.visible) return false; o = o.parent; } return true; }
 let pd = null, lastTap = 0, HITO = null;
@@ -1471,7 +1478,7 @@ canvas.addEventListener('pointerup', function(e){
   if(!pd) return; const moved = Math.hypot(e.clientX-pd.x, e.clientY-pd.y), dt = performance.now()-pd.t; pd = null;
   if(moved > 8 || dt > 600) return;
   ndc.set(e.clientX/innerWidth*2-1, -(e.clientY/innerHeight)*2+1); ray.setFromCamera(ndc, camera);
-  const hit = ray.intersectObjects(picks, false).filter(function(h){ return shown(h.object); })[0];
+  const hit = pickHit();
   const now = performance.now();
   if(now - lastTap < 320 && hit){ lastTap = 0;                                       /* 双击：拉近到那个点 */
     const p = hit.point, dir = camera.position.clone().sub(controls.target).normalize(), dd = Math.max(70, camera.position.distanceTo(controls.target)*0.5);
@@ -1558,13 +1565,13 @@ function hint(){
     let need = null;
     if(PHASE==='wear'){ need = ['hat'].filter(function(k){ return wornList.indexOf(k)<0; })[0]; h = '工作服、绝缘鞋已经穿好；点凳子上的<b>安全帽</b>戴上，再点「进入考位」'; if(need) need = 'w-'+need; }
     else { need = NEED.filter(function(k){ return S.picked.indexOf(k)<0; })[0] || (S.sheetPick!=='k3201' ? 'k3201' : null); h = '点货架上要<b>带</b>的工具和记录单，拿齐了点「倒计时开始」'; }
-    if(S.mode==='practice'){ if(need){ ITEM[need].getWorldPosition(RING.userData.base); RING.userData.base.y += 6; RING.visible = true; h += ' · 下一个：光圈那个'; }
+    if(S.mode==='practice'){ if(need){ { const bb = new THREE.Box3().setFromObject(ITEM[need]); bb.getCenter(RING.userData.base); const z = bb.getSize(new THREE.Vector3()); RING.userData.size = Math.min(60, Math.max(z.x, z.y, z.z)*1.3 + 4); } RING.visible = true; h += ' · 下一个：光圈那个'; }
       else { h += ' · 齐了'; const b = document.getElementById(PHASE==='wear' ? 'b-seat' : 'b-gogo'); if(b) b.classList.add('hl'); } }
   } else if(S.started && S.mode==='practice' && !S.done){ const s = nextStep(); show = true;
     h = '下一步：'+s.t+' <b>（点这里带我去）</b>';
     if(s.k[0]==='#'){ RING.visible = false; const map = {'#glove':'b-tool', '#sheet':'b-sheet', '#submit':'b-more', '#listen':'b-more', '#smell':'b-more', '#report':'b-more', '#clear':'b-more'};
       const b = document.getElementById(map[s.k] || 'b-more'); if(b) b.classList.add('hl'); }
-    else { const m = KEYM[s.k]; if(m){ new THREE.Box3().setFromObject(m).getCenter(RING.userData.base); RING.visible = true; } else RING.visible = false; }
+    else { const m = KEYM[s.k]; if(m){ const bb = new THREE.Box3().setFromObject(m); bb.getCenter(RING.userData.base); const z = bb.getSize(new THREE.Vector3()); RING.userData.size = Math.min(60, Math.max(z.x, z.y)*1.5 + 3); RING.visible = true; } else RING.visible = false; }
     if(s.tool && tool!==s.tool && s.tool!=='hand'){ const b = document.getElementById('b-tool'); if(b) b.classList.add('hl'); }
     if(S.term) h = '<span style="color:#c0392b">考试会判终止：'+S.term+'</span> · '+h;
   } else if(PHASE==='run' || PHASE==='idle') RING.visible = false;
@@ -1640,6 +1647,7 @@ const PINS = []; /* 旧接口占位（resize 里会看它） */
 function detId(key){ if(key==='vm' || key==='selV') return 'vread'; if(/^im-/.test(key)) return 'im'; if(/^sim/.test(key)) return 'sim'; if(key==='capSel') return 'ctrl'; return key; }
 function camFor(keys, w, aspect, fit){
   const bb = new THREE.Box3(); picks.forEach(function(m){ if(keys.indexOf(m.userData.key)>=0 && (m.material!==HIDE || fit==='sim')) bb.expandByObject(m); });
+  if(bb.isEmpty()) picks.forEach(function(m){ if(keys.indexOf(m.userData.key)>=0) bb.expandByObject(m); });   /* 转换开关这类只有点击块算可点：用点击块定位 */
   const c = bb.getCenter(new THREE.Vector3()), cam = new THREE.PerspectiveCamera(24, aspect, 2, 1200);
   let n = new THREE.Vector3(0, 0, 1); if(fit==='sim') n.set(Math.sin(0.55), 0, Math.cos(0.55));
   const th = Math.tan(THREE.MathUtils.degToRad(12)), dist = Math.max((w/2)/(th*aspect), (w*0.75/2)/th) + 3;
@@ -1675,7 +1683,7 @@ function bindDetail(el){
   body.addEventListener('pointerup', function(e){ if(!pd2 || Math.hypot(e.clientX-pd2.x, e.clientY-pd2.y) > 10) return; pd2 = null;
     const V = DET.views.filter(function(v){ return e.clientX>=v.r.x && e.clientX<=v.r.x+v.r.w; })[0]; if(!V) return;
     ndc.set((e.clientX - V.r.x)/V.r.w*2 - 1, -((e.clientY - V.r.y)/V.r.h)*2 + 1); ray.setFromCamera(ndc, V.cam);
-    const hit = ray.intersectObjects(picks, false).filter(function(q){ return shown(q.object); })[0];
+    const hit = pickHit();
     if(hit){ HITO = hit.object; HITP.copy(hit.point); NEAR = true; try{ onTap(hit.object.userData.key); } finally { NEAR = false; } detailHelp(); } }); }
 let NEAR = false;
 /* 练习模式：面板底下的读数辅助 */
@@ -1855,6 +1863,9 @@ function bakeStatic(){
 }
 const BAKED = bakeStatic();
 document.getElementById('ver').textContent = VER;
+/* ?fps：角上显示每秒实际画了几帧（只在动的时候画，静止时低是正常的） */
+let FPSN = 0, FPSEL = null; if(Q.has('fps')){ FPSEL = document.createElement('div'); FPSEL.style.cssText = 'position:fixed;right:8px;top:calc(56px + env(safe-area-inset-top));z-index:9;background:rgba(0,0,0,.7);color:#7CFC00;font:600 13px monospace;padding:2px 6px;border-radius:6px;pointer-events:none'; document.body.appendChild(FPSEL);
+  setInterval(function(){ FPSEL.textContent = FPSN+' fps · '+renderer.info.render.calls+' 次绘制'; FPSN = 0; }, 1000); }
 /* ══ 开场 ══ */
 newState('practice'); sync(); resize(); view('wide', true); trayRender(); rowRender(); hint();
 renderer.compile(scene, camera);
@@ -1863,10 +1874,10 @@ renderer.setAnimationLoop(function(now){
   if(tween){ const k = Math.min(1, (now - tween.s)/450), e = k<0.5 ? 2*k*k : 1-Math.pow(-2*k+2, 2)/2;
     camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e); if(k>=1) tween = null; dirty = true; }
   if(controls.update()) dirty = true;
-  const dt = Math.min(0.05, (now - lastT)/1000); if(stepMov(dt)) dirty = true; if(stepFx(now)) dirty = true;
-  if(RING.visible){ const b = RING.userData.base, dd = camera.position.distanceTo(b); RING.position.copy(b).addScaledVector(camDir(b), Math.min(6, dd*0.02)); const s = dd*0.045*(1 + Math.sin(now/180)*0.15); RING.scale.set(s, s, 1); RING.quaternion.copy(camera.quaternion); dirty = true; }   /* 光圈按离镜头远近缩放，远处也看得见 */
+  const dt = Math.min(0.05, (now - lastT)/1000); if(stepMov(dt)){ dirty = true; renderer.shadowMap.needsUpdate = true; } if(stepFx(now)) dirty = true;
+  if(RING.visible && RING.userData.dirty!==false){ const b = RING.userData.base, dd = camera.position.distanceTo(b); RING.position.copy(b).addScaledVector(camDir(b), Math.min(6, dd*0.02)); const s = Math.max(6, RING.userData.size || 10); RING.scale.set(s, s, 1); RING.quaternion.copy(camera.quaternion); }   /* 圈按目标实际大小画（拉近变大）；不再呼吸闪动（闪动会让整个画面一直重画，手机发热卡顿） */   /* 光圈按离镜头远近缩放，远处也看得见 */
   if(TORCH.on){ TORCH.light.position.copy(camera.position).add(new THREE.Vector3(8, -10, 0)); TORCH.light.target.position.copy(controls.target); dirty = true; }
-  if(dirty){ renderer.render(scene, camera); renderPins(); renderHand(); dirty = false; }
+  if(dirty){ FPSN++; if(RING.visible){ RING.quaternion.copy(camera.quaternion); } renderer.render(scene, camera); renderPins(); renderHand(); dirty = false; }
   lastT = now;
 });
 if(!Q.has('shot')) startMenu();
@@ -1879,7 +1890,7 @@ function screenOf(key){
     for(const p of pts){ const v = p.clone().project(camera); if(Math.abs(v.x)>0.98 || Math.abs(v.y)>0.98 || v.z>1) continue;
       const x = (v.x+1)/2*innerWidth, y = (1-v.y)/2*innerHeight; if(y<tb || y>bt) continue; if(document.elementFromPoint(x, y)!==canvas) continue;   /* 被放大窗/提示条挡住 */
       ndc.set(x/innerWidth*2-1, -(y/innerHeight)*2+1); ray.setFromCamera(ndc, camera);
-      const hit = ray.intersectObjects(picks, false).filter(function(q){ return shown(q.object); })[0];
+      const hit = pickHit();
       if(hit && hit.object.userData.key===key) return {ok:true, x:Math.round(x), y:Math.round(y)}; } }
   return {ok:false, n:ms.length};
 }
