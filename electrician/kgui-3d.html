@@ -91,6 +91,19 @@ button.on{background:var(--blue);border-color:var(--blue);color:#fff}
 .pin button{position:absolute;right:-8px;top:-8px;width:26px;height:26px;padding:0;border-radius:50%;font-size:14px;line-height:1;background:#fff}
 #hand{position:fixed;z-index:3;border:2px solid #fff;border-radius:10px;outline:1px solid rgba(0,0,0,.25);box-shadow:0 4px 16px rgba(0,0,0,.3);touch-action:none;-webkit-user-select:none;user-select:none}
 #hand[hidden]{display:none}
+#detail{position:fixed;left:6px;right:6px;z-index:4;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.2);display:flex;flex-direction:column;overflow:hidden}
+#detail[hidden]{display:none}
+#detail .dhd{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #eee}
+#detail .dt{font-size:14px;white-space:nowrap}#detail .tabs{display:flex;gap:4px;flex:1}#detail .tabs button{padding:4px 10px;font-size:14px}
+#detail .dx{padding:6px 12px;font-size:15px}
+#detail .db{flex:1;min-height:0;touch-action:none}
+#detail .dh{padding:5px 10px;font-size:13.5px;background:#fffbea;border-top:1px solid #f0e2a8}#detail .dh b{color:#a35a00}#detail .dh[hidden]{display:none}
+#b-zoom{position:fixed;left:10px;z-index:3;padding:7px 10px;box-shadow:0 3px 10px rgba(0,0,0,.15)}#b-zoom.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{-webkit-user-select:text;user-select:text}
+#hintbar{white-space:normal!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}#hintbar.open{-webkit-line-clamp:unset}
+#tray{flex-wrap:wrap;gap:4px}#tray button{flex-direction:row!important;gap:4px;min-width:0!important;padding:4px 8px!important;font-size:13px!important}
+.sheet .stick{position:sticky;top:-14px;z-index:2;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:6px 0 8px;margin:-4px 0 4px;border-bottom:1px solid #eee}
+.sheet .tip{font-size:12.5px;color:#a35a00;background:#fff7e6;border-radius:6px;padding:2px 6px}
 #psheet{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;border-radius:14px 14px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px rgba(0,0,0,.18)}
 #psheet[hidden]{display:none}#psheet .g{display:flex;flex-wrap:wrap;gap:8px}
 #psheet .g button{display:inline-flex;flex-direction:column;align-items:center;min-width:66px;padding:8px 6px 6px;font-size:13px}
@@ -111,6 +124,8 @@ button.on{background:var(--blue);border-color:var(--blue);color:#fff}
 <div id="vmenu" hidden></div>
 <div id="msg"></div>
 <div id="pins"></div>
+<div id="detail" hidden><div class="dhd"><b class="dt"></b><span class="tabs"></span><button class="dx">✕ 关</button></div><div class="db"></div><div class="dh" hidden></div></div>
+<button id="b-zoom" aria-label="放大"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8M8 10.5h5M10.5 8v5"/></svg></button>
 <button id="b-backv" hidden>退回</button>
 <div id="hintbar" hidden></div>
 <div class="bot">
@@ -159,13 +174,15 @@ function newState(mode){
   S.selV = 0;                                                 /* 电压转换开关：0 / AB / BC / CA */
   S.acb = {closed:true, stored:true, pos:2};                  /* 进线框架断路器：合闸、已储能、小车在连接位置 */
   S.capSel = 'auto'; S.capMain = true;                        /* 补偿柜：转换开关 自动/停/手动；补偿总开关 */
-  S.out = [true,true,true,true,true];                         /* 出线柜 5 个回路（照片和视频里都是合着的） */
+  /* 12-04 他要柜子状态随机应变：出线回路每局随机开关（至少 2 路合着），记录表照实际填；送电时只送原来合着的 */
+  do{ S.out0 = [0,1,2,3,4].map(function(){ return Math.random() < 0.7; }); } while(S.out0.filter(Boolean).length < 2);
+  S.out = S.out0.slice();
   S.door = {in:false, cap:false, out:false};                  /* 后柜门 */
   S.fence = false; S.sign1 = false; S.sign2 = false;          /* 围栏、「禁止入内」、「禁止合闸，有人工作」 */
   S.hotSign = false; S.dustSign = true; S.fixed = false; S.dusted = false;
   S.gnd = {pe:false, a:false, b:false, c:false, n:false};
   S.tested = {a:false, b:false, c:false};
-  S.sim = {acb:true, capSel:'auto', capMain:true, out:[true,true,true,true,true], stopped:false};
+  S.sim = {acb:true, capSel:'auto', capMain:true, out:S.out0.slice(), stopped:false};
   S.glove = false; S.worn = null; S.picked = []; S.sheetPick = ''; S.started = false;
   S.seen = {lookin:false, lookcap:false, lookout:false, door:false, listen:false, smell:false, hot:false, inPanel:false, capPanel:false, outPanel:false};
   S.readV = {ab:false, bc:false, ca:false}; S.readI = false;
@@ -214,7 +231,8 @@ const ACT = {
   readAcb:function(){ S.seen.inPanel = true; const L = lampIn();
     return R('框架断路器窗口：<b>'+(S.acb.closed?'合（I）':'分（O）')+'</b>，储能指示 <b>'+(S.acb.stored?'已储能':'未储能')+'</b>，小车在<b>'+POSN[S.acb.pos]+'</b>位置。'+
       '指示灯：合闸（红）'+(L.on?'亮':'灭')+'、分闸（绿）'+(L.off?'亮':'灭')+'、储能（黄）'+(L.store?'亮':'灭')); },
-  look:function(c){ S.seen['look'+c] = true; return R({in:'进线柜',cap:'电容柜',out:'出线柜'}[c]+'柜体：<b>无变形、无破损</b>，柜门关闭'); },
+  look:function(c){ S.seen.lookin = S.seen.lookcap = S.seen.lookout = S.seen.door = true; return R('绕柜走一圈：三面柜体<b>无变形、无破损</b>，柜门关闭，密封胶条完好'); },
+  listenSmell:function(){ S.seen.listen = S.seen.smell = true; log('listen'); log('smell'); return R('侧耳听：<b>没有异常响声</b>；用手扇着闻：<b>没有焦糊味</b>'); },
   listen:function(){ S.seen.listen = true; log('listen'); return R('侧耳听：<b>没有异常响声</b>（只有正常的轻微嗡嗡声）'); },
   smell:function(){ S.seen.smell = true; log('smell'); return R('用手扇着闻：<b>没有焦糊味</b>'); },
   door:function(c){ S.door[c] = !S.door[c]; if(S.door[c]) S.seen.door = true;
@@ -255,7 +273,7 @@ const ACT = {
     else { if(S.capSel!=='stop') S.notes.push('送补偿柜时转换开关不在「停」位'); log('capOn'); }
     return R('补偿总开关 <b>'+(S.capMain?'ON（合）':'OFF（分）')+'</b>'); },
   out:function(i){ S.out[i] = !S.out[i];
-    if(S.out.every(function(x){ return !x; })) log('outOff'); if(S.out.every(function(x){ return x; })) log('outOn');
+    if(S.out.every(function(x){ return !x; })) log('outOff'); if(did('outOff') && S.out0.every(function(x, j){ return !x || S.out[j]; })) log('outOn');
     return R('出线回路 '+(i+1)+' 开关打到 <b>'+(S.out[i]?'ON':'OFF')+'</b>'); },
   /* 接地线：先接接地端、再接导体端；拆时反过来 */
   gnd:function(p){
@@ -297,7 +315,7 @@ const ACT = {
   sim:function(k, i){ const m = S.sim;
     if(k==='acb') m.acb = !m.acb; else if(k==='capSel') m.capSel = m.capSel==='stop' ? 'auto' : 'stop'; else if(k==='capMain') m.capMain = !m.capMain; else m.out[i] = !m.out[i];
     const allOff = !m.acb && !m.capMain && m.out.every(function(x){ return !x; });
-    const allOn = m.acb && m.capMain && m.capSel==='auto' && m.out.every(function(x){ return x; });
+    const allOn = m.acb && m.capMain && m.capSel==='auto' && S.out0.every(function(x, j){ return !x || m.out[j]; });
     if(allOff && !m.stopped){ m.stopped = true; log('simStop'); }
     if(allOn && m.stopped){ m.stopped = false; log('simSend'); }
     return R('模拟屏：'+{acb:'进线断路器', capSel:'补偿转换开关', capMain:'补偿总开关', out:'出线回路 '+((i|0)+1)}[k]+' → '+
@@ -307,9 +325,9 @@ const ACT = {
 function act(k, a, b){ if(S.done) return R('已交卷'); return ACT[k](a, b); }
 
 /* ── 标准流程（停电 / 送电）和评分 ── */
-const STOP_STD = [['fence','sign1','设安全围栏并挂「禁止入内」'],['capStop','停补偿柜：转换开关打到「停」'],['capOff','再分补偿总开关'],['outOff','停出线柜（5 路全分）'],
+const STOP_STD = [['fence','sign1','设安全围栏并挂「禁止入内」'],['capStop','停补偿柜：转换开关打到「停」'],['capOff','再分补偿总开关'],['outOff','停出线柜（合着的回路全分）'],
   ['inOff','停进线柜（分闸）'],['rackOut','摇出进线柜开关小车（到分离位置）'],['test','验电（进线柜下口三相）'],['gnd','挂设低压接地线'],['sign2','进线柜挂「禁止合闸，有人工作」']];
-const SEND_STD = [['sign2Off','拆「禁止合闸，有人工作」牌'],['gndOff','拆低压接地线'],['rackIn','摇入进线柜开关小车（到连接位置）'],['inOn','送进线柜（合闸）'],['outOn','送出线柜（5 路全合）'],
+const SEND_STD = [['sign2Off','拆「禁止合闸，有人工作」牌'],['gndOff','拆低压接地线'],['rackIn','摇入进线柜开关小车（到连接位置）'],['inOn','送进线柜（合闸）'],['outOn','送出线柜（原来合着的回路合上）'],
   ['capOn','送补偿柜：转换开关在「停」位合补偿总开关'],['capAuto','再把转换开关打到「自动」'],['fenceOff','拆「禁止入内」牌和安全围栏'],['gloveOff','摘下绝缘手套']];
 /* 每一步：几个记号都要有（fence+sign1），时间取最后那个；顺序看相邻两步 */
 function seqCheck(std, after){
@@ -349,8 +367,8 @@ function grade(){
   item('状态：进线柜（分合闸、储能、指示灯）', 4, inOk ? 0 : 4, inOk ? '' : '应为 断路器合闸、合闸指示灯合闸、储能弹簧储能、储能指示储能');
   const capOk = sh.capUse==='投用' && String(sh.steps)===String(S.capSteps) && sh.ctrl==='正常' && near(sh.cos, S.cos, 0.03);
   item('状态：补偿柜', 4, capOk ? 0 : 4, capOk ? '' : '应为 投用、投入 '+S.capSteps+' 路、控制器正常、功率因数 '+S.cos.toFixed(2));
-  const outOk = [0,1,2,3,4].every(function(i){ return sh['o'+i]==='合闸' && sh['l'+i]==='合闸'; });
-  item('状态：出线柜（开关及指示灯）', 4, outOk ? 0 : 4, outOk ? '' : '5 个回路开关、指示灯都应记「合闸」');
+  const outOk = [0,1,2,3,4].every(function(i){ const v = S.out0[i] ? '合闸' : '分闸'; return sh['o'+i]===v && sh['l'+i]===v; });
+  item('状态：出线柜（开关及指示灯）', 4, outOk ? 0 : 4, outOk ? '' : '回路开关、指示灯照实际记：'+S.out0.map(function(x, i){ return (i+1)+(x?'合':'分'); }).join(' '));
   const hotOk = S.seen.hot && S.reported && sh.hot==='cap';
   item('红外测温查发热点', 4, hotOk ? 0 : 4, hotOk ? '' : (!S.seen.hot ? '没测到补偿柜内的发热点' : !S.reported ? '没口述「发现异常发热故障点」' : '记录表发热检查没记「补偿柜 异常发热」'));
   /* 停电 */
@@ -372,14 +390,15 @@ function grade(){
   const total = g.reduce(function(s, x){ return s + x.got; }, 0), full = g.reduce(function(s, x){ return s + x.full; }, 0);
   return {items:g, total:term ? 0 : total, raw:total, full:full, term:term, pass:!term && total>=80, stopRows:stopRows, sendRows:sendRows, notes:S.notes.slice()};
 }
+const SIMN = {'sim-acb':'<b>进线</b>旋钮', 'sim-capSel':'补偿<b>转换</b>旋钮', 'sim-capMain':'补偿<b>总开关</b>旋钮'}; for(let i=0;i<5;i++) SIMN['sim-out-'+i] = '出线回路 <b>'+(i+1)+'</b> 旋钮';
+function simNext(stop){ const m = S.sim;
+  if(stop){ if(m.capSel!=='stop') return 'sim-capSel'; if(m.capMain) return 'sim-capMain'; const i = m.out.indexOf(true); if(i>=0) return 'sim-out-'+i; return 'sim-acb'; }
+  if(!m.acb) return 'sim-acb'; const i = S.out0.findIndex(function(x, j){ return x && !m.out[j]; }); if(i>=0) return 'sim-out-'+i; if(!m.capMain) return 'sim-capMain'; return 'sim-capSel'; }
 /* ── 练习模式：下一步做什么（target 是 3D 里可点物体的 key） ── */
 function nextStep(){
   const sh = S.sheet, gnd = S.gnd;
-  if(!S.seen.lookin || !S.seen.lookcap || !S.seen.lookout){ const c = !S.seen.lookin ? 'in' : !S.seen.lookcap ? 'cap' : 'out';
-    return {t:'巡视第 1 项：绕柜子走一圈看柜体。点<b>'+{in:'进线柜',cap:'电容柜',out:'出线柜'}[c]+'</b>柜体（空白的门板）', k:'look-'+c, v:'front'}; }
-  if(!S.seen.door) return {t:'打开一面<b>后柜门</b>看密封胶条（看完再点门关上）', k:'door-in', v:'back'};
-  if(!S.seen.listen) return {t:'点底栏「<b>听</b>」：听有没有异常响声', k:'#listen'};
-  if(!S.seen.smell) return {t:'点底栏「<b>闻</b>」：用手扇着闻有没有焦糊味', k:'#smell'};
+  if(!S.seen.lookin) return {t:'巡视第 1 项：绕柜子走一圈看外观。点任意一面<b>柜体</b>（空白门板）', k:'look-in', v:'front'};
+  if(!S.seen.listen) return {t:'点「更多」里的「<b>听·闻</b>」：听有没有异常响声、闻有没有焦糊味', k:'#listen'};
   if(!sh.body || !sh.noise) return {t:'打开「<b>记录表</b>」，把外观三项、响声、异味填上', k:'#sheet'};
   for(const k of ['ab','bc','ca']) if(!S.readV[k]){
     const want = ['','ab','bc','ca'].indexOf(k);
@@ -395,14 +414,14 @@ function nextStep(){
   if(!S.reported) return {t:'底栏「<b>报告</b>」→ 口述「发现异常发热故障点」', k:'#report'};
   if(!sh.hot) return {t:'记录表最后一项：发热检查记「<b>补偿柜 异常发热</b>」，然后收起记录表', k:'#sheet'};
   if(!S.hotSign && !did('hotSignOff') && !S.fixed) return {t:'（视频里老师的做法）选「<b>发热点</b>」牌挂到那颗螺母上', k:'cap-bolt', tool:'hot', v:'capin'};
-  if(!at('simStop')) return {t:'停电前<b>先在模拟屏上</b>模拟一遍：进线断路器、补偿、出线全部分开（模拟屏在柜子左边）', k:'sim-acb', v:'sim'};
+  if(!at('simStop')){ const k = simNext(true); return {t:'停电前<b>先在模拟屏上</b>模拟一遍（补偿转换开关→补偿总开关→出线→进线）：点'+SIMN[k], k:k, v:'sim'}; }
   if(!did('sign2')){
   if(!S.fence) return {t:'停电第 1 步：选「<b>安全围栏</b>」点柜前地面', k:'floor', tool:'fence', v:'front'};
   if(!S.sign1) return {t:'围栏上挂「<b>禁止入内</b>」：选这块牌点围栏', k:'fence', tool:'s1', v:'front'};
   if(!S.glove) return {t:'戴上<b>绝缘手套</b>（工具栏里点手套）', k:'#glove'};
   if(S.capMain && S.capSel!=='stop' && !did('capOff')) return {t:'停补偿柜：先把<b>转换开关</b>打到「停」', k:'capSel', v:'cap'};
   if(S.capMain && !did('capOff')) return {t:'再把<b>补偿总开关</b>转到 OFF', k:'capMain', v:'cap'};
-  const oi = S.out.indexOf(true); if(oi>=0 && !did('outOff')) return {t:'停出线柜：回路 '+(oi+1)+' 开关转到 OFF（5 路都要）', k:'outh-'+oi, v:'out'};
+  const oi = S.out.indexOf(true); if(oi>=0 && !did('outOff')) return {t:'停出线柜：回路 '+(oi+1)+' 开关转到 OFF（合着的回路都要分）', k:'outh-'+oi, v:'out'};
   if(S.acb.closed && !did('inOff')) return {t:'停进线柜：按断路器上的<b>红色分闸按钮（O）</b>', k:'acbOff', v:'in'};
   if(S.acb.pos>0 && !did('rackOut')) return {t:'摇出开关小车：点断路器底部的<b>摇把孔</b>，摇到「分离」（要摇两次）', k:'crank', v:'in'};
   if(!did('test')){ if(!S.door.in) return {t:'打开<b>进线柜后柜门</b>', k:'door-in', v:'back'};
@@ -416,14 +435,14 @@ function nextStep(){
   if(!S.dusted){ if(S.dustSign) return {t:'除尘：先<b>摘下「此处积灰」牌</b>（空手点牌）', k:'dustsign', tool:'hand', v:'capin'};
     return {t:'选<b>毛刷</b>点积灰的地方清扫', k:'cap-dust', tool:'brush', v:'capin'}; }
   const sf = at('sign2');
-  if(!S.log.some(function(e){ return e.k==='simSend' && e.t>sf; })) return {t:'送电前<b>先在模拟屏上</b>模拟送电：进线 → 出线 → 补偿（转换开关打到自动）全部合上', k:'sim-acb', v:'sim'};
+  if(!S.log.some(function(e){ return e.k==='simSend' && e.t>sf; })){ const k = simNext(false); return {t:'送电前<b>先在模拟屏上</b>模拟送电（进线→出线→补偿总开关→转换开关打自动）：点'+SIMN[k], k:k, v:'sim'}; }
   if(S.sign2) return {t:'送电第 1 步：摘「<b>禁止合闸，有人工作</b>」（空手点牌）', k:'sign2', tool:'hand', v:'in'};
   const gp = PH.concat(['n']).filter(function(k){ return gnd[k]; })[0];
   if(gp) return {t:'拆接地线：<b>先拆导体端</b>（选接地线点'+(gp==='n'?'零排':PHN[gp])+'上的夹子）', k:gp==='n'?'in-n':'in-lo-'+gp, tool:'gnd', v:'inin'};
   if(gnd.pe) return {t:'最后拆<b>接地排</b>上的接地端', k:'in-pe', tool:'gnd', v:'inin'};
   if(S.acb.pos<2) return {t:'摇入开关小车：点<b>摇把孔</b>摇到「连接」', k:'crank', tool:'hand', v:'in'};
   if(!S.acb.closed) return {t:'送进线柜：按断路器上的<b>绿色合闸按钮（I）</b>', k:'acbOn', v:'in'};
-  const fo = S.out.indexOf(false); if(fo>=0) return {t:'送出线柜：回路 '+(fo+1)+' 转到 ON', k:'outh-'+fo, v:'out'};
+  const fo = S.out0.findIndex(function(x, j){ return x && !S.out[j]; }); if(fo>=0) return {t:'送出线柜：回路 '+(fo+1)+' 转到 ON（只送原来合着的）', k:'outh-'+fo, v:'out'};
   if(!S.capMain) return S.capSel!=='stop' ? {t:'转换开关先回到「停」位', k:'capSel', v:'cap'} : {t:'送补偿柜：转换开关在「停」，合<b>补偿总开关</b>（ON）', k:'capMain', v:'cap'};
   if(S.capSel!=='auto') return {t:'把补偿<b>转换开关</b>打到「自动」', k:'capSel', v:'cap'};
   if(S.fence) return {t:'拆「禁止入内」牌和安全围栏（空手点围栏）', k:'fence', tool:'hand', v:'front'};
@@ -521,9 +540,9 @@ function meterFace(g, W, H, o, val){
   const px = W*0.80, py = H*0.80, R = W*0.60, a0 = Math.PI, a1 = Math.PI*1.56;
   g.strokeStyle = '#1b1b1b'; g.lineCap = 'round';
   g.lineWidth = W*0.006; g.beginPath(); g.arc(px, py, R, a0, a1); g.stroke();
-  const n = o.ticks.length - 1;
-  for(let i=0;i<=n*5;i++){ const a = a0 + (a1-a0)*i/(n*5), big = i%5===0;
-    g.lineWidth = big ? W*0.011 : W*0.005; const r2 = R + (big ? W*0.055 : W*0.03);
+  const n = o.ticks.length - 1, sub = o.sub || 5, mid = o.mid || 0;   /* sub：每个大格分几小格；mid：每隔几小格画中格 */
+  for(let i=0;i<=n*sub;i++){ const a = a0 + (a1-a0)*i/(n*sub), big = i%sub===0, md = !big && mid && i%mid===0;
+    g.lineWidth = big ? W*0.011 : md ? W*0.008 : W*0.004; const r2 = R + (big ? W*0.06 : md ? W*0.042 : W*0.026);
     g.beginPath(); g.moveTo(px+Math.cos(a)*R, py+Math.sin(a)*R); g.lineTo(px+Math.cos(a)*r2, py+Math.sin(a)*r2); g.stroke(); }
   g.fillStyle = '#151515'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 '+Math.round(W*0.085)+'px '+FONT;
   o.ticks.forEach(function(s, i){ const a = a0 + (a1-a0)*i/n, r = R + W*0.12; g.fillText(s, px+Math.cos(a)*r, py+Math.sin(a)*r); });
@@ -687,7 +706,7 @@ function busbars(k){
 ['in','cap','out'].forEach(busbars);
 
 /* ── 进线柜正面中门（照 IMG_20261201_141823 量的位置，单位 cm，相对柜子中心） ── */
-const MV = {V:{unit:'V', ticks:['0','150','300','450']}, A6:{unit:'A', ticks:['0','200','400','600']}, A1:{unit:'A', ticks:['0','20','40','60','80','100'], fine:'~ 6L2-A 100/5A'},
+const MV = {V:{unit:'V', ticks:['0','150','300','450'], sub:15, mid:5}, A6:{unit:'A', ticks:['0','200','400','600'], sub:10, mid:5}, A1:{unit:'A', ticks:['0','20','40','60','80','100'], fine:'~ 6L2-A 100/5A'},
   COS:{unit:'COSφ', ticks:['0.5','0.9','1','0.9','0.5']}};
 function cosF(v){ return !v ? 0 : v<0.9 ? (v-0.5)/0.4*0.25 : 0.25 + (v-0.9)/0.1*0.25; }
 { const g = CAB.in;
@@ -698,10 +717,10 @@ function cosF(v){ return !v ? 0 : v<0.9 ? (v-0.5)/0.4*0.25 : 0.25 + (v-0.9)/0.1*
   /* 电压转换开关：黄框白底，0 / UAB / UBC / UCA，红色把手带白箭头 */
   { const s = grp(-15.3, 156, 0, P);
     rbox(7.4, 7.4, 0.8, 0.3, M(0xf1c40f, {roughness:0.4}), 0, 0, 0.4, s); box(6.2, 6.2, 0.2, M(0xfafafa), 0, 0, 0.85, s);
-    txt('0', 1.4, 1.4, 0, 2.5, 0.97, s, {wt:600}); txt('Uᴀʙ', 2, 1.3, 2.2, 0.2, 0.97, s, {wt:500}); txt('Uʙᴄ', 2, 1.3, 0, -2.5, 0.97, s, {wt:500}); txt('Uᴄᴀ', 2, 1.3, -2.2, 0.2, 0.97, s, {wt:500});
+    txt('0', 1.2, 1.2, 0, 2.55, 0.97, s, {wt:700}); txt('Uᴀʙ', 1.5, 1.1, 2.45, 0, 0.97, s, {wt:600}); txt('Uʙᴄ', 1.5, 1.1, 0, -2.6, 0.97, s, {wt:600}); txt('Uᴄᴀ', 1.5, 1.1, -2.45, 0, 0.97, s, {wt:600});   /* 字放到把手够不着的边上 */
     const h = grp(0, 0, 1.0, s); zcyl(1.7, 1.4, M(0xd42a1e, {roughness:0.35}), 0, 0, 0, h, 32);
-    rbox(1.6, 6.2, 1.1, 0.5, M(0xd42a1e, {roughness:0.35}), 0, 0.3, 1.0, h);
-    const ar = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.3, 3), M(0xffffff)); ar.position.set(0, 2.4, 1.6); h.add(ar);
+    rbox(1.4, 3.9, 1.1, 0.5, M(0xd42a1e, {roughness:0.35}), 0, 0.15, 1.0, h);
+    const ar = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.0, 3), M(0xffffff)); ar.position.set(0, 1.45, 1.6); h.add(ar);
     ROT.selV = h; pad(7.4, 7.4, 3, 'selV', 0, 0, 1.5, s); }
   LAMPS.on = lamp(P, -7.4, 159.4, 0xe0281c, 'acb'); LAMPS.store = lamp(P, -0.2, 159.4, 0xf29a12, 'acb'); LAMPS.off = lamp(P, 6.8, 159.4, 0x1fae4a, 'acb');
   labelHolder(P, '合闸指示', -7.4, 155.6, 5.4); labelHolder(P, '储能指示', -0.2, 155.6, 5.4); labelHolder(P, '分闸指示', 6.8, 155.6, 5.4);
@@ -800,8 +819,8 @@ function cosF(v){ return !v ? 0 : v<0.9 ? (v-0.5)/0.4*0.25 : 0.25 + (v-0.9)/0.1*
   const cm = plane(11.8, 10.6, ct, -14.8, 155, 1.62, P); pick(cm, 'ctrl'); VIS.ctrl = ct;
   /* 转换开关：白方板 自动 / 停 / 手动，黑旋钮带长柄 */
   { const s = grp(15.1, 155, 0, P); rbox(7.3, 7.3, 0.8, 0.4, M(0x16181b), 0, 0, 0.4, s); box(6.4, 6.4, 0.2, M(0xf8f8f6), 0, 0, 0.85, s);
-    txt('自动', 2.2, 1.1, -2.1, 2.2, 0.97, s, {wt:500}); txt('停', 1.2, 1.2, 0, 2.6, 0.97, s, {wt:500}); txt('手动', 2.2, 1.1, 2.1, 2.2, 0.97, s, {wt:500}); txt('2', 0.9, 0.9, 2.6, 0, 0.97, s); txt('3', 0.9, 0.9, 2.3, -1.6, 0.97, s);
-    const h = grp(0, 0, 1.0, s); zcyl(2.0, 1.2, BLACK, 0, 0, 0, h, 32); rbox(1.5, 6, 1.4, 0.55, BLACK, 0, -0.2, 0.9, h); txt('S', 0.8, 0.8, 0, -0.5, 1.62, h, {color:'#ddd', wt:600});
+    txt('自动', 1.9, 0.95, -2.2, 2.55, 0.97, s, {wt:600}); txt('停', 1.0, 1.0, 0, 2.8, 0.97, s, {wt:600}); txt('手动', 1.9, 0.95, 2.2, 2.55, 0.97, s, {wt:600}); txt('2', 0.9, 0.9, 2.6, 0, 0.97, s); txt('3', 0.9, 0.9, 2.3, -1.6, 0.97, s);
+    const h = grp(0, 0, 1.0, s); zcyl(2.0, 1.2, BLACK, 0, 0, 0, h, 32); rbox(1.3, 4.0, 1.4, 0.5, BLACK, 0, -0.1, 0.9, h); txt('S', 0.7, 0.7, 0, -0.5, 1.62, h, {color:'#ddd', wt:600});
     ROT.capSel = h; pad(7.3, 7.3, 3, 'capSel', 0, 0, 1.6, s); }
   /* 补偿总开关：黑方座 ON / OFF，黑把手带蓝条和白三角 */
   { const s = grp(0.2, 140, 0, P); rbox(6.4, 6.4, 1, 0.3, M(0x15171a), 0, 0, 0.5, s);
@@ -1156,7 +1175,9 @@ function mkGoggles(g){ box(16, 0.6, 1.2, M(0x222222), 0, 2.5, 0, g); [-3.8, 3.8]
 
 /* ══ 状态 → 画面（零件平滑转过去，不是一下跳） ══ */
 const POSE = {auto:0.75, stop:0, man:-0.75};
-function setLamp(m, on){ const b = m.userData.base; m.material.color.setHex(b); if(!on) m.material.color.multiplyScalar(0.42); m.material.emissiveIntensity = on ? 1.1 : 0; }
+function setLamp(m, on){ const b = m.userData.base; m.material.color.setHex(b); if(!on) m.material.color.multiplyScalar(0.22); m.material.emissiveIntensity = on ? 1.6 : 0;
+  if(!m.userData.halo){ const h = new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW, color:b, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending})); h.scale.set(4.6, 4.6, 1); h.position.set(0, 0.6, 0); m.add(h); m.userData.halo = h; }
+  m.userData.halo.visible = on; }
 let lastAcb = null;
 function sync(){
   ease(ROT.selV, 'rz', -S.selV*Math.PI/2);
@@ -1218,7 +1239,7 @@ function brushFx(p){ const g = new THREE.Group(), d = camDir(p); box(7, 1.4, 2.6
 function crankFx(){ const c = VIS.crank; c.visible = true; c.rotation.z = 0; const t0 = performance.now();
   FX.push({g:new THREE.Group(), t0:t0, dur:1700, step:function(k){ c.rotation.z = -k*Math.PI*6*(rackDir==='out' ? 1 : -1); if(k>0.97) c.visible = false; }}); }
 /* 按钮按下去再弹回来 */
-function pressFx(cap){ const z0 = cap.position.z; FX.push({g:new THREE.Group(), t0:performance.now(), dur:300, step:function(k){ cap.position.z = z0 - Math.sin(k*Math.PI)*0.45; if(k>0.95) cap.position.z = z0; }}); }
+function pressFx(cap){ const z0 = cap.position.z; FX.push({g:new THREE.Group(), t0:performance.now(), dur:380, step:function(k){ cap.position.z = z0 - Math.min(1, Math.sin(k*Math.PI)*1.6)*0.75; if(k>0.95) cap.position.z = z0; }}); }   /* 按得更深、停一下再弹回 */
 
 /* ══ 手持窗：拿起仪表后右下角出现它的实时特写；旋钮、按键、扳机、插孔都在窗里直接点（单独一个小场景） ══ */
 const HS = new THREE.Scene(); HS.background = new THREE.Color(0xeef0f2); HS.environment = scene.environment; HS.environmentIntensity = 0.7;
@@ -1307,6 +1328,8 @@ function mmSync(){ const P = HI.vc; ease(P.dial, 'rz', -MMS.pos*VC_STEP); P.setJ
     else if(MMS.red==='mA' && MMS.fuse.mA){ MMS.fuse.mA = false; S.notes.push('万用表插 mA 孔去量电压——保险管烧了'); showMsg('<span class="warn">mA 孔量电压：保险管烧了</span>', true); flashAt(MMS.r.p); } }
   dirty = true; }
 let AC = null;
+function feel(){ try{ navigator.vibrate && navigator.vibrate(14); }catch(e){}
+  try{ AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const o = AC.createOscillator(), g = AC.createGain(); o.type = 'square'; o.frequency.value = 1800; g.gain.setValueAtTime(0.06, AC.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 0.035); o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + 0.04); }catch(e){} }
 function beepOn(){ try{ AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const o = AC.createOscillator(), g = AC.createGain(); o.frequency.value = 2700; g.gain.value = 0.05; o.connect(g); g.connect(AC.destination); o.start();
   return function(){ try{ o.stop(); }catch(e){} }; }catch(e){ return function(){}; } }
 /* 表笔：主画面里点哪就放在哪（先红后黑，再点就挪红笔）；笔头 + 垂下来的线 */
@@ -1325,7 +1348,7 @@ function flashAt(p){ const g = new THREE.Group(); const s = new THREE.Sprite(new
 /* ── 红外测温仪 302B：主画面里点一下＝瞄准（不点就瞄画面正中），按住扳机测、松开保持 ── */
 const IRS = {scan:false, val:null, unit:'C', laser:true, light:false, aimKey:null, aimP:null, on:false};
 function irSync(){ redraw(HI.ir.lcdT, {on:IRS.on, scan:IRS.scan, val:IRS.val, unit:IRS.unit, laser:IRS.laser, light:IRS.light}); dirty = true; }
-const LASER = new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW, color:0xff1a1a, transparent:true, depthTest:false})); LASER.scale.set(2.4, 2.4, 1); LASER.renderOrder = 98; LASER.visible = false; scene.add(LASER);
+const LASER = new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW, color:0xff1a1a, transparent:true, depthTest:true})); LASER.scale.set(2.4, 2.4, 1); LASER.renderOrder = 98; LASER.visible = false; scene.add(LASER);
 function irAim(){ if(IRS.aimKey) return {key:IRS.aimKey, p:IRS.aimP};
   ndc.set(0, 0); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(picks, false).filter(function(q){ return shown(q.object); })[0];
   return h ? {key:h.object.userData.key, p:h.point.clone()} : null; }
@@ -1359,6 +1382,7 @@ function handDown(k, h){
   if(k==='vc-dial') return vcDialTo(h.point);
 }
 function handUp(k){
+  if(k!=='vc-dial') feel();
   if(k==='ir-trig') return irRelease();
   if(k==='vc-dial') return;
   let m = k.match(/^vc-j-(.+)$/); if(m){ if(m[1]!=='COM'){ MMS.red = m[1]; mmSync(); } return; }
@@ -1399,6 +1423,7 @@ const VIEWS = {
   sim:{n:'模拟屏', c:[-150,132,40], W:66, H:56, d:[Math.sin(0.55),0.08,Math.cos(0.55)]}
 };
 function view(k, now){
+  if(camera.zoom!==1){ camera.zoom = 1; camera.updateProjectionMatrix(); if(typeof zoomEl!=='undefined') zoomEl.classList.remove('on'); }
   const V = VIEWS[k]; if(!V) return; const c = new THREE.Vector3().fromArray(V.c), d = new THREE.Vector3().fromArray(V.d).normalize();
   const tb = topEdge(), bb = botEl.getBoundingClientRect().height, f = Math.max(0.35, (innerHeight - tb - bb)/innerHeight);
   const th = Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
@@ -1421,14 +1446,18 @@ document.addEventListener('fullscreenchange', function(){ setTimeout(resize, 200
 /* 退回按钮：推近到某块面板 / 柜内时出现 */
 const backvEl = document.getElementById('b-backv'), hintEl = document.getElementById('hintbar');
 const CLOSE_VIEWS = {in:1, cap:1, out:1, inin:1, capin:1, outin:1, sim:1, zoom:1};
+const zoomEl = document.getElementById('b-zoom');
+zoomEl.onclick = function(){ camera.zoom = camera.zoom > 1 ? 1 : 2.2; camera.updateProjectionMatrix(); zoomEl.classList.toggle('on', camera.zoom > 1); dirty = true; };
 backvEl.onclick = function(){ view(/in$/.test(curView) && curView.length>3 ? 'back' : 'front'); };
 function floatLayout(){ const bh = botEl.getBoundingClientRect().height;
   hintEl.style.bottom = (bh + 8) + 'px';
   backvEl.style.bottom = (bh + 8 + (hintEl.hidden ? 0 : hintEl.offsetHeight + 6)) + 'px';
+  zoomEl.style.bottom = (parseFloat(backvEl.style.bottom) + (backvEl.hidden ? 0 : 50)) + 'px'; zoomEl.hidden = PHASE!=='run';
   backvEl.hidden = !(PHASE==='run' && CLOSE_VIEWS[curView]); if(typeof layoutHand==='function') layoutHand(); }
 
 /* 练习模式的提示光环 */
-const RING = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 48), new THREE.MeshBasicMaterial({color:0xff9f1a, depthTest:false, transparent:true, toneMapped:false, side:THREE.DoubleSide}));   /* 12-04 贴图做的圈在真显卡上透出一块灰 → 改成环形网格，每帧朝向镜头 */
+const RING = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 48), new THREE.MeshBasicMaterial({color:0xff9f1a, depthTest:true, transparent:true, toneMapped:false, side:THREE.DoubleSide}));   /* 12-04 他说圈穿模：开深度测试，被柜子挡住就看不到 */
+RING.userData.base = new THREE.Vector3();   /* 12-04 贴图做的圈在真显卡上透出一块灰 → 改成环形网格，每帧朝向镜头 */
 RING.renderOrder = 99; RING.visible = false; scene.add(RING);
 
 /* ══ 点选 ══ */
@@ -1496,9 +1525,9 @@ function toolSheet(){
 }
 /* 更多面板：听、闻、报告、清场、交卷、重来 */
 function moreSheet(){
-  const B = [['listen','听（异常响声）'],['smell','闻（焦糊味）'],['report','报告 / 口述'],['clear','清场'],['submit','交卷'],['restart','重来']];
+  const B = [['listen','听·闻（响声、焦糊味）'],['report','报告 / 口述'],['clear','清场'],['submit','交卷'],['restart','重来']];
   psheet.innerHTML = '<div class="g">'+B.map(function(b){ return '<button id="b-'+b[0]+'">'+b[1]+'</button>'; }).join('')+'</div><button class="x" id="m-close">收起</button>';
-  const f = {listen:function(){ doAct('listen'); }, smell:function(){ doAct('smell'); }, report:reportMenu, clear:function(){ doAct('clear'); },
+  const f = {listen:function(){ doAct('listenSmell'); }, report:reportMenu, clear:function(){ doAct('clear'); },
     submit:function(){ menu('<h3>交卷？</h3><p>交了就不能再操作了。</p>', [['交卷', finish, 'go'], ['再看看', close, 'c']]); },
     restart:function(){ menu('<h3>重来？</h3>', [['重新开始', function(){ close(); startMenu(); }, 'go'], ['取消', close, 'c']]); }};
   B.forEach(function(b){ document.getElementById('b-'+b[0]).onclick = function(){ psheet.hidden = true; f[b[0]](); }; });
@@ -1527,13 +1556,13 @@ function hint(){
     let need = null;
     if(PHASE==='wear'){ need = ['hat'].filter(function(k){ return wornList.indexOf(k)<0; })[0]; h = '工作服、绝缘鞋已经穿好；点凳子上的<b>安全帽</b>戴上，再点「进入考位」'; if(need) need = 'w-'+need; }
     else { need = NEED.filter(function(k){ return S.picked.indexOf(k)<0; })[0] || (S.sheetPick!=='k3201' ? 'k3201' : null); h = '点货架上要<b>带</b>的工具和记录单，拿齐了点「倒计时开始」'; }
-    if(S.mode==='practice'){ if(need){ ITEM[need].getWorldPosition(RING.position); RING.position.y += 6; RING.visible = true; h += ' · 下一个：光圈那个'; }
+    if(S.mode==='practice'){ if(need){ ITEM[need].getWorldPosition(RING.userData.base); RING.userData.base.y += 6; RING.visible = true; h += ' · 下一个：光圈那个'; }
       else { h += ' · 齐了'; const b = document.getElementById(PHASE==='wear' ? 'b-seat' : 'b-gogo'); if(b) b.classList.add('hl'); } }
   } else if(S.started && S.mode==='practice' && !S.done){ const s = nextStep(); show = true;
     h = '下一步：'+s.t+' <b>（点这里带我去）</b>';
     if(s.k[0]==='#'){ RING.visible = false; const map = {'#glove':'b-tool', '#sheet':'b-sheet', '#submit':'b-more', '#listen':'b-more', '#smell':'b-more', '#report':'b-more', '#clear':'b-more'};
       const b = document.getElementById(map[s.k] || 'b-more'); if(b) b.classList.add('hl'); }
-    else { const m = KEYM[s.k]; if(m){ m.getWorldPosition(RING.position); RING.visible = true; } else RING.visible = false; }
+    else { const m = KEYM[s.k]; if(m){ new THREE.Box3().setFromObject(m).getCenter(RING.userData.base); RING.visible = true; } else RING.visible = false; }
     if(s.tool && tool!==s.tool && s.tool!=='hand'){ const b = document.getElementById('b-tool'); if(b) b.classList.add('hl'); }
     if(S.term) h = '<span style="color:#c0392b">考试会判终止：'+S.term+'</span> · '+h;
   } else if(PHASE==='run' || PHASE==='idle') RING.visible = false;
@@ -1550,7 +1579,7 @@ function actFx(k, r, before){
 }
 function doAct(k, a, b){
   const before = {fixed:S.fixed, dusted:S.dusted, pos:S.acb.pos};
-  const r = act(k, a, b); actFx(k, r, before); lastMsg = r.msg; lastBad = r.bad; sync(); trayRender(); hint(); showMsg(r.msg, r.bad);
+  const r = act(k, a, b); if(!/^read|^look$|^temp$|^report$/.test(k)) feel(); actFx(k, r, before); lastMsg = r.msg; lastBad = r.bad; sync(); trayRender(); hint(); showMsg(r.msg, r.bad);
   if(S.term && S.mode==='exam' && !S.done){ showMsg('考试终止：'+S.term, true); setTimeout(finish, 900); }
   return r;
 }
@@ -1560,7 +1589,7 @@ function onTap(key){
   if(PHASE==='tools'){ const t = key.match(/^shelf-(.+)$/); if(t) takeItem(t[1]); return; }
   if(/^(shelf|wear)-/.test(key)) return;
   if(!S.started){ startMenu(); return; }
-  if(!S.done && farZoom(key)) return;
+  if(!S.done && !NEAR && farZoom(key)) return;
   if(S.done) return;
   const T = tool, m = key.match(/^(look|door|outh|outm|im|sim)-(.+)$/);
   if(/^sim-/.test(key)){ const k = key.slice(4); if(/^out-/.test(k)) return doAct('sim', 'out', +k.slice(4)); return doAct('sim', k); }
@@ -1588,41 +1617,74 @@ function farZoom(key){
   const m = HITO && HITO.userData.key===key ? HITO : KEYM[key]; if(!m) return false;
   if(CLOSE_VIEWS[curView]) return false;                                                   /* 已经在近景里：直接操作 */
   const p = new THREE.Vector3(); m.getWorldPosition(p); if(camera.position.distanceTo(p) < 400) return false;
-  let v; if(/^sim-/.test(key)) v = 'sim'; else { const c = p.x < -30 ? 'in' : p.x > 30 ? 'out' : 'cap'; v = p.z < -10 ? c+'in' : c; }
+  if(/^sim-/.test(key)){ openDetail('sim'); return true; }
+  let v; { const c = p.x < -30 ? 'in' : p.x > 30 ? 'out' : 'cap'; v = p.z < -10 ? c+'in' : c; }
   view(v); showMsg('拉近了，再点一次操作'); return true; }
-/* 看表：钉一个放大窗在右上角（实时），一边操作一边看。成组的表合成一个窗 */
-const PINDEF = {vm:{keys:['vm'], w:12, a:1, n:'电压表'}, im:{keys:['im-a','im-b','im-c'], w:33, a:2.6, n:'进线电流表'}, cosm:{keys:['cosm'], w:12, a:1, n:'功率因数表'},
-  capim:{keys:['capim'], w:33, a:2.6, n:'补偿电流表'}, ctrl:{keys:['ctrl'], w:16, a:1.2, n:'补偿控制器'}, steps:{keys:['steps'], w:30, a:3, n:'投入指示灯'}, acb:{keys:['acb'], w:31, a:0.85, n:'断路器'}};
-for(let i=0;i<5;i++) PINDEF['outm-'+i] = {keys:['outm-'+i], w:19, a:1.5, n:'出线回路'+(i+1)};
-const PINS = [], pinsEl = document.getElementById('pins');
-function pinId(key){ return /^im-/.test(key) ? 'im' : key; }
-function addPin(key){
-  const id = pinId(key), D = PINDEF[id]; if(!D) return;
-  const old = PINS.filter(function(p){ return p.id===id; })[0]; if(old){ old.el.animate([{transform:'scale(1.08)'}, {transform:'scale(1)'}], 300); return; }
-  const bb = new THREE.Box3(); picks.forEach(function(m){ if(D.keys.indexOf(m.userData.key)>=0 && m.material!==HIDE) bb.expandByObject(m); });
-  const c = bb.getCenter(new THREE.Vector3()), cam = new THREE.PerspectiveCamera(24, D.a, 2, 600);
-  const dist = (D.w/2)/(Math.tan(THREE.MathUtils.degToRad(12))*D.a) + 2; cam.position.copy(c).add(new THREE.Vector3(0, 0.02*dist, dist)); cam.lookAt(c);
-  const el = document.createElement('div'); el.className = 'pin'; el.innerHTML = '<small>'+D.n+'</small><button aria-label="关掉">✕</button>'; pinsEl.appendChild(el);
-  const P = {id:id, cam:cam, el:el, a:D.a, big:false};
-  el.querySelector('button').onclick = function(e){ e.stopPropagation(); PINS.splice(PINS.indexOf(P), 1); el.remove(); layoutPins(); };
-  el.onclick = function(){ P.big = !P.big; layoutPins(); };
-  PINS.push(P); if(PINS.length > 3){ const o = PINS.shift(); o.el.remove(); }
-  layoutPins();
-}
-/* 放大窗在顶栏下面横排一条（不压住要操作的地方）；画面中心跟着往下让 */
-function layoutPins(){ const W = innerWidth, H = innerHeight, y = topEl.getBoundingClientRect().bottom + 6, gap = 8;
-  if(PINS.length){ let h = Math.min(H*0.17, 150); const big = PINS.some(function(P){ return P.big; });
-    const ws = function(h){ return PINS.map(function(P){ return h*(P.big ? 1.7 : 1)*P.a; }); };
-    let sum = ws(h).reduce(function(a, b){ return a+b; }, 0) + gap*(PINS.length-1); if(sum > W-20) h *= (W-20-gap*(PINS.length-1))/(sum-gap*(PINS.length-1));
-    let x = 10; PINS.forEach(function(P){ const k = P.big ? 1.7 : 1, w = h*k*P.a, hh = h*k;
-      P.r = {x:x, y:y, w:w, h:hh}; Object.assign(P.el.style, {left:x+'px', top:y+'px', width:w+'px', height:hh+'px'}); x += w + gap; }); }
+/* 看表：上半屏大面板（12-04 他说小窗跟实物差不多大、看不清）。面板里的东西能直接点着操作。
+   一个面板可以分左右两格（电压表 + 转换开关）；电流表用 A/B/C 标签切换，每次放大一块 */
+const DET = {open:false, id:null, tab:0, views:[], el:null, h:0};
+const DETDEF = {
+  vread:{n:'电压表 · 转换开关', views:[{keys:['vm'], w:10.5, f:0.6}, {keys:['selV'], w:9, f:0.4}], help:'v'},
+  im:{n:'进线电流表', tabs:['A 相','B 相','C 相'], views:[{keys:['im-a'], w:10.5}], tabKeys:['im-a','im-b','im-c'], help:'i'},
+  cosm:{n:'功率因数表', views:[{keys:['cosm'], w:10.5}], help:'cos'}, capim:{n:'补偿柜电流表', views:[{keys:['capim'], w:10.5}]},
+  ctrl:{n:'补偿控制器 · 转换开关', views:[{keys:['ctrl'], w:13, f:0.6}, {keys:['capSel'], w:8.5, f:0.4}]},
+  steps:{n:'电容投入指示灯', views:[{keys:['steps'], w:31}]},
+  acb:{n:'框架断路器', views:[{keys:['acb'], w:30}], help:'acb'},
+  inlamp:{n:'指示灯 · 合分闸按钮', views:[{keys:['acbOn','acbOff'], w:24}]},
+  sim:{n:'模拟屏', views:[{keys:['sim-acb','sim-capSel','sim-out-4'], w:60, fit:'sim'}]}
+};
+for(let i=0;i<5;i++) DETDEF['outm-'+i] = {n:'出线回路 '+(i+1), views:[{keys:['outh-'+i, 'outm-'+i], w:44}]};
+const PINS = []; /* 旧接口占位（resize 里会看它） */
+function detId(key){ if(key==='vm' || key==='selV') return 'vread'; if(/^im-/.test(key)) return 'im'; if(/^sim/.test(key)) return 'sim'; if(key==='capSel') return 'ctrl'; return key; }
+function camFor(keys, w, aspect, fit){
+  const bb = new THREE.Box3(); picks.forEach(function(m){ if(keys.indexOf(m.userData.key)>=0 && (m.material!==HIDE || fit==='sim')) bb.expandByObject(m); });
+  const c = bb.getCenter(new THREE.Vector3()), cam = new THREE.PerspectiveCamera(24, aspect, 2, 1200);
+  let n = new THREE.Vector3(0, 0, 1); if(fit==='sim') n.set(Math.sin(0.55), 0, Math.cos(0.55));
+  const th = Math.tan(THREE.MathUtils.degToRad(12)), dist = Math.max((w/2)/(th*aspect), (w*0.75/2)/th) + 3;
+  cam.position.copy(c).addScaledVector(n, dist).add(new THREE.Vector3(0, dist*0.02, 0)); cam.lookAt(c); return cam; }
+function addPin(key){ openDetail(detId(key), key); }
+function openDetail(id, key){
+  const D = DETDEF[id]; if(!D) return; DET.open = true; DET.id = id; DET.tab = D.tabKeys ? Math.max(0, D.tabKeys.indexOf(key)) : 0;
+  if(!DET.el){ DET.el = document.getElementById('detail'); bindDetail(DET.el); }
+  DET.el.hidden = false;
+  DET.el.querySelector('.dt').textContent = D.n;
+  const tb = DET.el.querySelector('.tabs'); tb.innerHTML = D.tabs ? D.tabs.map(function(t, i){ return '<button data-i="'+i+'" class="'+(i===DET.tab?'on':'')+'">'+t+'</button>'; }).join('') : '';
+  tb.querySelectorAll('button').forEach(function(b){ b.onclick = function(){ DET.tab = +b.dataset.i; openDetail(id, D.tabKeys[DET.tab]); }; });
+  layoutPins(); detailHelp(); }
+function closeDetail(){ DET.open = false; DET.id = null; if(DET.el) DET.el.hidden = true; layoutPins(); }
+function layoutPins(){
+  const W = innerWidth, H = innerHeight;
+  if(DET.open){ const D = DETDEF[DET.id], el = DET.el, top = topEl.getBoundingClientRect().bottom + 4, h = Math.min(H*0.5, W*1.05);
+    Object.assign(el.style, {top:top+'px', height:h+'px'}); const body = el.querySelector('.db').getBoundingClientRect();
+    let x = body.left; DET.views = D.views.map(function(v){ const w = body.width*(v.f || 1), keys = D.tabKeys ? [D.tabKeys[DET.tab]] : v.keys;
+      const r = {x:x, y:body.top, w:w, h:body.height}; x += w; return {r:r, cam:camFor(keys, v.w, w/body.height, v.fit), keys:keys}; });
+    DET.h = h + 4; }
+  else { DET.views = []; DET.h = 0; }
   resize(); dirty = true; }
-function topEdge(){ let b = topEl.getBoundingClientRect().bottom; PINS.forEach(function(P){ b = Math.max(b, P.r.y + P.r.h + 4); }); return b; }
-function renderPins(){ if(!PINS.length) return; const H = innerHeight, rv = RING.visible; RING.visible = false;
-  renderer.setScissorTest(true);
-  PINS.forEach(function(P){ const r = P.r; renderer.setViewport(r.x, H - r.y - r.h, r.w, r.h); renderer.setScissor(r.x, H - r.y - r.h, r.w, r.h); renderer.render(scene, P.cam); });
+function topEdge(){ return topEl.getBoundingClientRect().bottom + (DET.open ? DET.h : 0); }
+function renderPins(){ if(!DET.open) return; const H = innerHeight, rv = RING.visible; RING.visible = false; renderer.setScissorTest(true);
+  DET.views.forEach(function(V){ const r = V.r; renderer.setViewport(r.x, H - r.y - r.h, r.w, r.h); renderer.setScissor(r.x, H - r.y - r.h, r.w, r.h); renderer.render(scene, V.cam); });
   renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, H); RING.visible = rv; }
-function clearPins(){ PINS.forEach(function(P){ P.el.remove(); }); PINS.length = 0; }
+/* 面板里点：直接操作那个零件（跟主画面点一样，只是不用再推近） */
+function bindDetail(el){
+  el.querySelector('.dx').onclick = closeDetail;
+  const body = el.querySelector('.db'); let pd2 = null;
+  body.addEventListener('pointerdown', function(e){ pd2 = {x:e.clientX, y:e.clientY}; });
+  body.addEventListener('pointerup', function(e){ if(!pd2 || Math.hypot(e.clientX-pd2.x, e.clientY-pd2.y) > 10) return; pd2 = null;
+    const V = DET.views.filter(function(v){ return e.clientX>=v.r.x && e.clientX<=v.r.x+v.r.w; })[0]; if(!V) return;
+    ndc.set((e.clientX - V.r.x)/V.r.w*2 - 1, -((e.clientY - V.r.y)/V.r.h)*2 + 1); ray.setFromCamera(ndc, V.cam);
+    const hit = ray.intersectObjects(picks, false).filter(function(q){ return shown(q.object); })[0];
+    if(hit){ HITO = hit.object; HITP.copy(hit.point); NEAR = true; try{ onTap(hit.object.userData.key); } finally { NEAR = false; } detailHelp(); } }); }
+let NEAR = false;
+/* 练习模式：面板底下的读数辅助 */
+function detailHelp(){ const f = DET.el.querySelector('.dh'); let h = '';
+  const D = DETDEF[DET.id];
+  if(S.mode==='practice' && D.help==='v'){ const v = meterV(); h = '每小格 10 V（大格 50 V）。'+(v ? '指针约在 <b>'+(Math.round(v/5)*5)+' V</b>' : '旋钮在 0，不显示')+' · 380 V ±10%（342~418 V）算正常'; }
+  if(S.mode==='practice' && D.help==='i'){ const v = meterI(PH[DET.tab]); h = '每小格 20 A（大格 100 A）。指针约在 <b>'+(Math.round(v/10)*10)+' A</b> · 在 600 A 量程内都算正常'; }
+  if(S.mode==='practice' && D.help==='cos'){ h = '左半边从 0.5 到 1（滞后），指针约 <b>'+meterCos().toFixed(2)+'</b>'; }
+  if(D.help==='acb') h = '看：窗口红「I」＝合闸、绿「O」＝分闸；黄「储能」＝已储能；底部绿字＝小车位置';
+  f.innerHTML = h; f.hidden = !h; }
+function clearPins(){ closeDetail(); }
 function look(key, k, a){ act(k, a); addPin(key); sync(); hint(); }
 function interior(key){
   const T = tool, nm = {ir:'temp', pen:'pen', gnd:'gnd', wrench:'wrench', brush:'brush'}[T];
@@ -1650,7 +1712,38 @@ function shuffle(a){ a = a.slice(); for(let i=a.length-1;i>0;i--){ const j = Mat
 function startMenu(){
   menu('<h3>K32-01 低压配电柜运行维护</h3><p style="margin:0 0 6px">三面 MNS 柜：01 进线柜、02 电容柜（补偿柜）、03 出线柜。照新讲义流程和评分表，场景照考场照片和视频。</p>'+
     '<p class="st" style="font-size:12.5px;color:#5b6470">讲义和老师视频说法不同的地方以讲义为准（发热点在补偿柜）。摇小车分三档、接地线夹在进线柜下口，是照常见开关柜推测的。</p>',
-    [['练习（每一步有提示）', function(){ begin('practice'); }, 'go'], ['考试（没提示，最后出成绩）', function(){ begin('exam'); }]], true);
+    [['练习（每一步有提示）', function(){ flowMenu('practice'); }, 'go'], ['考试（没提示，最后出成绩）', function(){ flowMenu('exam'); }]], true);
+}
+/* 12-04 他要快速模式 + 针对弱项分段练：前面的步骤程序自动做完 */
+function flowMenu(mode){
+  const L = [['完整流程（从穿戴、拿工具开始）', function(){ begin(mode); }, 'go'], ['快速：直接从巡视记录开始', function(){ beginSeg(mode, 'insp'); }]];
+  if(mode==='practice') L.push(['只练：测温找发热点', function(){ beginSeg(mode, 'temp'); }], ['只练：停电（模拟屏 → 挂接地线）', function(){ beginSeg(mode, 'stop'); }],
+    ['只练：排故、除尘', function(){ beginSeg(mode, 'fix'); }], ['只练：送电、清场', function(){ beginSeg(mode, 'send'); }]);
+  L.push(['返回', startMenu, 'c']); menu('<h3>从哪开始？</h3>', L, true);
+}
+function fillSheetCorrect(){ Object.assign(S.sheet, {body:'正常', door:'正常', seal:'正常', noise:'无', smell:'无', vab:S.V.ab, vbc:S.V.bc, vca:S.V.ca, ia:S.I.a, ib:S.I.b, ic:S.I.c,
+  vNorm:S.vNorm?'正常':'不正常', iNorm:'正常', acb:'合闸', lampOn:'合闸', spring:'储能', lampSt:'储能', capUse:'投用', steps:S.capSteps, ctrl:'正常', cos:S.cos, hot:'cap'});
+  for(let i=0;i<5;i++){ S.sheet['o'+i] = S.sheet['l'+i] = S.out0[i] ? '合闸' : '分闸'; } }
+const SEG_PRED = {insp:function(){ return true; }, temp:function(st){ return st.tool==='ir' || st.k==='door-cap'; }, stop:function(st){ return /^sim-/.test(st.k) && !at('simStop'); },
+  fix:function(){ return did('sign2'); }, send:function(){ return S.fixed && S.dusted; }};
+function autoStep(st){ const k = st.k, T = st.tool;
+  if(k==='#listen') return act('listenSmell'); if(k==='#sheet') return fillSheetCorrect(); if(k==='#report') return act('report', '发现异常发热故障点'); if(k==='#glove') return act('glove');
+  let m = k.match(/^(look|door|outh|outm|im|sim)-(.+)$/);
+  if(m){ if(m[1]==='look') return act('look', m[2]); if(m[1]==='door') return act('door', m[2]); if(m[1]==='outh') return act('out', +m[2]); if(m[1]==='outm') return act('readOut', +m[2]); if(m[1]==='im') return act('readI', m[2]);
+    const kk = m[2]; return /^out-/.test(kk) ? act('sim', 'out', +kk.slice(4)) : act('sim', kk); }
+  if(T==='ir') return act('temp', k); if(T==='hot') return act('hotSign'); if(T==='fence') return act('fence'); if(T==='s1') return act('sign1'); if(T==='pen') return act('pen', k, true);
+  if(T==='gnd') return act('gnd', k); if(T==='s2') return act('sign2'); if(T==='wrench') return act('wrench', k); if(T==='brush') return act('brush', k);
+  const F = {selV:'selV', vm:'readV', ctrl:'readCtrl', capSel:'capSel', capMain:'capMain', acbOff:'acbOff', acbOn:'acbOn', hotsign:'hotSign', dustsign:'dustSign', sign2:'sign2', fence:'fence', acb:'readAcb'};
+  if(k==='crank') return act('rack', S.acb.pos===2 ? 'out' : S.acb.pos===0 ? 'in' : (did('rackOut') ? 'in' : 'out'));
+  if(F[k]) return act(F[k]); }
+function beginSeg(mode, seg){
+  begin(mode); wornList.push('hat'); ITEM['w-hat'].visible = false; S.worn = {hat:true, suit:true, shoe:true};
+  S.picked = NEED.slice(); S.sheetPick = 'k3201'; NEED.concat(['k3201']).forEach(function(k){ if(ITEM[k]) ITEM[k].visible = false; });
+  go(); S.seg = seg;
+  for(let n=0; n<300; n++){ const st = nextStep(); if(SEG_PRED[seg](st) || st.k==='#submit') break; autoStep(st); }
+  ['in','cap','out'].forEach(function(c){ if(S.door[c] && seg!=='fix' && seg!=='send') S.door[c] = false; });
+  sync(); trayRender(); hint(); const st = nextStep(); if(st.v) view(st.v);
+  if(seg!=='insp') showMsg('前面的步骤已经自动做完，从这里开始练');
 }
 let clockT = null, t0 = 0, PHASE = 'idle';
 const WEAR = {hat:'安全帽', suit:'工作服', shoe:'绝缘鞋', belt:'安全带', eye:'护目镜'};
@@ -1702,11 +1795,12 @@ function sheetMenu(){
   function rad(k, opts){ return opts.map(function(o){ return '<label><input type="radio" name="'+k+'" value="'+o+'"'+(sh[k]===o?' checked':'')+'>'+o+'</label>'; }).join(''); }
   function num(k, w){ return '<input type="number" inputmode="decimal" step="any" name="'+k+'" value="'+(sh[k]===undefined?'':sh[k])+'"'+(w?' style="width:'+w+'"':'')+'>'; }
   function row(n, inner){ return '<div class="r"><span>'+n+'</span>'+inner+'</div>'; }
-  let h = '<h3>低压开关柜巡视检查记录表</h3><div class="sheet">'+
+  const tipV = S.mode==='practice' ? ' <span class="tip">380 V ±10%：342~418 V 正常</span>' : '', tipI = S.mode==='practice' ? ' <span class="tip">没超 600 A 量程就正常</span>' : '';
+  let h = '<div class="sheet"><div class="stick"><b>低压开关柜巡视检查记录表</b><button class="mb go" id="sh-x" style="width:auto;margin:0;padding:7px 14px">收起</button></div>'+
     '<div class="sh">1 外观</div>'+row('柜体', rad('body',['正常','异常']))+row('柜门', rad('door',['正常','异常']))+row('密封条', rad('seal',['正常','异常']))+
     '<div class="sh">2 运行情况</div>'+row('异响', rad('noise',['有','无']))+row('焦糊味', rad('smell',['有','无']))+
-    '<div class="sh">3 仪表</div>'+row('母线电压 AB', num('vab')+' V')+row('BC', num('vbc')+' V')+row('CA', num('vca')+' V')+row('电压', rad('vNorm',['正常','不正常']))+
-    row('进线电流 A', num('ia')+' A')+row('B', num('ib')+' A')+row('C', num('ic')+' A')+row('电流', rad('iNorm',['正常','不正常']))+
+    '<div class="sh">3 仪表</div>'+row('母线电压 AB', num('vab')+' V')+row('BC', num('vbc')+' V')+row('CA', num('vca')+' V')+row('电压', rad('vNorm',['正常','不正常'])+tipV)+
+    row('进线电流 A', num('ia')+' A')+row('B', num('ib')+' A')+row('C', num('ic')+' A')+row('电流', rad('iNorm',['正常','不正常'])+tipI)+
     '<div class="sh">4 设备状态 · 进线柜</div>'+row('断路器合闸状态', rad('acb',['合闸','分闸']))+row('指示灯合闸状态', rad('lampOn',['合闸','分闸']))+
     row('储能弹簧状态', rad('spring',['储能','释能']))+row('储能指示灯状态', rad('lampSt',['储能','释能']))+
     '<div class="sh">补偿柜</div>'+row('电容器投用开关', rad('capUse',['投用','退出']))+row('电容器位置', '已投用 '+num('steps','3.5em')+' 路')+
@@ -1715,7 +1809,7 @@ function sheetMenu(){
   for(let i=0;i<5;i++) h += row('回路'+(i+1)+' 开关', rad('o'+i,['合闸','分闸']))+row('回路'+(i+1)+' 指示灯', rad('l'+i,['合闸','分闸']));
   h += '<div class="sh">5 异常发热检查</div>'+row('发热情况', '<label><input type="radio" name="hot" value="none"'+(sh.hot==='none'?' checked':'')+'>都正常</label>'+
     ['in','cap','out'].map(function(k){ return '<label><input type="radio" name="hot" value="'+k+'"'+(sh.hot===k?' checked':'')+'>'+CABN[k][0].replace('电容柜','补偿柜')+'异常发热</label>'; }).join(''))+'</div>';
-  menu(h, [['收起记录表', close, 'go']]);
+  menu(h, [['收起记录表', close, 'go']]); document.getElementById('sh-x').onclick = close;
   menuEl.querySelectorAll('.sheet input').forEach(function(el){ el.addEventListener(el.type==='radio' ? 'change' : 'input', function(){ sh[el.name] = el.type==='number' ? el.value : el.value; }); });
 }
 function reportMenu(){
@@ -1727,6 +1821,7 @@ function finish(){
   let h = '<h3>'+(S.mode==='exam' ? '考试成绩' : '练习结果')+'</h3><div class="big '+(g.pass?'ok':'bad')+'">'+g.total+' 分'+(g.term ? '（终止）' : '')+'</div>'+
     '<div class="'+(g.pass?'ok':'bad')+'">'+(g.term ? '终止考试：'+g.term : g.pass ? '合格（80 分及格）' : '不合格（80 分及格）')+'</div>';
   if(g.term) h += '<div class="st" style="color:#5b6470;font-size:12.5px">不终止的话各项能得 '+g.raw+' / '+g.full+'</div>';
+  if(S.seg && S.seg!=='insp') h += '<div class="st" style="color:#a35a00;font-size:12.5px">分段练习：前面的步骤是程序自动做的，分数只看你做的那一段</div>';
   h += '<div class="sec">逐项（满分 '+g.full+'）</div><ul>'+g.items.map(function(it){ return '<li><span class="'+(it.got===it.full?'ok':'bad')+'">'+(it.got===it.full?'✓':'✗')+'</span> '+it.n+'　'+it.got+'/'+it.full+(it.why?'<span class="why">'+it.why+'</span>':'')+'</li>'; }).join('')+'</ul>';
   function seq(t, rows){ return '<div class="sec">'+t+'（讲义标准顺序）</div><ol>'+rows.map(function(r){ return '<li><span class="'+(r.ok&&!r.order?'ok':'bad')+'">'+(r.ok&&!r.order?'✓':'✗')+'</span> '+r.n+(r.ok ? (r.order?'<span class="why">顺序靠前了</span>':'') : '<span class="why">没做</span>')+'</li>'; }).join('')+'</ol>'; }
   h += seq('停电', g.stopRows) + seq('送电', g.sendRows);
@@ -1766,7 +1861,7 @@ renderer.setAnimationLoop(function(now){
     camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e); if(k>=1) tween = null; dirty = true; }
   if(controls.update()) dirty = true;
   const dt = Math.min(0.05, (now - lastT)/1000); if(stepMov(dt)) dirty = true; if(stepFx(now)) dirty = true;
-  if(RING.visible){ const s = camera.position.distanceTo(RING.position)*0.045*(1 + Math.sin(now/180)*0.15); RING.scale.set(s, s, 1); RING.quaternion.copy(camera.quaternion); dirty = true; }   /* 光圈按离镜头远近缩放，远处也看得见 */
+  if(RING.visible){ const b = RING.userData.base, dd = camera.position.distanceTo(b); RING.position.copy(b).addScaledVector(camDir(b), Math.min(6, dd*0.02)); const s = dd*0.045*(1 + Math.sin(now/180)*0.15); RING.scale.set(s, s, 1); RING.quaternion.copy(camera.quaternion); dirty = true; }   /* 光圈按离镜头远近缩放，远处也看得见 */
   if(TORCH.on){ TORCH.light.position.copy(camera.position).add(new THREE.Vector3(8, -10, 0)); TORCH.light.target.position.copy(controls.target); dirty = true; }
   if(dirty){ renderer.render(scene, camera); renderPins(); renderHand(); dirty = false; }
   lastT = now;
@@ -1799,11 +1894,10 @@ function nextAction(){
   if(st.k[0]==='#') return {btn:st.k==='#glove' ? 't-glove' : 'b-'+st.k.slice(1), t:st.t};
   if(st.tool==='ir' && tool==='ir' && IRS.aimKey===st.k) return {hand:'ir-trig', hold:900};
   if(st.tool==='pen' && tool==='pen' && !PEN.finger) return {hand:'pen-cap'};
-  if(st.k==='sim-acb'){ const m = S.sim; return {sim: !m.stopped ? ['sim-capSel','sim-capMain','sim-out-0','sim-out-1','sim-out-2','sim-out-3','sim-out-4','sim-acb'] : ['sim-acb','sim-out-0','sim-out-1','sim-out-2','sim-out-3','sim-out-4','sim-capMain','sim-capSel'], v:'sim', t:st.t}; }
   return {key:st.k, tool:st.tool, v:st.v, t:st.t};
 }
 /* 测试用 */
-window.__T = {handScreenOf:handScreenOf, MMS:MMS, IRS:IRS, PEN:PEN, TORCH:TORCH, HAND:HAND, controls:controls, RING:RING, screenOf:screenOf, nextAction:nextAction, view2:view, VIS:VIS, BAKED:BAKED, renderer:renderer, camera:camera, FX:FX, scene:scene, HITP:HITP, KEYM:KEYM, S:S, act:doAct, view:view, tap:function(k){ const m = KEYM[k]; if(m){ HITO = m; m.getWorldPosition(HITP); } onTap(k); }, sync:sync, nextStep:nextStep, grade:grade, begin:begin, finish:finish, setTool:function(t){ tool = t; trayRender(); hint(); }, close:close, sheetMenu:sheetMenu};
+window.__T = {fillSheet:fillSheetCorrect, handScreenOf:handScreenOf, MMS:MMS, IRS:IRS, PEN:PEN, TORCH:TORCH, HAND:HAND, controls:controls, RING:RING, screenOf:screenOf, nextAction:nextAction, view2:view, VIS:VIS, BAKED:BAKED, renderer:renderer, camera:camera, FX:FX, scene:scene, HITP:HITP, KEYM:KEYM, S:S, act:doAct, view:view, tap:function(k){ const m = KEYM[k]; if(m){ HITO = m; m.getWorldPosition(HITP); } onTap(k); }, sync:sync, nextStep:nextStep, grade:grade, begin:begin, finish:finish, setTool:function(t){ tool = t; trayRender(); hint(); }, close:close, sheetMenu:sheetMenu};
 </script>
 </body>
 </html>
