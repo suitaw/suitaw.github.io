@@ -115,7 +115,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{
 <canvas id="gl"></canvas>
 <div class="top">
   <a id="back" href="k3-3d.html">返回</a>
-  <div class="ttl"><span>K32-01</span><small id="ttlm">低压配电柜运行维护</small></div>
+  <div class="ttl"><span>K32-01 <em id="ver" style="font-style:normal;font-weight:500;font-size:11px;color:#5b6470"></em></span><small id="ttlm">低压配电柜运行维护</small></div>
   <span class="sp"></span>
   <b id="clock" hidden></b>
   <button id="b-view">视角</button>
@@ -145,6 +145,8 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{
 </script>
 <script type="module">
 import * as THREE from 'three';
+/* 12-04 他要能看出是哪个版本：改完一版就把这里 +1，跟 k3-3d.html 链接的 ?v= 一起改 */
+const VER = 'v6 · 12-04';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -1710,7 +1712,7 @@ function bindChips(id, multi, out){ document.querySelectorAll('#'+id+' button').
   b.classList.toggle('on', out.indexOf(k)>=0); }; }); }
 function shuffle(a){ a = a.slice(); for(let i=a.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function startMenu(){
-  menu('<h3>K32-01 低压配电柜运行维护</h3><p style="margin:0 0 6px">三面 MNS 柜：01 进线柜、02 电容柜（补偿柜）、03 出线柜。照新讲义流程和评分表，场景照考场照片和视频。</p>'+
+  menu('<h3>K32-01 低压配电柜运行维护 <small style="font-weight:400;color:#5b6470">'+VER+'</small></h3><p style="margin:0 0 6px">三面 MNS 柜：01 进线柜、02 电容柜（补偿柜）、03 出线柜。照新讲义流程和评分表，场景照考场照片和视频。</p>'+
     '<p class="st" style="font-size:12.5px;color:#5b6470">讲义和老师视频说法不同的地方以讲义为准（发热点在补偿柜）。摇小车分三档、接地线夹在进线柜下口，是照常见开关柜推测的。</p>',
     [['练习（每一步有提示）', function(){ flowMenu('practice'); }, 'go'], ['考试（没提示，最后出成绩）', function(){ flowMenu('exam'); }]], true);
 }
@@ -1852,6 +1854,7 @@ function bakeStatic(){
   return kill.length;
 }
 const BAKED = bakeStatic();
+document.getElementById('ver').textContent = VER;
 /* ══ 开场 ══ */
 newState('practice'); sync(); resize(); view('wide', true); trayRender(); rowRender(); hint();
 renderer.compile(scene, camera);
