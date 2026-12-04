@@ -146,7 +146,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{
 <script type="module">
 import * as THREE from 'three';
 /* 12-04 他要能看出是哪个版本：改完一版就把这里 +1，跟 k3-3d.html 链接的 ?v= 一起改 */
-const VER = 'v12 · 12-04';
+const VER = 'v13 · 12-04';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -280,6 +280,7 @@ const ACT = {
     return R('出线回路 '+(i+1)+' 开关打到 <b>'+(S.out[i]?'ON':'OFF')+'</b>'); },
   /* 接地线：先接接地端、再接导体端；拆时反过来 */
   gnd:function(p){
+    if(/^gc-/.test(p)){ const x = p.slice(3); p = x==='pe' ? 'in-pe' : x==='n' ? 'in-n' : 'in-lo-'+x; }   /* 点接地棒/夹子本身 */
     const k = p==='in-pe' ? 'pe' : p==='in-n' ? 'n' : /^in-lo-/.test(p) ? p.slice(-1) : '';
     if(/^in-up-/.test(p)){ terminate('接地线挂到了进线柜上口（始终有电）'); return R('<span class="warn">上口始终带电，接地线夹上去就是短路、触电！</span>', true); }
     if(!k) return R('接地线挂在进线柜<b>下口</b>母排（断路器下面）和接地排上', true);
@@ -446,8 +447,8 @@ function nextStep(){
   if(!S.log.some(function(e){ return e.k==='simSend' && e.t>sf; })){ const k = simNext(false); return {t:'送电前<b>先在模拟屏上</b>模拟送电（进线→出线→补偿总开关→转换开关打自动）：点'+SIMN[k], k:k, v:'sim'}; }
   if(S.sign2) return {t:'送电第 1 步：摘「<b>禁止合闸，有人工作</b>」（空手点牌）', k:'sign2', tool:'hand', v:'in'};
   const gp = PH.concat(['n']).filter(function(k){ return gnd[k]; })[0];
-  if(gp) return {t:'拆接地线（在<b>进线柜后面</b>）：<b>先拆导体端</b>，点'+(gp==='n'?'零排':PHN[gp])+'上的黄色接地棒', k:gp==='n'?'in-n':'in-lo-'+gp, tool:'gnd', v:'inin'};
-  if(gnd.pe) return {t:'最后拆进线柜<b>接地排</b>上的接地端（铜色软线那头）', k:'in-pe', tool:'gnd', v:'inin'};
+  if(gp) return {t:'拆接地线（在<b>进线柜后面</b>）：<b>先拆导体端</b>，点'+(gp==='n'?'零排':PHN[gp])+'上的黄色接地棒', k:'gc-'+gp, tool:'gnd', v:'inin'};
+  if(gnd.pe) return {t:'最后拆进线柜<b>接地排</b>上的接地端（铜色软线那头）', k:'gc-pe', tool:'gnd', v:'inin'};
   if(S.acb.pos<2) return {t:'摇入开关小车：点<b>摇把孔</b>摇到「连接」', k:'crank', tool:'hand', v:'in'};
   if(!S.acb.closed) return {t:'送进线柜：按断路器上的<b>绿色合闸按钮（I）</b>', k:'acbOn', v:'in'};
   const fo = S.out0.findIndex(function(x, j){ return x && !S.out[j]; }); if(fo>=0) return {t:'送出线柜：回路 '+(fo+1)+' 转到 ON（只送原来合着的）', k:'outh-'+fo, v:'out'};
@@ -527,7 +528,7 @@ function pick(m, key){ m.userData.key = key; picks.push(m); if(!KEYM[key]) KEYM[
 const HIDE = new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false});
 function pad(w, h, d, key, x, y, z, par){ return pick(box(w, h, d, HIDE, x, y, z, par), key); }
 function plane(w, h, tex, x, y, z, par, basic){ const mat = basic ? new THREE.MeshBasicMaterial({map:tex, transparent:true, toneMapped:false, alphaTest:0.08})
-    : new THREE.MeshStandardMaterial({map:tex, transparent:true, roughness:0.55});
+    : new THREE.MeshStandardMaterial({map:tex, transparent:false, roughness:0.55});   /* 贴图面板默认不透明（透明的转角度会发黑、出噪点） */
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x||0, y||0, z||0); (par||scene).add(m); return m; }
 /* 文字贴片：h 是字高附近的贴片高（cm），按真实尺寸画、画布按 96px/字高 */
 function txt(s, w, h, x, y, z, par, o){ o = o||{}; const px = 96;
@@ -773,7 +774,7 @@ function cosF(v){ return !v ? 0 : v<0.9 ? (v-0.5)/0.4*0.25 : 0.25 + (v-0.9)/0.1*
   { const body = M(0x2a2d31, {roughness:0.6});
     shadow(rbox(20.4, 24.4, 3, 0.4, body, 0.6, 2.5, 0.8, A)); pick(A.children[A.children.length-1], 'acb');
     /* 左：智能控制器（贴图照照片画） */
-    const tu = ctex(256, 900, function(c, W, H, on){ c.fillStyle = '#25282c'; c.fillRect(0, 0, W, H);
+    const tu = ctex(512, 1800, function(c, W0, H0, on){ c.save(); c.scale(2, 2); const W = 256, H = 900;   /* 分辨率翻倍 */ c.fillStyle = '#25282c'; c.fillRect(0, 0, W, H);
       c.fillStyle = on ? '#ff3020' : '#5a1510'; c.beginPath(); c.arc(W/2, 30, 9, 0, 7); c.fill();
       c.fillStyle = '#ddd'; c.font = '500 15px '+FONT; c.textAlign = 'center'; c.fillText('复位/RESET', W/2, 62);
       c.font = '600 26px '+FONT; c.fillText('智能控制器', W/2, 110); c.font = '400 15px '+FONT; c.fillText('Intelligent trip unit', W/2, 134);
@@ -788,8 +789,8 @@ function cosF(v){ return !v ? 0 : v<0.9 ? (v-0.5)/0.4*0.25 : 0.25 + (v-0.9)/0.1*
       c.fillStyle = 'rgba(220,230,235,.25)'; c.fillRect(18, 640, W-36, 190); c.strokeStyle = '#bbb'; c.strokeRect(18, 640, W-36, 190);
       c.fillStyle = '#3a3e43'; for(let r=0;r<2;r++) for(let k=0;k<4;k++){ c.fillRect(34+k*50, 690+r*62, 40, 40); }
       c.fillStyle = '#ccc'; c.font = '500 12px '+FONT; c.textAlign = 'center'; ['设置','存储','查询','▲','复位','清除','退出','▼'].forEach(function(s, i){ c.fillText(s, 54+(i%4)*50, 715+Math.floor(i/4)*62); });
-      c.fillStyle = '#111'; c.fillRect(W/2-34, 846, 68, 30); c.fillStyle = '#eee'; c.font = '700 22px '+FONT; c.fillText('630A', W/2, 869); });
-    const tuM = plane(5, 17.6, tu, -6.4, 1.6, 2.35, A); VIS.tu = tu;
+      c.fillStyle = '#111'; c.fillRect(W/2-34, 846, 68, 30); c.fillStyle = '#eee'; c.font = '700 22px '+FONT; c.fillText('630A', W/2, 869); c.restore(); });
+    const tuM = plane(5, 17.6, tu, -6.4, 1.6, 2.35, A, true); tuM.material.transparent = false; tuM.material.alphaTest = 0; VIS.tu = tu;   /* 控制器屏不吃光照：转角度不变黑 */
     box(5.6, 18.4, 0.4, M(0x1a1c1f), -6.4, 1.6, 2.15, A);
     /* 中：红（分 O）绿（合 I）按钮 + 两个指示窗 */
     const bo = grp(-1.7, 4.8, 2.3, A); rbox(2, 2, 0.8, 0.25, M(0xd8302a, {roughness:0.4}), 0, 0, 0.4, bo); txt('O', 0.9, 0.9, 0, 0, 0.82, bo, {color:'#fff'}); MOV.push(bo); pick(bo.children[0], 'acbOff');
@@ -802,11 +803,11 @@ function cosF(v){ return !v ? 0 : v<0.9 ? (v-0.5)/0.4*0.25 : 0.25 + (v-0.9)/0.1*
     /* 储能手柄：长条，顶端圆头；合闸后电机自动储能，这里只摆着 */
     const hd = grp(3.9, 12.6, 2.4, A); rbox(1.5, 19.6, 1.6, 0.6, M(0x121315, {roughness:0.35}), 0, -9.6, 0.8, hd); zcyl(1.0, 1.8, M(0x121315), 0, 0, 0, hd, 24);
     /* 右：铭牌 */
-    const np = ctex(256, 440, function(c, W, H){ c.fillStyle = '#1b1c1e'; c.fillRect(0, 0, W, H); c.fillStyle = '#d8d8d8'; c.font = '700 40px '+FONT; c.textAlign = 'left'; c.fillText('HOKOO', 30, 50);
+    const np = ctex(512, 880, function(c, W0, H0){ c.scale(2, 2); const W = 256, H = 440; c.fillStyle = '#1b1c1e'; c.fillRect(0, 0, W, H); c.fillStyle = '#d8d8d8'; c.font = '700 40px '+FONT; c.textAlign = 'left'; c.fillText('HOKOO', 30, 50);
       c.font = '500 20px '+FONT; c.fillText('鸿坤电气', 34, 78); c.font = '500 18px '+FONT;   /* 12-04 字叠在一起：品牌名换行 */
       ['HOKW2-1600M/3','Ui        1000V','Uimp      12kV','Ue    400/690V','Icu    50  50kA','Ics    50  50kA','Icw(1s) 50kA','In        630A','Fre       50Hz'].forEach(function(s, i){ c.fillText(s, 22, 108+i*25); });
       c.fillText('GB/T14048.2  IEC60947-2', 22, 360); c.font = '500 15px '+FONT; c.fillText('浙江鸿坤电气有限公司', 40, 410); });
-    plane(3.9, 6.7, np, 6.7, -1.6, 2.36, A);
+    { const npM = plane(3.9, 6.7, np, 6.7, -1.6, 2.36, A, true); npM.material.transparent = false; npM.material.alphaTest = 0; }
     /* 底部一条：故障复位钮、位置指示（连接/试验/分离）、摇把孔（退 Out / 进 In）、挂锁位 */
     box(20, 3.2, 0.6, M(0x141517), 0.6, -11.1, 2.3, A);
     zcyl(0.9, 0.6, M(0xe8e8e2), -7.1, -11.1, 2.5, A, 24); box(0.7, 0.9, 0.1, M(0xbbbbbb), -4.6, -11.3, 2.62, A); box(0.5, 0.4, 0.1, M(0xbbbbbb), -4.6, -10.7, 2.62, A);
@@ -955,7 +956,7 @@ ROT.sim = {}; const SIMLAMP = {};
     c.fillText('出线回路', 880, 660); c.fillText('转换', 344, 352); c.fillText('总开关', 332, 492);
     c.font = '500 36px '+FONT; c.fillStyle = '#555'; c.fillText('先模拟，再操作实柜', W/2, 840); });
   plane(56, 42, dg, 0, 132, 1.6, g);
-  function knob(key, x, y){ const L = []; [[0xe0281c, -3.4], [0x1fae4a, 3.4]].forEach(function(a){ L.push(lamp(g, x + (a[1]<0 ? -1.1 : 1.1), y + 3.3, a[0])); }); L.forEach(function(m){ m.position.z = 1.7; m.scale.setScalar(0.55); }); SIMLAMP[key] = L;
+  function knob(key, x, y){ const L = []; [[0xe0281c, -3.4], [0x1fae4a, 3.4]].forEach(function(a){ L.push(lamp(g, x + (a[1]<0 ? -1.3 : 1.3), y + 3.6, a[0])); }); L.forEach(function(m){ m.position.z = 1.7; m.scale.setScalar(0.8); }); SIMLAMP[key] = L;
     const k = grp(x, y, 2, g); zcyl(2.2, 1.6, BLACK, 0, 0, 0, k, 28); rbox(1, 4.2, 1, 0.3, M(0xf2f2f2), 0, 0.9, 1.7, k);
     pad(6, 6, 3, key, x, y, 2.5, g); ROT.sim[key] = k; k.userData.spd = 10; return k; }
   const PP = function(px, py){ return [(px/1200-0.5)*56, 132 + (0.5 - py/920)*42]; };
@@ -1215,7 +1216,7 @@ function mkGoggles(g){ box(16, 0.6, 1.2, M(0x222222), 0, 2.5, 0, g); [-3.8, 3.8]
 
 /* ══ 状态 → 画面（零件平滑转过去，不是一下跳） ══ */
 const POSE = {auto:0.75, stop:0, man:-0.75};
-function setLamp(m, on){ const b = m.userData.base; m.material.color.setHex(b); if(!on) m.material.color.multiplyScalar(0.22); m.material.emissiveIntensity = on ? 1.6 : 0;
+function setLamp(m, on){ const b = m.userData.base; m.material.color.setHex(b); if(!on) m.material.color.multiplyScalar(0.12); m.material.emissiveIntensity = on ? 1.6 : 0;
   if(!m.userData.halo){ const h = new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW, color:b, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending})); h.scale.set(4.6, 4.6, 1); h.position.set(0, 0.6, 0); m.add(h); m.userData.halo = h; }
   m.userData.halo.visible = on; }
 let lastAcb = null;
@@ -1235,7 +1236,7 @@ function sync(){
   ['pe','a','b','c','n'].forEach(function(k){ const c = GNDCLAMP[k]; if(S.gnd[k] && !c.visible){ c.position.z -= 10; } c.visible = S.gnd[k]; if(k!=='pe') ease(c, 'pz', k==='n' ? -52.6 : -45.5); else ease(c, 'pz', -55); });
   gndCables();
   FENCE.visible = S.fence; VIS.sign1.visible = S.sign1; VIS.sign2.visible = S.sign2;
-  const sm = S.sim, R = ROT.sim; ease(R['sim-acb'], 'rz', sm.acb ? 0 : -Math.PI/2); ease(R['sim-capMain'], 'rz', sm.capMain ? 0 : -Math.PI/2); ease(R['sim-capSel'], 'rz', sm.capSel==='stop' ? 0 : 0.75);
+  const sm = S.sim, R = ROT.sim; ease(R['sim-acb'], 'rz', sm.acb ? 0 : -Math.PI/2); ease(R['sim-capMain'], 'rz', sm.capMain ? 0 : -Math.PI/2); ease(R['sim-capSel'], 'rz', sm.capSel==='stop' ? -Math.PI/2 : 0);   /* 12-04 他说开关跟灯对不上：统一竖＝通、横＝断 */
   for(let i=0;i<5;i++) ease(R['sim-out-'+i], 'rz', sm.out[i] ? 0 : -Math.PI/2);
   const simOn = {'sim-acb':sm.acb, 'sim-capMain':sm.capMain, 'sim-capSel':sm.capSel!=='stop'}; for(let i=0;i<5;i++) simOn['sim-out-'+i] = sm.out[i];
   Object.keys(SIMLAMP).forEach(function(k){ setLamp(SIMLAMP[k][0], simOn[k]); setLamp(SIMLAMP[k][1], !simOn[k]); });   /* 红亮＝合（转换开关红亮＝自动），绿亮＝分 */
