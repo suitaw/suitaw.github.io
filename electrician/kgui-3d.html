@@ -146,7 +146,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{
 <script type="module">
 import * as THREE from 'three';
 /* 12-04 他要能看出是哪个版本：改完一版就把这里 +1，跟 k3-3d.html 链接的 ?v= 一起改 */
-const VER = 'v8 · 12-04';
+const VER = 'v9 · 12-04';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -1534,9 +1534,9 @@ function toolSheet(){
 }
 /* 更多面板：听、闻、报告、清场、交卷、重来 */
 function moreSheet(){
-  const B = [['listen','听·闻（响声、焦糊味）'],['report','报告 / 口述'],['clear','清场'],['submit','交卷'],['restart','重来']];
+  const B = [['listen','听·闻（响声、焦糊味）'],['report','报告 / 口述'],['clear','清场'],['submit','交卷'],['restart','重来'],['fps', FPSEL ? '关帧率' : '显示帧率']];
   psheet.innerHTML = '<div class="g">'+B.map(function(b){ return '<button id="b-'+b[0]+'">'+b[1]+'</button>'; }).join('')+'</div><button class="x" id="m-close">收起</button>';
-  const f = {listen:function(){ doAct('listenSmell'); }, report:reportMenu, clear:function(){ doAct('clear'); },
+  const f = {fps:function(){ fpsOn(); }, listen:function(){ doAct('listenSmell'); }, report:reportMenu, clear:function(){ doAct('clear'); },
     submit:function(){ menu('<h3>交卷？</h3><p>交了就不能再操作了。</p>', [['交卷', finish, 'go'], ['再看看', close, 'c']]); },
     restart:function(){ menu('<h3>重来？</h3>', [['重新开始', function(){ close(); startMenu(); }, 'go'], ['取消', close, 'c']]); }};
   B.forEach(function(b){ document.getElementById('b-'+b[0]).onclick = function(){ psheet.hidden = true; f[b[0]](); }; });
@@ -1864,8 +1864,9 @@ function bakeStatic(){
 const BAKED = bakeStatic();
 document.getElementById('ver').textContent = VER;
 /* ?fps：角上显示每秒实际画了几帧（只在动的时候画，静止时低是正常的） */
-let FPSN = 0, FPSEL = null; if(Q.has('fps')){ FPSEL = document.createElement('div'); FPSEL.style.cssText = 'position:fixed;right:8px;top:calc(56px + env(safe-area-inset-top));z-index:9;background:rgba(0,0,0,.7);color:#7CFC00;font:600 13px monospace;padding:2px 6px;border-radius:6px;pointer-events:none'; document.body.appendChild(FPSEL);
-  setInterval(function(){ FPSEL.textContent = FPSN+' fps · '+renderer.info.render.calls+' 次绘制'; FPSN = 0; }, 1000); }
+let FPSN = 0, FPSEL = null; function fpsOn(){ if(FPSEL){ FPSEL.remove(); FPSEL = null; clearInterval(fpsOn.t); return; } FPSEL = document.createElement('div'); FPSEL.style.cssText = 'position:fixed;right:8px;top:calc(56px + env(safe-area-inset-top));z-index:9;background:rgba(0,0,0,.7);color:#7CFC00;font:600 13px monospace;padding:2px 6px;border-radius:6px;pointer-events:none'; document.body.appendChild(FPSEL);
+  fpsOn.t = setInterval(function(){ if(FPSEL) FPSEL.textContent = FPSN+' fps · '+renderer.info.render.calls+' 次绘制'; FPSN = 0; }, 1000); }
+if(Q.has('fps')) fpsOn();
 /* ══ 开场 ══ */
 newState('practice'); sync(); resize(); view('wide', true); trayRender(); rowRender(); hint();
 renderer.compile(scene, camera);
