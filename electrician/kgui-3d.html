@@ -146,7 +146,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{
 <script type="module">
 import * as THREE from 'three';
 /* 12-04 他要能看出是哪个版本：改完一版就把这里 +1，跟 k3-3d.html 链接的 ?v= 一起改 */
-const VER = 'v10 · 12-04';
+const VER = 'v11 · 12-04';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -840,8 +840,9 @@ LAMPS.out = []; ROT.out = [];
 { const g = CAB.out;
   const ring = ctex(256, 256, function(c, W){ c.fillStyle = '#16181b'; c.fillRect(0, 0, W, W); c.textAlign = 'center'; c.textBaseline = 'middle';
     const cx = W/2, cy = W/2, R = W*0.42;                                                   /* 12-04 他说 ON/OFF 显示不全：字放到旋钮外圈 */
-    c.strokeStyle = '#ddd'; c.lineWidth = 3; c.beginPath(); c.arc(cx, cy, W*0.33, Math.PI*0.95, Math.PI*1.8); c.stroke();
-    [['ON', -0.25, '#ff3b2a', 30], ['TRIP', -0.62, '#ddd', 20], ['OFF', -0.98, '#5fd35f', 26], ['RESET', 0.72, '#ddd', 18]].forEach(function(a){ const ang = a[1]*Math.PI;
+    c.strokeStyle = '#ddd'; c.lineWidth = 3; c.beginPath(); c.arc(cx, cy, W*0.33, -Math.PI*0.55, Math.PI*0.05); c.stroke();
+    /* 12-04 他以为出线是关的：把手朝右＝合闸，字要正对把手 → ON 在右、OFF 在上（分闸时把手转到朝上），TRIP 在两者中间 */
+    [['ON', -0.13, '#ff3b2a', 30], ['TRIP', -0.32, '#ddd', 18], ['OFF', -0.65, '#5fd35f', 28], ['RESET', -0.88, '#ddd', 16]]   /* 字挨着把手、不被把手盖住 */.forEach(function(a){ const ang = a[1]*Math.PI;
       c.save(); c.translate(cx + Math.cos(ang)*R, cy + Math.sin(ang)*R); c.rotate(ang + Math.PI/2); c.fillStyle = a[2]; c.font = '700 '+a[3]+'px '+FONT; c.fillText(a[0], 0, 0); c.restore(); });
     c.fillStyle = '#eee'; c.fillRect(W*0.06, W*0.84, 34, 22); c.fillStyle = '#111'; c.font = '700 16px '+FONT; c.fillText('EU', W*0.06+17, W*0.84+12); });
   const instr = ctex(512, 108, function(c, W, H){ c.fillStyle = '#111'; c.fillRect(0, 0, W, H); c.fillStyle = '#ddd'; c.font = '500 15px '+FONT; c.textAlign = 'left';
@@ -1464,11 +1465,16 @@ function floatLayout(){ const bh = botEl.getBoundingClientRect().height;
   backvEl.hidden = !(PHASE==='run' && CLOSE_VIEWS[curView]); if(typeof layoutHand==='function') layoutHand(); }
 
 /* 练习模式的提示光环 */
-const RING = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 48), new THREE.MeshBasicMaterial({color:0xff9f1a, depthTest:true, transparent:true, toneMapped:false, side:THREE.DoubleSide}));   /* 12-04 他说圈穿模：开深度测试，被柜子挡住就看不到 */
+const RING = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 48), new THREE.MeshBasicMaterial({color:0xff9f1a, depthTest:false, transparent:true, toneMapped:false, side:THREE.DoubleSide}));   /* 12-04 他说圈穿模：开深度测试，被柜子挡住就看不到 */
 RING.userData.base = new THREE.Vector3();   /* 12-04 贴图做的圈在真显卡上透出一块灰 → 改成环形网格，每帧朝向镜头 */
 RING.renderOrder = 99; RING.visible = false; scene.add(RING);
 
 /* ══ 点选 ══ */
+/* 光圈：目标被别的东西（柜门、柜体）挡住就不画；看得见就整圈画在最上层（12-04 他说圈被隔板切掉一半） */
+const ringRay = new THREE.Raycaster();
+function ringBlocked(){ const b = RING.userData.base, key = RING.userData.key; const d = b.clone().sub(camera.position), L = d.length(); ringRay.set(camera.position, d.normalize()); ringRay.camera = camera;
+  const h = ringRay.intersectObjects(scene.children, true).filter(function(q){ const o = q.object; return o.isMesh && o!==RING && shown(o) && o.material!==HIDE && !o.material.transparent; })[0];   /* 合并后的柜体、隔板也算遮挡 */
+  return !!(h && h.distance < L - 4 && h.object.userData.key!==key); }
 /* 12-04 他说误触：看不见的放大点击块互相盖住（高压验电器长杆最严重）→ 先认看得见的零件，没点中才用点击块 */
 function pickHit(){ const hs = ray.intersectObjects(picks, false).filter(function(h){ return shown(h.object); });
   const vis = hs.filter(function(h){ return h.object.material!==HIDE; })[0], pad = hs[0];
@@ -1477,17 +1483,18 @@ function pickHit(){ const hs = ray.intersectObjects(picks, false).filter(functio
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function shown(o){ while(o){ if(!o.visible) return false; o = o.parent; } return true; }
 let pd = null, lastTap = 0, HITO = null;
-canvas.addEventListener('pointerdown', function(e){ pd = {x:e.clientX, y:e.clientY, t:performance.now()}; tween = null; });
+canvas.addEventListener('pointerdown', function(e){ pd = {x:e.clientX, y:e.clientY, t:performance.now(), long:false}; tween = null;
+  clearTimeout(longT); const x = e.clientX, y = e.clientY;
+  longT = setTimeout(function(){ if(!pd || pd.moved) return; ndc.set(x/innerWidth*2-1, -(y/innerHeight)*2+1); ray.setFromCamera(ndc, camera);
+    const h = pickHit(); if(h){ pd.long = true; feel(); fitTo(h.object); } }, 500); });   /* 12-04 双击要等第二下导致单击延迟 → 改长按放大 */
+canvas.addEventListener('pointermove', function(e){ if(pd && Math.hypot(e.clientX-pd.x, e.clientY-pd.y) > 8){ pd.moved = true; clearTimeout(longT); } });
+let longT = null;
 canvas.addEventListener('pointerup', function(e){
-  if(!pd) return; const moved = Math.hypot(e.clientX-pd.x, e.clientY-pd.y), dt = performance.now()-pd.t; pd = null;
-  if(moved > 8 || dt > 600) return;
+  clearTimeout(longT); if(!pd) return; const moved = Math.hypot(e.clientX-pd.x, e.clientY-pd.y), long = pd.long; pd = null;
+  if(moved > 8 || long) return;
   ndc.set(e.clientX/innerWidth*2-1, -(e.clientY/innerHeight)*2+1); ray.setFromCamera(ndc, camera);
   const hit = pickHit();
-  const now = performance.now();
-  if(hit && now - lastTap < 300 && lastHitKey===hit.object.userData.key){ clearTimeout(tapTimer); lastTap = 0; fitTo(hit.object); return; }
-  lastTap = now; lastHitKey = hit ? hit.object.userData.key : null;
-  clearTimeout(tapTimer);
-  if(hit){ const o = hit.object, pt = hit.point.clone(); tapTimer = setTimeout(function(){ HITO = o; HITP.copy(pt); onTap(o.userData.key); }, 260); }
+  if(hit){ HITO = hit.object; HITP.copy(hit.point); onTap(hit.object.userData.key); }
 });
 let tapTimer = null, lastHitKey = null;
 /* 双击某个东西：镜头推到刚好完整看到它（12-04 他要：放大到最大，悬浮窗不要了） */
@@ -1539,8 +1546,8 @@ function toolSheet(){
   const list = ['hand'].concat(S.picked.indexOf('glove')>=0 ? ['glove'] : [], S.picked.filter(function(t){ return TOOLDEF[t] && t!=='glove'; }), ['fence','gnd','hot']);
   psheet.innerHTML = '<div class="g">'+list.map(function(t){ const on = t==='glove' ? S.glove : tool===t;
     return '<button data-t="'+t+'" id="t-'+t+'" class="'+(on?'on':'')+'">'+svg(TOOLDEF[t][1])+(t==='glove' ? (S.glove?'摘手套':'戴手套') : TOOLDEF[t][0])+'</button>'; }).join('')+'</div><button class="x" id="t-close">收起</button>';
-  psheet.querySelectorAll('.g button').forEach(function(b){ b.onclick = function(){ const t = b.dataset.t; psheet.hidden = true;
-    if(t==='glove'){ if(S.glove) return doAct('glove'); showHand('glove'); return; }
+  psheet.querySelectorAll('.g button').forEach(function(b){ b.onclick = function(){ let t = b.dataset.t; psheet.hidden = true;
+    if(t==='glove') return doAct('glove');                                                  /* 点一下戴上、再点摘下（不弹窗） */
     if(t===tool && t!=='hand'){ t = 'hand'; }                                              /* 12-04 他要：再点一次当前工具＝放下 */
     tool = t; TORCH.on = t==='torch'; torchSync(); showHand(t==='meter' ? 'vc' : null); if(t!=='ir'){ LASER.visible = false; } trayRender(); hint(); }; });
   document.getElementById('t-close').onclick = function(){ psheet.hidden = true; };
@@ -1579,13 +1586,13 @@ function hint(){
     let need = null;
     if(PHASE==='wear'){ need = ['hat'].filter(function(k){ return wornList.indexOf(k)<0; })[0]; h = '工作服、绝缘鞋已经穿好；点凳子上的<b>安全帽</b>戴上，再点「进入考位」'; if(need) need = 'w-'+need; }
     else { need = NEED.filter(function(k){ return S.picked.indexOf(k)<0; })[0] || (S.sheetPick!=='k3201' ? 'k3201' : null); h = '点货架上要<b>带</b>的工具和记录单，拿齐了点「倒计时开始」'; }
-    if(S.mode==='practice'){ if(need){ { const bb = new THREE.Box3().setFromObject(ITEM[need]); bb.getCenter(RING.userData.base); const z = bb.getSize(new THREE.Vector3()); RING.userData.size = Math.min(26, Math.max(z.x, z.y, z.z)*0.9 + 3); } RING.visible = true; h += ' · 下一个：光圈那个'; }
+    if(S.mode==='practice'){ if(need){ { RING.userData.key = /^w-/.test(need) ? 'wear-'+need.slice(2) : 'shelf-'+need; const bb = new THREE.Box3().setFromObject(ITEM[need]); bb.getCenter(RING.userData.base); const z = bb.getSize(new THREE.Vector3()); RING.userData.size = Math.min(26, Math.max(z.x, z.y, z.z)*0.9 + 3); } RING.visible = true; h += ' · 下一个：光圈那个'; }
       else { h += ' · 齐了'; const b = document.getElementById(PHASE==='wear' ? 'b-seat' : 'b-gogo'); if(b) b.classList.add('hl'); } }
   } else if(S.started && S.mode==='practice' && !S.done){ const s = nextStep(); show = true;
     h = '下一步：'+s.t+' <b>（点这里带我去）</b>';
     if(s.k[0]==='#'){ RING.visible = false; const map = {'#glove':'b-tool', '#sheet':'b-sheet', '#submit':'b-more', '#listen':'b-more', '#smell':'b-more', '#report':'b-more', '#clear':'b-more'};
       const b = document.getElementById(map[s.k] || 'b-more'); if(b) b.classList.add('hl'); }
-    else { const m = KEYM[s.k]; if(m){ const bb = new THREE.Box3().setFromObject(m); bb.getCenter(RING.userData.base); const z = bb.getSize(new THREE.Vector3()); RING.userData.size = Math.min(22, Math.max(5, Math.sqrt(Math.max(z.x, z.z)*z.y)*1.1 + 2));   /* 12-04 他说圈太大 */ RING.visible = true; } else RING.visible = false; }
+    else { const m = KEYM[s.k]; if(m){ RING.userData.key = s.k; const bb = new THREE.Box3().setFromObject(m); bb.getCenter(RING.userData.base); const z = bb.getSize(new THREE.Vector3()); RING.userData.size = Math.min(22, Math.max(5, Math.sqrt(Math.max(z.x, z.z)*z.y)*1.1 + 2));   /* 12-04 他说圈太大 */ RING.visible = true; } else RING.visible = false; }
     if(s.tool && tool!==s.tool && s.tool!=='hand'){ const b = document.getElementById('b-tool'); if(b) b.classList.add('hl'); }
     if(S.term) h = '<span style="color:#c0392b">考试会判终止：'+S.term+'</span> · '+h;
   } else if(PHASE==='run' || PHASE==='idle') RING.visible = false;
@@ -1900,7 +1907,7 @@ renderer.setAnimationLoop(function(now){
   const dt = Math.min(0.05, (now - lastT)/1000); if(stepMov(dt)){ dirty = true; renderer.shadowMap.needsUpdate = true; } if(stepFx(now)) dirty = true;
   if(RING.visible && RING.userData.dirty!==false){ const b = RING.userData.base, dd = camera.position.distanceTo(b); RING.position.copy(b).addScaledVector(camDir(b), Math.min(6, dd*0.02)); const s = Math.max(6, RING.userData.size || 10); RING.scale.set(s, s, 1); RING.quaternion.copy(camera.quaternion); }   /* 圈按目标实际大小画（拉近变大）；不再呼吸闪动（闪动会让整个画面一直重画，手机发热卡顿） */   /* 光圈按离镜头远近缩放，远处也看得见 */
   if(TORCH.on){ TORCH.light.position.copy(camera.position).add(new THREE.Vector3(8, -10, 0)); TORCH.light.target.position.copy(controls.target); dirty = true; }
-  if(dirty){ FPSN++; if(RING.visible){ RING.quaternion.copy(camera.quaternion); } renderer.render(scene, camera); renderPins(); renderHand(); dirty = false; }
+  if(dirty){ FPSN++; if(RING.visible){ RING.quaternion.copy(camera.quaternion); RING.material.visible = !ringBlocked(); } renderer.render(scene, camera); renderPins(); renderHand(); dirty = false; }
   lastT = now;
 });
 if(!Q.has('shot')) startMenu();
@@ -1932,7 +1939,7 @@ function nextAction(){
   return {key:st.k, tool:st.tool, v:st.v, t:st.t};
 }
 /* 测试用 */
-window.__T = {fillSheet:fillSheetCorrect, handScreenOf:handScreenOf, MMS:MMS, IRS:IRS, PEN:PEN, TORCH:TORCH, HAND:HAND, controls:controls, RING:RING, screenOf:screenOf, nextAction:nextAction, view2:view, VIS:VIS, BAKED:BAKED, renderer:renderer, camera:camera, FX:FX, scene:scene, HITP:HITP, KEYM:KEYM, S:S, act:doAct, view:view, tap:function(k){ const m = KEYM[k]; if(m){ HITO = m; m.getWorldPosition(HITP); } onTap(k); }, sync:sync, nextStep:nextStep, grade:grade, begin:begin, finish:finish, setTool:function(t){ tool = t; trayRender(); hint(); }, close:close, sheetMenu:sheetMenu};
+window.__T = {getTool:function(){ return tool; }, fillSheet:fillSheetCorrect, handScreenOf:handScreenOf, MMS:MMS, IRS:IRS, PEN:PEN, TORCH:TORCH, HAND:HAND, controls:controls, RING:RING, screenOf:screenOf, nextAction:nextAction, view2:view, VIS:VIS, BAKED:BAKED, renderer:renderer, camera:camera, FX:FX, scene:scene, HITP:HITP, KEYM:KEYM, S:S, act:doAct, view:view, tap:function(k){ const m = KEYM[k]; if(m){ HITO = m; m.getWorldPosition(HITP); } onTap(k); }, sync:sync, nextStep:nextStep, grade:grade, begin:begin, finish:finish, setTool:function(t){ tool = t; trayRender(); hint(); }, close:close, sheetMenu:sheetMenu};
 </script>
 </body>
 </html>
