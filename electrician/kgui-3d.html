@@ -146,7 +146,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{
 <script type="module">
 import * as THREE from 'three';
 /* 12-04 他要能看出是哪个版本：改完一版就把这里 +1，跟 k3-3d.html 链接的 ?v= 一起改 */
-const VER = 'v11 · 12-04';
+const VER = 'v12 · 12-04';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -181,7 +181,7 @@ function newState(mode){
   S.out = S.out0.slice();
   S.door = {in:false, cap:false, out:false};                  /* 后柜门 */
   S.fence = false; S.sign1 = false; S.sign2 = false;          /* 围栏、「禁止入内」、「禁止合闸，有人工作」 */
-  S.hotSign = false; S.dustSign = true; S.fixed = false; S.dusted = false;
+  S.hotSign = false; S.dustSign = false; S.fixed = false; S.dusted = false;
   S.gnd = {pe:false, a:false, b:false, c:false, n:false};
   S.tested = {a:false, b:false, c:false};
   S.sim = {acb:true, capSel:'auto', capMain:true, out:S.out0.slice(), stopped:false};
@@ -240,6 +240,7 @@ const ACT = {
   door:function(c){ S.door[c] = !S.door[c]; if(S.door[c]) S.seen.door = true;
     return R(''); },   /* 12-04 他说点门别再弹提示 */
   temp:function(p){
+    if(!S.glove && !S.notes.some(function(n){ return /测温前/.test(n); })) S.notes.push('测温前没戴 00 级绝缘手套');
     const hot = p==='cap-bolt'; const t = hot ? 78.6 : (/^in-up/.test(p) ? 36.2 : 31 + (p.length%5)*0.7);
     if(hot && !S.seen.hot){ S.seen.hot = true; log('hot'); }
     return R('红外测温仪：<b>'+t.toFixed(1)+' ℃</b>'+(hot ? '　<span class="warn">明显比别处高 → 异常发热故障点</span>（断路器上部母线侧螺母松动）' : '（正常）')); },
@@ -299,7 +300,7 @@ const ACT = {
     S.sign1 = !S.sign1; log(S.sign1 ? 'sign1' : 'sign1Off'); return R(S.sign1 ? '围栏上挂「<b>禁止入内</b>」' : '摘下「禁止入内」'); },
   sign2:function(){ S.sign2 = !S.sign2; log(S.sign2 ? 'sign2' : 'sign2Off'); return R(S.sign2 ? '进线柜挂「<b>禁止合闸，有人工作</b>」' : '摘下「禁止合闸，有人工作」'); },
   hotSign:function(){ S.hotSign = !S.hotSign; if(!S.hotSign) log('hotSignOff'); return R(S.hotSign ? '在发热点挂「发热点」牌' : '摘下「发热点」牌'); },
-  dustSign:function(){ S.dustSign = !S.dustSign; return R(S.dustSign ? '挂回「此处积灰」' : '摘下「此处积灰」牌'); },
+  dustSign:function(){ S.dustSign = !S.dustSign; if(S.dustSign) log('dustHung'); return R(S.dustSign ? '在补偿柜下面积灰处挂「此处积灰」' : '摘下「此处积灰」牌'); },
   wrench:function(p){
     if(p!=='cap-bolt') return R('这里的螺母不松。扳手用在发热点那颗螺母上');
     if(partLive(p)){ terminate('带电紧固母线螺母'); return R('<span class="warn">母线还带电就上扳手——触电！</span>', true); }
@@ -310,6 +311,7 @@ const ACT = {
     if(p!=='cap-dust') return R('积灰在挂「此处积灰」牌的地方');
     if(partLive(p)){ terminate('带电清扫'); return R('<span class="warn">带电清扫——触电！</span>', true); }
     if(S.dustSign) return R('先摘下「此处积灰」牌', true);
+    if(!did('dustHung')) S.notes.push('测温后没在积灰处挂「此处积灰」牌');
     S.dusted = true; log('dust'); return R('用干燥毛刷轻轻清扫积灰'); },
   glove:function(){ S.glove = !S.glove; log(S.glove ? 'gloveOn' : 'gloveOff'); return R(S.glove ? '戴上绝缘手套' : '摘下绝缘手套'); },
   report:function(t){ log('say', t); if(/异常发热/.test(t) && S.seen.hot) S.reported = true; return R('「'+t+'」'); },
@@ -346,6 +348,7 @@ const SHELF = [
   {id:'xhv',n:'高压验电器',x:1},{id:'xcot',n:'线手套',x:1},{id:'xscr',n:'螺丝刀',x:1},{id:'xmeg',n:'兆欧表',x:1},{id:'xclamp',n:'钳形电流表',x:1},
   {id:'xs3',n:'「在此工作」牌',x:1},{id:'xs4',n:'「止步，高压危险」牌',x:1}];
 const SHEETS = [{id:'k3201',n:'低压开关柜巡视检查记录表'},{id:'x1',n:'倒闸操作票'},{id:'x2',n:'电气第一种工作票'},{id:'x3',n:'电动机控制线路接线记录表'}];
+const HOTWHY = ['补偿柜进线侧母线一侧螺母松动','电容器鼓包老化','接触器触头烧蚀','出线电缆过载'];
 function near(a, b, d){ const x = parseFloat(a); return isFinite(x) && Math.abs(x-b) <= d; }
 function grade(){
   const g = [], sh = S.sheet; let term = S.term;
@@ -371,8 +374,8 @@ function grade(){
   item('状态：补偿柜', 4, capOk ? 0 : 4, capOk ? '' : '应为 投用、投入 '+S.capSteps+' 路、控制器正常、功率因数 '+S.cos.toFixed(2));
   const outOk = [0,1,2,3,4].every(function(i){ const v = S.out0[i] ? '合闸' : '分闸'; return sh['o'+i]===v && sh['l'+i]===v; });
   item('状态：出线柜（开关及指示灯）', 4, outOk ? 0 : 4, outOk ? '' : '回路开关、指示灯照实际记：'+S.out0.map(function(x, i){ return (i+1)+(x?'合':'分'); }).join(' '));
-  const hotOk = S.seen.hot && S.reported && sh.hot==='cap';
-  item('红外测温查发热点', 4, hotOk ? 0 : 4, hotOk ? '' : (!S.seen.hot ? '没测到补偿柜内的发热点' : !S.reported ? '没口述「发现异常发热故障点」' : '记录表发热检查没记「补偿柜 异常发热」'));
+  const hotOk = S.seen.hot && S.reported && sh.hot==='cap' && sh.hotWhy===HOTWHY[0];
+  item('红外测温查发热点', 4, hotOk ? 0 : 4, hotOk ? '' : (!S.seen.hot ? '没测到补偿柜内的发热点' : !S.reported ? '没口述「发现异常发热故障点」' : '记录表发热检查要记「补偿柜 异常发热」，原因「'+HOTWHY[0]+'」'));
   /* 停电 */
   const stopRows = seqCheck(STOP_STD, 0), simStop = at('simStop');
   const firstStop = Math.min.apply(null, ['capStop','capOff','outOff','inOff'].map(at).filter(Boolean).concat([1e9]));
@@ -411,11 +414,13 @@ function nextStep(){
   if(!S.seen.capPanel && !sh.capUse) return {t:'看电容柜：点<b>补偿控制器</b>、投入指示灯、cosφ 表', k:'ctrl', v:'cap'};
   if(!S.seen.outPanel && !sh.o0) return {t:'看出线柜：点各回路右边的<b>黑色窗口</b>（电流表、指示灯），看开关合 / 分', k:'outm-0', v:'out'};
   if(!sh.acb || !sh.capUse || !sh.o0) return {t:'把三个柜的设备状态填进<b>记录表</b>', k:'#sheet'};
+  if(!S.seen.hot && !S.glove) return {t:'测温前先戴好 <b>00 级绝缘手套</b>（工具里点「戴手套」）', k:'#glove'};
   if(!S.seen.hot){ if(!S.door.cap) return {t:'测温：打开<b>电容柜后柜门</b>', k:'door-cap', v:'back'};
-    return {t:'选<b>红外测温仪</b>，点断路器上方母排的螺母测温', k:'cap-bolt', tool:'ir', v:'capin'}; }
+    return {t:'选<b>红外测温仪</b>，点补偿柜<b>上面进线侧母排</b>的螺母测温', k:'cap-bolt', tool:'ir', v:'capin'}; }
   if(!S.reported) return {t:'底栏「<b>报告</b>」→ 口述「发现异常发热故障点」', k:'#report'};
-  if(!sh.hot) return {t:'记录表最后一项：发热检查记「<b>补偿柜 异常发热</b>」，然后收起记录表', k:'#sheet'};
-  if(!S.hotSign && !did('hotSignOff') && !S.fixed) return {t:'（视频里老师的做法）选「<b>发热点</b>」牌挂到那颗螺母上', k:'cap-bolt', tool:'hot', v:'capin'};
+  if(!sh.hot || !sh.hotWhy) return {t:'记录表最后一项：发热检查记「<b>补偿柜 异常发热</b>」，原因选「'+HOTWHY[0]+'」', k:'#sheet'};
+  if(!S.hotSign && !did('hotSignOff') && !S.fixed) return {t:'选「<b>发热点</b>」牌挂到那颗螺母上', k:'cap-bolt', tool:'hot', v:'capin'};
+  if(!S.dustSign && !did('dustHung') && !S.dusted) return {t:'再选「<b>此处积灰</b>」牌，挂到补偿柜下面电容器旁边的积灰处', k:'cap-dust', tool:'dust', v:'capin'};
   if(!at('simStop')){ const k = simNext(true); return {t:'停电前<b>先在模拟屏上</b>模拟一遍（补偿转换开关→补偿总开关→出线→进线）：点'+SIMN[k], k:k, v:'sim'}; }
   if(!did('sign2')){
   if(!S.fence) return {t:'停电第 1 步：选「<b>安全围栏</b>」点柜前地面', k:'floor', tool:'fence', v:'front'};
@@ -430,7 +435,7 @@ function nextStep(){
     const p = PH.filter(function(k){ return !S.tested[k]; })[0]; return {t:'选<b>验电笔</b>，点进线柜断路器<b>下面</b>的母排（'+PHN[p]+'）逐相验电（挂接地线的地方先验）。上面那段始终有电', k:'in-lo-'+p, tool:'pen', v:'inin'}; }
   if(!did('gnd')){ if(!gnd.pe) return {t:'到<b>进线柜后面</b>，选<b>接地线</b>：先把接地端夹到柜底的<b>接地排</b>', k:'in-pe', tool:'gnd', v:'inin'};
     const p = PH.filter(function(k){ return !gnd[k]; })[0]; return {t:'再把接地棒夹到下口 <b>'+PHN[p]+'</b> 母排', k:'in-lo-'+p, tool:'gnd', v:'inin'}; }
-  if(!S.sign2) return {t:'进线柜挂「<b>禁止合闸，有人工作</b>」：选这块牌点断路器面板', k:'acb', tool:'s2', v:'in'};
+  if(!S.sign2) return {t:'进线柜挂「<b>禁止合闸，有人工作</b>」：选这块牌，点面板上绿色的<b>合闸按钮</b>挂上去', k:'acbOn', tool:'s2', v:'in'};
   }
   if((!S.fixed || !S.dusted) && !S.door.cap) return {t:'排故：打开<b>电容柜后柜门</b>', k:'door-cap', v:'back'};   /* 12-04 分段练停电时门是关的，提示漏了这步 */
   if(!S.fixed){ if(S.hotSign) return {t:'排故：先<b>摘下「发热点」牌</b>（空手点牌）', k:'hotsign', tool:'hand', v:'capin'};
@@ -706,7 +711,35 @@ function busbars(k){
   /* 柜底：开孔底板 */
   box(54, 0.8, 54, GALV, 0, 10.4, -31, g);
 }
-['in','cap','out'].forEach(busbars);
+['in','out'].forEach(busbars);
+/* ── 电容柜内部（12-04 他发考场照片：上面进线母排接隔离开关，中间横梁上橙色绝缘子，下面一排熔断器、一排接触器，最下面一排电容器）
+   背面看：母排在左中，隔离开关在右上；「发热点」挂上面进线侧，「此处积灰」在下面电容器旁 ── */
+const CAPX = {a:-3, b:6, c:15};
+(function capInterior(){ const g = CAB.cap, z = -44;
+  [200, 150].forEach(function(yy){ const t = SLOTH.clone(); t.repeat.set(1, 6); t.needsUpdate = true; shadow(box(55, 5, 2, new THREE.MeshStandardMaterial({map:t, metalness:0.65, roughness:0.4}), 0, yy, z+3, g)); });
+  box(54, 70, 1, M(0xbfc2c4, {metalness:0.5, roughness:0.45}), 0, 120, -26, g);
+  /* 隔离开关（补偿总开关本体）：右上角黑色，三组接线端子 */
+  const sw = grp(-16, 184, -34, g); shadow(rbox(18, 13, 11, 1, M(0x1c1e21, {roughness:0.6}), 0, 0, 0, sw)); [-5, 0, 5].forEach(function(x){ box(3.2, 2.4, 2, STEEL, x, 5.5, -6, sw); box(3.2, 2.4, 2, STEEL, x, -5.5, -6, sw); });
+  txt('隔离开关', 10, 2, 0, 0, -5.6, sw, {color:'#bbb', wt:500}).rotation.y = Math.PI;
+  PH.forEach(function(p){ const x = CAPX[p];
+    shadow(box(4.6, 55, 1.1, BUSM[p], x, 177.5, z, g)).userData.key || pick(g.children[g.children.length-1], 'cap-bus-'+p);
+    insulator(g, x, 200, z+1.6); insulator(g, x, 150, z+1.6); hexBolt(g, x, 200, z-0.6); hexBolt(g, x, 150, z-0.6);
+    const ct = grp(x, 166, z-1.6, g); shadow(rbox(6.4, 4.4, 4, 0.6, M(0xdedfdb, {roughness:0.5}), 0, 0, 0, ct)); box(1.2, 1.2, 0.5, M(0x333333), 0, 0.8, -2.2, ct);   /* 电流互感器（浅灰） */
+    const c = new THREE.CatmullRomCurve3([new THREE.Vector3(x, 188, z-0.8), new THREE.Vector3(x-6, 190, z-2), new THREE.Vector3(-16 + (p==='a'?-5:p==='b'?0:5), 190, -40)]);   /* 母排到隔离开关的引线 */
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 16, 0.55, 6), M(0x18191b))); });
+  /* 一排熔断器座、一排接触器、一排电容器（6 路），黑线串起来 */
+  box(52, 1.2, 1.4, STEEL, 0, 110, -40, g);
+  for(let i=0;i<6;i++){ const x = -20 + i*8;
+    shadow(rbox(5, 7.5, 5, 0.5, M(0x1e2023, {roughness:0.6}), x, 128, -40, g)); box(2.6, 1, 2.6, STEEL, x, 132, -42.6, g); box(2.6, 1, 2.6, STEEL, x, 124, -42.6, g);
+    shadow(rbox(5.4, 7.5, 6, 0.6, M(0x2a2c30, {roughness:0.6}), x, 110, -40, g)); box(3.4, 2, 0.3, M(0xf2f2ee), x, 111, -43.1, g);
+    const cap = grp(x, 41, -38, g); shadow(cyl(3.1, 18, M(0xc9cdd1, {metalness:0.75, roughness:0.3}), 0, 0, 0, cap, 24));
+    box(4.2, 2.6, 4.2, new THREE.MeshStandardMaterial({color:0xeaf4f8, transparent:true, opacity:0.6, roughness:0.1}), 0, 10.3, 0, cap); [-1.2, 0, 1.2].forEach(function(t){ cyl(0.35, 1.2, BRASS, t, 11.6, 0, cap, 8); });
+    [[146, 132], [124, 114], [106, 53]].forEach(function(a, j){ const c = new THREE.CatmullRomCurve3([new THREE.Vector3(x + (j===0 ? (i%3-1)*1.5 : 0), a[0], -42.5), new THREE.Vector3(x + 1.5, (a[0]+a[1])/2, -43.5), new THREE.Vector3(x, a[1], -42.8)]);
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 10, 0.4, 5), M(0x141516))); }); }
+  /* 下面：零排（蓝）、接地排（黄绿） */
+  const nb = shadow(box(46, 2.6, 1.2, M(0x2a64c8, {roughness:0.4}), 0, 25, -51, g)), pe = shadow(box(46, 2.6, 1.2, M(0x86b52a, {roughness:0.4}), 0, 17, -53, g));
+  pick(nb, 'cap-n'); pick(pe, 'cap-pe'); box(54, 0.8, 54, GALV, 0, 10.4, -31, g);
+})();
 
 /* ── 进线柜正面中门（照 IMG_20261201_141823 量的位置，单位 cm，相对柜子中心） ── */
 const MV = {V:{unit:'V', ticks:['0','150','300','450'], sub:15, mid:5}, A6:{unit:'A', ticks:['0','200','400','600'], sub:10, mid:5}, A1:{unit:'A', ticks:['0','20','40','60','80','100'], fine:'~ 6L2-A 100/5A'},
@@ -793,8 +826,8 @@ function cosF(v){ return !v ? 0 : v<0.9 ? (v-0.5)/0.4*0.25 : 0.25 + (v-0.9)/0.1*
       c.fillStyle = '#2b2b2b'; c.fillRect(W/2-40, 105, 80, 62); c.fillStyle = '#fff'; c.fillRect(W/2-24, 117, 48, 14);
       c.strokeStyle = '#d81e1e'; c.lineWidth = 20; c.beginPath(); c.moveTo(W/2-71, 69); c.lineTo(W/2+71, 211); c.stroke();
       c.fillStyle = '#d81e1e'; c.fillRect(0, 270, W, 110); c.fillStyle = '#fff'; c.font = '700 46px '+FONT; c.textAlign = 'center'; c.fillText('禁止合闸', W/2, 318); c.fillText('有人工作', W/2, 368); });
-    const sg = grp(-0.7, 103, 5.4, P); const pl = shadow(plane(12, 14.2, s2, 0, 0, 0, sg)); pick(pl, 'sign2'); box(12, 14.2, 0.25, M(0xffffff), 0, 0, -0.14, sg);
-    const str = new THREE.LineBasicMaterial({color:0xeeeeee}); [[-4.6, 3.2], [4.6, 3.2]].forEach(function(a){ const ge = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a[0], 6.8, 0), new THREE.Vector3(3.9, 28, -1.2)]); sg.add(new THREE.Line(ge, str)); });
+    const sg = grp(-7.4, 141.2, 3.4, P); const pl = shadow(plane(8.4, 10, s2, 0, 0, 0, sg)); pick(pl, 'sign2'); box(8.4, 10, 0.25, M(0xffffff), 0, 0, -0.14, sg);   /* 12-04 他说挂在合闸按钮上 */
+    const str = new THREE.LineBasicMaterial({color:0xeeeeee}); [-3.2, 3.2].forEach(function(x){ const ge = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, 4.8, 0), new THREE.Vector3(0, 9.4, -1.6)]); sg.add(new THREE.Line(ge, str)); });
     VIS.sign2 = sg; }
 }
 /* ── 电容柜正面中门（照 IMG_20261201_141830） ── */
@@ -877,13 +910,13 @@ function hangSign(par, tex, w, h, x, y, z, key, top){                           
   const str = new THREE.LineBasicMaterial({color:0xf2f2f2}); [-w*0.38, w*0.38].forEach(function(xx){ g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(xx, h/2, 0.1), new THREE.Vector3(0, h/2 + (top||4), 0.2)]), str)); });
   return g; }
 { const g = CAB.cap, z = -44;
-  const bolt = hexBolt(g, BUSX.b, 139.5, z-0.6, 1.25); bolt.material = M(0x8f959b, {metalness:0.85, roughness:0.35}); pick(bolt, 'cap-bolt'); pad(8, 6, 4, 'cap-bolt', BUSX.b, 139.5, z-1, g);
+  const bolt = hexBolt(g, CAPX.b, 188, z-0.6, 1.25); bolt.material = M(0x8f959b, {metalness:0.85, roughness:0.35}); pick(bolt, 'cap-bolt'); pad(8, 6, 4, 'cap-bolt', CAPX.b, 188, z-1, g);   /* 进线侧母线一侧螺母 */
   const heat = new THREE.Mesh(new THREE.SphereGeometry(3.2, 20, 12), new THREE.MeshBasicMaterial({color:0xff5a1f, transparent:true, opacity:0, depthWrite:false}));
-  heat.position.set(BUSX.b, 139.5, z-1.4); g.add(heat); VIS.heat = heat;
-  VIS.hotSign = hangSign(g, redSign('发热点'), 11, 5.5, BUSX.b, 130.5, z-3.2, 'hotsign', 7);
-  const dust = box(22, 9, 0.4, new THREE.MeshStandardMaterial({color:0x8a857d, roughness:1, transparent:true, opacity:0.85, map:new THREE.CanvasTexture(noiseCanvas(128, 150, 120, 3))}), 0, 50, -50, g);
+  heat.position.set(CAPX.b, 188, z-1.4); g.add(heat); VIS.heat = heat;
+  VIS.hotSign = hangSign(g, redSign('发热点'), 11, 5.5, 17, 194, z-4.5, 'hotsign', 4);
+  const dust = box(22, 9, 0.4, new THREE.MeshStandardMaterial({color:0x8a857d, roughness:1, transparent:true, opacity:0.85, map:new THREE.CanvasTexture(noiseCanvas(128, 150, 120, 3))}), 10, 32, -49, g);   /* 电容器下面一层积灰 */
   pick(dust, 'cap-dust'); VIS.dust = dust;
-  VIS.dustSign = hangSign(g, redSign('此处积灰', 64), 12, 5.5, 0, 60.5, -50.8, 'dustsign', 3);
+  VIS.dustSign = hangSign(g, redSign('此处积灰', 64), 12, 5.5, 14, 40, -50.5, 'dustsign', 3);
   pad(16, 9, 4, 'dustsign', 0, 60.5, -51.5, VIS.dustSign); pad(15, 9, 4, 'hotsign', 0, 0, -0.8, VIS.hotSign);   /* 牌子点击范围放大 */
 }
 /* ── 接地线：黄色绝缘接地棒（带夹头）×3 + 零排一根 + 接地端夹子；透明护套铜软线 ── */
@@ -1525,7 +1558,7 @@ const ICO = {
 };
 function svg(k){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICO[k]+'</svg>'; }
 const TOOLDEF = {hand:['空手','hand'], glove:['手套','glove'], wrench:['扳手','wrench'], pen:['验电笔','pen'], torch:['手电筒','torch'], meter:['万用表','meter'], ir:['测温仪','ir'],
-  brush:['毛刷','brush'], s1:['禁止入内','sign'], s2:['禁止合闸','sign'], fence:['围栏','fence'], gnd:['接地线','gnd'], hot:['发热点牌','sign']};
+  brush:['毛刷','brush'], s1:['禁止入内','sign'], s2:['禁止合闸','sign'], fence:['围栏','fence'], gnd:['接地线','gnd'], hot:['发热点牌','sign'], dust:['积灰牌','sign']};
 let tool = 'hand', lastMsg = '', lastBad = false;
 function shortName(id){ const it = SHELF.concat(SHEETS).filter(function(x){ return x.id===id; })[0]; return it ? it.n.replace(/（.*?）/, '').replace(/[「」]/g, '').replace('，有人工作', '').slice(0, 6) : id; }
 /* 消息浮层：几秒后自己消失（危险提示多停一会儿） */
@@ -1543,7 +1576,7 @@ function trayRender(){
 }
 /* 工具面板（点底栏工具按钮弹出） */
 function toolSheet(){
-  const list = ['hand'].concat(S.picked.indexOf('glove')>=0 ? ['glove'] : [], S.picked.filter(function(t){ return TOOLDEF[t] && t!=='glove'; }), ['fence','gnd','hot']);
+  const list = ['hand'].concat(S.picked.indexOf('glove')>=0 ? ['glove'] : [], S.picked.filter(function(t){ return TOOLDEF[t] && t!=='glove'; }), ['fence','gnd','hot','dust']);
   psheet.innerHTML = '<div class="g">'+list.map(function(t){ const on = t==='glove' ? S.glove : tool===t;
     return '<button data-t="'+t+'" id="t-'+t+'" class="'+(on?'on':'')+'">'+svg(TOOLDEF[t][1])+(t==='glove' ? (S.glove?'摘手套':'戴手套') : TOOLDEF[t][0])+'</button>'; }).join('')+'</div><button class="x" id="t-close">收起</button>';
   psheet.querySelectorAll('.g button').forEach(function(b){ b.onclick = function(){ let t = b.dataset.t; psheet.hidden = true;
@@ -1630,6 +1663,7 @@ function onTap(key){
   if(m && m[1]==='im') return look(key, 'readI', m[2]);
   const reads = {vm:'readV', cosm:'readCos', capim:'readCapI', ctrl:'readCtrl', steps:'readSteps'};
   if(reads[key]) return look(key, reads[key]);
+  if(key==='acbOn' && T==='s2') return doAct('sign2');                                  /* 12-04 他说：禁止合闸牌挂在合闸按钮上 */
   const front = {selV:'selV', capSel:'capSel', capMain:'capMain', acbOn:'acbOn', acbOff:'acbOff'};
   if(front[key]) return doAct(front[key]);
   if(key==='acb') return T==='s2' ? (S.sign2 ? look('acb', 'readAcb') : doAct('sign2')) : look('acb', 'readAcb');
@@ -1727,6 +1761,7 @@ function interior(key){
   const gm = key.match(/^gc-(.+)$/); if(gm){ const k = gm[1]; return doAct('gnd', k==='pe' ? 'in-pe' : k==='n' ? 'in-n' : 'in-lo-'+k); }
   if(tool==='gnd' && /^(cap|out)-/.test(key)){ view('inin'); showMsg('接地线挂在<b>进线柜</b>后面：已经带你过去'); return; }
   const T = tool, nm = {ir:'temp', pen:'pen', gnd:'gnd', wrench:'wrench', brush:'brush'}[T];
+  if(T==='dust'){ if(key==='cap-dust' && !S.dustSign) return doAct('dustSign'); showMsg('「此处积灰」牌挂在补偿柜下面电容器旁边的积灰处'); return; }
   if(T==='hot'){ if(key==='cap-bolt' && !S.hotSign) return doAct('hotSign'); lastMsg = '「发热点」牌挂在找到的发热螺母上'; return hint(); }
   if(T==='ir') return doAct('temp', key);                                                /* 12-04 简化：选测温仪点哪测哪 */
   if(T==='pen'){ PEN.finger = true; return doAct('pen', key, true); }                     /* 选验电笔点哪验哪（默认手指按着笔尾） */
@@ -1761,7 +1796,7 @@ function flowMenu(mode){
   L.push(['返回', startMenu, 'c']); menu('<h3>从哪开始？</h3>', L, true);
 }
 function fillSheetCorrect(){ Object.assign(S.sheet, {body:'正常', door:'正常', seal:'正常', noise:'无', smell:'无', vab:S.V.ab, vbc:S.V.bc, vca:S.V.ca, ia:S.I.a, ib:S.I.b, ic:S.I.c,
-  vNorm:S.vNorm?'正常':'不正常', iNorm:'正常', acb:'合闸', lampOn:'合闸', spring:'储能', lampSt:'储能', capUse:'投用', steps:S.capSteps, ctrl:'正常', cos:S.cos, hot:'cap'});
+  vNorm:S.vNorm?'正常':'不正常', iNorm:'正常', acb:'合闸', lampOn:'合闸', spring:'储能', lampSt:'储能', capUse:'投用', steps:S.capSteps, ctrl:'正常', cos:S.cos, hot:'cap', hotWhy:HOTWHY[0]});
   for(let i=0;i<5;i++){ S.sheet['o'+i] = S.sheet['l'+i] = S.out0[i] ? '合闸' : '分闸'; } }
 const SEG_PRED = {insp:function(){ return true; }, temp:function(st){ return st.tool==='ir' || st.k==='door-cap'; }, stop:function(st){ return /^sim-/.test(st.k) && !at('simStop'); },
   fix:function(){ return did('sign2'); }, send:function(){ return S.fixed && S.dusted; }};
@@ -1770,7 +1805,7 @@ function autoStep(st){ const k = st.k, T = st.tool;
   let m = k.match(/^(look|door|outh|outm|im|sim)-(.+)$/);
   if(m){ if(m[1]==='look') return act('look', m[2]); if(m[1]==='door') return act('door', m[2]); if(m[1]==='outh') return act('out', +m[2]); if(m[1]==='outm') return act('readOut', +m[2]); if(m[1]==='im') return act('readI', m[2]);
     const kk = m[2]; return /^out-/.test(kk) ? act('sim', 'out', +kk.slice(4)) : act('sim', kk); }
-  if(T==='ir') return act('temp', k); if(T==='hot') return act('hotSign'); if(T==='fence') return act('fence'); if(T==='s1') return act('sign1'); if(T==='pen') return act('pen', k, true);
+  if(T==='ir') return act('temp', k); if(T==='hot') return act('hotSign'); if(T==='dust') return act('dustSign'); if(T==='fence') return act('fence'); if(T==='s1') return act('sign1'); if(T==='pen') return act('pen', k, true);
   if(T==='gnd') return act('gnd', k); if(T==='s2') return act('sign2'); if(T==='wrench') return act('wrench', k); if(T==='brush') return act('brush', k);
   const F = {selV:'selV', vm:'readV', ctrl:'readCtrl', capSel:'capSel', capMain:'capMain', acbOff:'acbOff', acbOn:'acbOn', hotsign:'hotSign', dustsign:'dustSign', sign2:'sign2', fence:'fence', acb:'readAcb'};
   if(k==='crank') return act('rack', S.acb.pos===2 ? 'out' : S.acb.pos===0 ? 'in' : (did('rackOut') ? 'in' : 'out'));
@@ -1847,7 +1882,8 @@ function sheetMenu(){
     '<div class="sh">出线柜</div>';
   for(let i=0;i<5;i++) h += row('回路'+(i+1)+' 开关', rad('o'+i,['合闸','分闸']))+row('回路'+(i+1)+' 指示灯', rad('l'+i,['合闸','分闸']));
   h += '<div class="sh">5 异常发热检查</div>'+row('发热情况', '<label><input type="radio" name="hot" value="none"'+(sh.hot==='none'?' checked':'')+'>都正常</label>'+
-    ['in','cap','out'].map(function(k){ return '<label><input type="radio" name="hot" value="'+k+'"'+(sh.hot===k?' checked':'')+'>'+CABN[k][0].replace('电容柜','补偿柜')+'异常发热</label>'; }).join(''))+'</div>';
+    ['in','cap','out'].map(function(k){ return '<label><input type="radio" name="hot" value="'+k+'"'+(sh.hot===k?' checked':'')+'>'+CABN[k][0].replace('电容柜','补偿柜')+'异常发热</label>'; }).join(''))+
+    row('发热原因', HOTWHY.map(function(o){ return '<label><input type="radio" name="hotWhy" value="'+o+'"'+(sh.hotWhy===o?' checked':'')+'>'+o+'</label>'; }).join(''))+'</div>';
   menu(h, [['收起记录表', close, 'go']]); document.getElementById('sh-x').onclick = close;
   menuEl.querySelectorAll('.sheet input').forEach(function(el){ el.addEventListener(el.type==='radio' ? 'change' : 'input', function(){ sh[el.name] = el.type==='number' ? el.value : el.value; }); });
 }
