@@ -147,7 +147,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{
 <script type="module">
 import * as THREE from 'three';
 /* 12-04 他要能看出是哪个版本：改完一版就把这里 +1，跟 k3-3d.html 链接的 ?v= 一起改 */
-const VER = 'v1 · 12-04';
+const VER = 'v2 · 12-04';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -155,45 +155,41 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 
 /*__CORE_BEGIN__  K33-01 施工现场临时用电：状态 + 规则 + 评分（不碰 THREE / DOM，node 测试抠出来跑）
-   来源：新讲义 K33-01（p41~42，评分表编号 K32-02）、他 11-29 拍的视频 150447/151026（转写 ~/sub1129）、实操相册 6 张「临电*.jpg」。
-   他定的电缆：总→分 三相五线（黄绿红蓝 + 黄绿）、分→动力 三相四线（黄绿红 + 蓝零线，动力箱有零排）、分→照明 三线（相线红、零线蓝、黄绿）。
-   推测：动力箱接地另配一根单芯黄绿线（评分表接地线 3 处 × 3 分）；动力箱门保护线缺失是固定的考点（讲义举的例子）；漏保参数 总 200mA/0.2s、开关箱 30mA/0.1s */
+   12-04 v2 照泽众培训视频（他贴的逐字稿）改：总→分 五芯（黄绿红蓝 + 黄绿）、分→动力 四芯（黄绿红 + 黄绿地线）、分→照明 三芯（红蓝 + 黄绿）；
+   开关箱两个断路器串联（进线接第一个、出线从第二个出）；总配电箱：总开关（刀开关，挂牌）→ 第一个断路器 → 第二个断路器（出线接分箱）；
+   漏保：总配电箱 50 mA / <0.1 s，开关箱 30 mA / <0.1 s；电动机有开、停按钮，照明灯有开关。
+   动力箱门保护线缺失照讲义保留（视频里没有）。断电顺序视频转写有点乱，按「先停设备、倒着断、最后拉总开关」 */
 const BOXN = {zb:'总配电箱', fb:'分配电箱', db:'动力开关箱', mb:'照明开关箱'};
-/* 电缆：芯 → 角色（L1/L2/L3/N/PE/L） */
-const CABLES = {c1:{n:'总箱 → 分箱', cores:['Y','G','R','B','PE'], a:'zb', b:'fb'}, c2:{n:'分箱 → 动力箱', cores:['Y','G','R','B'], a:'fbd', b:'db'},
-  c3:{n:'分箱 → 照明箱', cores:['L','B','PE'], a:'fbl', b:'mb'}, pe2:{n:'动力箱接地线', cores:['PE'], a:'fbpe', b:'db'},
+const CABLES = {c1:{n:'总箱 → 分箱', cores:['Y','G','R','B','PE'], a:'zb', b:'fb'}, c2:{n:'分箱 → 动力箱', cores:['Y','G','R','PE'], a:'fbd', b:'db'},
+  c3:{n:'分箱 → 照明箱', cores:['L','B','PE'], a:'fbl', b:'mb'},
   mot:{n:'电动机电源线', cores:['Y','G','R','PE'], a:'dbo', b:null}, lmp:{n:'照明灯电源线', cores:['L','B'], a:'mbo', b:null}};
 const CORE_ROLE = {Y:'L1', G:'L2', R:'L3', B:'N', PE:'PE', L:'L1'};
 const CORE_NAME = {Y:'黄', G:'绿', R:'红', B:'蓝', PE:'黄绿', L:'红'};
-/* 电缆规格（货架上 5 种，选 3 种） */
-const CTYPES = [{id:'k5', n:'三相五线（5 芯：黄绿红蓝 + 黄绿）', cores:5}, {id:'k4', n:'三相四线（4 芯：黄绿红蓝）', cores:4}, {id:'k3', n:'三线（3 芯：红蓝 + 黄绿）', cores:3},
-  {id:'x2', n:'两芯线（红蓝）', cores:2, x:1}, {id:'x4p', n:'四芯（黄绿红 + 黄绿）', cores:4, x:1}];
+const CTYPES = [{id:'k5', n:'五芯（黄绿红蓝 + 黄绿）', cores:5}, {id:'k4', n:'四芯（黄绿红 + 黄绿）', cores:4}, {id:'k3', n:'三芯（红蓝 + 黄绿）', cores:3},
+  {id:'x2', n:'两芯（红蓝）', cores:2, x:1}, {id:'x4b', n:'四芯（黄绿红蓝）', cores:4, x:1}];
 const RIGHT_TYPE = {c1:'k5', c2:'k4', c3:'k3'};
-const TYPE_CORES = {k5:['Y','G','R','B','PE'], k4:['Y','G','R','B'], k3:['L','B','PE'], x2:['L','B'], x4p:['Y','G','R','PE']};
+const TYPE_CORES = {k5:['Y','G','R','B','PE'], k4:['Y','G','R','PE'], k3:['L','B','PE'], x2:['L','B'], x4b:['Y','G','R','B']};
 function coresOf(cab){ return S.cab && S.cab[cab] ? TYPE_CORES[S.cab[cab]] : CABLES[cab].cores; }   /* 选错电缆：芯数、颜色就是选的那根的 */
-/* 每个接线位置能接的端子，以及每个角色该接哪个 */
 const SPOT = {
-  zb:{box:'zb', t:{L1:'zq.1', L2:'zq.2', L3:'zq.3', N:'zb.n', PE:'zb.pe'}},       /* 总箱出线断路器下口 + 零排 + 地排 */
-  fb:{box:'fb', t:{L1:'fm.1', L2:'fm.2', L3:'fm.3', N:'fb.n', PE:'fb.pe'}},       /* 分箱总开关上口 */
-  fbd:{box:'fb', t:{L1:'fd.1', L2:'fd.2', L3:'fd.3', N:'fd.n'}},                   /* 分箱动力回路漏保下口 */
-  fbl:{box:'fb', t:{L1:'fl.l', N:'fl.n', PE:'fb.pe'}},                             /* 分箱照明回路漏保下口 */
-  fbpe:{box:'fb', t:{PE:'fb.pe'}},
-  db:{box:'db', t:{L1:'dq.1', L2:'dq.2', L3:'dq.3', N:'dq.n', PE:'db.pe'}},       /* 动力箱漏保上口 */
-  mb:{box:'mb', t:{L1:'mq.l', N:'mq.n', PE:'mb.pe'}},                              /* 照明箱漏保上口 */
-  dbo:{box:'db', t:{L1:'dq.o1', L2:'dq.o2', L3:'dq.o3', PE:'db.pe'}},              /* 动力箱出线（接电动机） */
-  mbo:{box:'mb', t:{L1:'mq.ol', N:'mq.on'}}                                        /* 照明箱出线（接灯） */
+  zb:{box:'zb', t:{L1:'zq.1', L2:'zq.2', L3:'zq.3', N:'zb.n', PE:'zb.pe'}},       /* 总箱第二个断路器出线（2、4、6）+ 零排 + 地排 */
+  fb:{box:'fb', t:{L1:'fm.1', L2:'fm.2', L3:'fm.3', N:'fb.n', PE:'fb.pe'}},       /* 分箱总断路器进线 */
+  fbd:{box:'fb', t:{L1:'fd.1', L2:'fd.2', L3:'fd.3', PE:'fb.pe'}},                 /* 分箱三相断路器出线 → 动力箱 */
+  fbl:{box:'fb', t:{L1:'fl.l', N:'fl.n', PE:'fb.pe'}},                             /* 分箱照明回路出线 */
+  db:{box:'db', t:{L1:'dq.1', L2:'dq.2', L3:'dq.3', PE:'db.pe'}},                 /* 动力箱第一个断路器进线 */
+  mb:{box:'mb', t:{L1:'mq.l', N:'mq.n', PE:'mb.pe'}},                              /* 照明箱第一个断路器进线：红接第 1 个端子、蓝接第 3 个 */
+  dbo:{box:'db', t:{L1:'ds.o1', L2:'ds.o2', L3:'ds.o3', PE:'db.pe'}},              /* 动力箱第二个断路器出线（接电动机） */
+  mbo:{box:'mb', t:{L1:'ms.ol', N:'ms.on'}}                                        /* 照明箱第二个断路器出线（接灯） */
 };
-const TERMS = {}; Object.keys(SPOT).forEach(function(sp){ const b = SPOT[sp].box; Object.values(SPOT[sp].t).forEach(function(t){ (TERMS[b] = TERMS[b] || []).indexOf(t)<0 && TERMS[b].push(t); }); });
 const S = {};
 function newState(mode){
   for(const k in S) delete S[k];
   S.mode = mode || 'practice';
-  S.wall = false; S.qs = false; S.zq = false; S.fm = false; S.fd = false; S.fl = false; S.dq = false; S.mq = false;
+  S.qs = false; S.za = false; S.zq = false; S.fm = false; S.fd = false; S.fl = false; S.dq = false; S.ds = false; S.mq = false; S.ms = false; S.devM = false; S.devL = false;
   S.sign = false; S.qsSeen = false; S.doorPE = false;
   S.chk = {box:{}, rcd:{}, firm:{}};
-  S.cab = {c1:null, c2:null, c3:null}; S.hold = null; S.holdUsed = {}; S.chosen = {}; S.laid = {c1:false, c2:false, c3:false, pe2:false};
-  S.w = {};                                         /* 'c1a:Y' → 'zq.1'；a=靠电源那头、b=负载那头 */
-  S.mm = {sn:{}, sg:{}}; S.meg = {open:false, short:false, pairs:{}};
+  S.cab = {c1:null, c2:null, c3:null}; S.hold = null; S.holdUsed = {}; S.chosen = {}; S.laid = {c1:false, c2:false, c3:false};
+  S.w = {};
+  S.mm = {sn:{}, sg:{}, pp:{}}; S.mmChk = false; S.meg = {open:false, short:false, pairs:{}};
   S.said = {}; S.motorRan = false; S.lampLit = false; S.tripped = '';
   S.glove = false; S.worn = null; S.picked = []; S.started = false; S.done = false; S.cleared = false;
   S.log = []; S.T = 0; S.term = ''; S.notes = [];
@@ -203,101 +199,107 @@ function did(k){ return S.log.some(function(e){ return e.k===k; }); }
 function at(k){ const e = S.log.filter(function(e){ return e.k===k; })[0]; return e ? e.t : 0; }
 function terminate(why){ if(!S.term){ S.term = why; log('term', why); } }
 function R(msg, bad){ return {msg:msg, bad:!!bad}; }
-/* 接线：哪根电缆的哪一头接在哪个位置 */
 function endSpot(ce){ const c = CABLES[ce.slice(0, -1)], side = ce.slice(-1); return side==='a' ? c.a : c.b; }
 function cableOf(ce){ return ce.slice(0, -1); }
 function present(cab){ return cab==='mot' || cab==='lmp' || S.laid[cab]; }
-/* ── 通电计算：从墙上电源一路推到电动机、灯；每个端子带哪个相（或 N/PE） ── */
+const PHS = ['L1','L2','L3'];
+/* 断路器：上口 → 下口（on 时导通）；N 极一起通断 */
+function brkList(){ return [
+  [S.qs, ['qs.1','qs.2','qs.3'], ['za.1','za.2','za.3']], [S.za, ['za.1','za.2','za.3'], ['zq.1','zq.2','zq.3']],     /* 总箱内部出厂线：总开关 → 第一个 → 第二个 */
+  [S.fm && S.fd, ['fm.1','fm.2','fm.3'], ['fd.1','fd.2','fd.3']], [S.fm && S.fl, ['fm.1'], ['fl.l']],
+  [S.dq && S.ds, ['dq.1','dq.2','dq.3'], ['ds.o1','ds.o2','ds.o3']], [S.mq && S.ms, ['mq.l','mq.n'], ['ms.ol','ms.on']]]; }
+function liveNow(){ return S.qs && S.za && S.zq; }
+/* ── 通电计算 ── */
 function solve(){
-  const T = {};                                     /* 端子 → 角色集合 */
-  const add = function(t, r){ (T[t] = T[t] || new Set()).add(r); };
-  ['zb.n','fb.n','db.n','mb.n'].forEach(function(t){ add(t, 'N'); });   /* 零排在系统里本来就接零（总箱零排接进线零） */
+  const T = {}; const add = function(t, r){ (T[t] = T[t] || new Set()).add(r); };
+  ['zb.n','fb.n','db.n','mb.n','fl.n'].forEach(function(t){ add(t, 'N'); });       /* 零排、分箱照明回路 N 极（出厂接零排） */
   ['zb.pe','fb.pe','db.pe','mb.pe'].forEach(function(t){ add(t, 'PE'); });
-  const live = S.wall && S.qs && S.zq;
-  if(live){ add('zq.1','L1'); add('zq.2','L2'); add('zq.3','L3'); }
-  /* 电缆两头互相传；箱内断路器上口 → 下口；反复几轮直到不变 */
+  if(liveNow()){ add('zq.1','L1'); add('zq.2','L2'); add('zq.3','L3'); }
   const pass = function(){ let ch = false;
     Object.keys(CABLES).forEach(function(cab){ if(!present(cab) || !CABLES[cab].b) return;
       coresOf(cab).forEach(function(co){ const ta = S.w[cab+'a:'+co], tb = S.w[cab+'b:'+co]; if(!ta || !tb) return;
         [[ta, tb], [tb, ta]].forEach(function(p){ (T[p[0]] || new Set()).forEach(function(r){ if(!(T[p[1]] && T[p[1]].has(r))){ add(p[1], r); ch = true; } }); }); }); });
-    const br = function(on, ins, outs){ if(!on) return; ins.forEach(function(t, i){ (T[t] || new Set()).forEach(function(r){ if(r==='N' || r==='PE') return; if(!(T[outs[i]] && T[outs[i]].has(r))){ add(outs[i], r); ch = true; } }); }); };
-    br(S.fm && S.fd, ['fm.1','fm.2','fm.3'], ['fd.1','fd.2','fd.3']); br(S.fm && S.fl, ['fm.1'], ['fl.l']);
-    br(S.dq, ['dq.1','dq.2','dq.3'], ['dq.o1','dq.o2','dq.o3']); br(S.mq, ['mq.l'], ['mq.ol']);
+    brkList().slice(2).forEach(function(b){ if(!b[0]) return; b[1].forEach(function(t, i){ (T[t] || new Set()).forEach(function(r){ if(r==='PE') return; if(!(T[b[2][i]] && T[b[2][i]].has(r))){ add(b[2][i], r); ch = true; } }); }); });
     return ch; };
-  for(let i=0;i<8 && pass();i++);
-  /* 零线经分箱、开关箱也连通：fd.n / fl.n 由分箱零排供 */
-  ['fd.n','fl.n','mq.on'].forEach(function(t){ add(t, 'N'); });
+  for(let i=0;i<10 && pass();i++);
   return T; }
-const PHS = ['L1','L2','L3'];
 function faults(T){ const f = [];
   Object.keys(T).forEach(function(t){ const ph = PHS.filter(function(p){ return T[t].has(p); });
     if(ph.length > 1) f.push({k:'short', t:t, why:'相线短路（'+ph.join('、')+' 碰在一起）'});
     else if(ph.length===1 && T[t].has('N')) f.push({k:'short', t:t, why:'相线和零线短路'});
     else if(ph.length===1 && T[t].has('PE')) f.push({k:'leak', t:t, why:'相线接到了接地上（漏电）'}); });
   return f; }
-const RCDV = {zb:['200 mA','0.2 s'], fb:['100 mA','0.15 s'], db:['30 mA','0.1 s'], mb:['30 mA','0.1 s']};
-const BRKS = ['wall','qs','zq','fm','fd','fl','dq','mq'];
-const BRKN = {wall:'墙上电源开关', qs:'总配电箱隔离开关', zq:'总配电箱出线断路器', fm:'分配电箱总开关', fd:'分配电箱动力回路', fl:'分配电箱照明回路', dq:'动力开关箱漏保', mq:'照明开关箱漏保'};
+const RCDV = {zb:['50 mA','< 0.1 s'], db:['30 mA','< 0.1 s'], mb:['30 mA','< 0.1 s']};
+const BRKS = ['qs','za','zq','fm','fd','fl','dq','ds','mq','ms','devM','devL'];
+const BRKN = {qs:'总配电箱总开关', za:'总配电箱第一个断路器', zq:'总配电箱第二个断路器', fm:'分配电箱总断路器', fd:'分配电箱动力回路', fl:'分配电箱照明回路',
+  dq:'动力开关箱第一个断路器', ds:'动力开关箱第二个断路器', mq:'照明开关箱第一个断路器', ms:'照明开关箱第二个断路器', devM:'电动机', devL:'照明灯开关'};
 function powerUpdate(changed){
-  const T = solve(), fs = faults(T), live = S.wall && S.qs && S.zq;
+  const T = solve(), fs = faults(T), live = liveNow();
   const sh = fs.filter(function(f){ return f.k==='short'; })[0];
-  if(sh && live){ terminate('送电过程中出现短路：'+sh.why); S[changed] = false; S.tripped = sh.why; return R('<span class="warn">短路！'+sh.why+'，开关跳闸</span>', true); }
+  if(sh && live){ terminate('送电过程中出现短路：'+sh.why); if(changed) S[changed] = false; S.tripped = sh.why; return R('<span class="warn">短路！'+sh.why+'，开关跳闸</span>', true); }
   const lk = fs.filter(function(f){ return f.k==='leak'; })[0];
-  if(lk && live){ S[changed] = false; S.tripped = lk.why; S.notes.push('送电时漏电保护跳闸：'+lk.why); return R('<span class="warn">漏电保护动作跳闸：'+lk.why+'</span>', true); }
+  if(lk && live){ if(changed) S[changed] = false; S.tripped = lk.why; S.notes.push('送电时漏电保护跳闸：'+lk.why); return R('<span class="warn">漏电保护动作跳闸：'+lk.why+'</span>', true); }
   const ph = function(t){ return PHS.filter(function(p){ return T[t] && T[t].has(p); }); };
-  const m = ['dq.o1','dq.o2','dq.o3'].map(ph);
-  const mOk = m.every(function(x){ return x.length===1; }) && new Set(m.map(function(x){ return x[0]; })).size===3 && S.w['mota:PE']==='db.pe';
-  const lOk = ph('mq.ol').length===1 && T['mq.on'] && T['mq.on'].has('N') && S.w['lmpa:B']==='mq.on' && S.w['lmpa:L']==='mq.ol';
+  const m = ['ds.o1','ds.o2','ds.o3'].map(ph);
+  const mOk = S.devM && m.every(function(x){ return x.length===1; }) && new Set(m.map(function(x){ return x[0]; })).size===3 && S.w['mota:PE']==='db.pe';
+  const lOk = S.devL && ph('ms.ol').length===1 && T['ms.on'] && T['ms.on'].has('N') && S.w['lmpa:B']==='ms.on' && S.w['lmpa:L']==='ms.ol';
   if(mOk && !S.motorRan){ S.motorRan = true; log('motorRan'); } if(lOk && !S.lampLit){ S.lampLit = true; log('lampLit'); }
-  S.mOn = mOk; S.lOn = lOk; S.T_ = T; return null; }
-function liveNow(){ return S.wall && S.qs && S.zq; }
+  S.mOn = mOk; S.lOn = lOk; return null; }
 const ACT = {
-  checkBox:function(b){ S.chk.box[b] = true; return R(BOXN[b]+'：有接地铜排'+(b==='db' && !S.doorPE ? '；<span class="warn">箱门和箱体之间没有黄绿保护线！</span>' : '，箱门与箱体已用黄绿软线连接')); },
-  readRcd:function(b){ S.chk.rcd[b] = true; return R(BOXN[b]+'漏电断路器：额定剩余动作电流 <b>'+RCDV[b][0]+'</b>，额定剩余动作时间 <b>'+RCDV[b][1]+'</b>'); },
-  shake:function(b){ S.chk.firm[b] = true; return R('晃一晃'+BOXN[b]+'的元器件：安装<b>牢固</b>'); },
-  qsCheck:function(){ S.qsSeen = true; log('qsCheck'); return R('总配电箱隔离开关：<b>'+(S.qs ? '合闸' : '分闸')+'</b>状态'); },
-  sign:function(){ S.sign = !S.sign; log(S.sign ? 'sign' : 'signOff'); return R(S.sign ? '总配电箱隔离开关挂「<b>禁止合闸，有人工作</b>」' : '摘下「禁止合闸，有人工作」'); },
-  hold:function(type){ S.hold = S.hold===type ? null : type; return R(S.hold ? '拿起一盘'+(type==='pe' ? '黄绿接地线' : CTYPES.filter(function(c){ return c.id===type; })[0].n)+'，点地上的线路位置敷设' : '放下电缆盘'); },
+  checkBox:function(b){ S.chk.box[b] = true; return R(BOXN[b]+'：有接地铜排'+(b==='db' && !S.doorPE ? '；<span class="warn">箱门和箱体之间没有黄绿软线连接！</span>' : '，箱门与箱体已用黄绿软线连接')); },
+  readRcd:function(b){ S.chk.rcd[b] = true; return R(BOXN[b]+'漏电断路器：额定剩余动作电流 <b>'+RCDV[b][0]+'</b>，分断时间 <b>'+RCDV[b][1]+'</b>'); },
+  shake:function(b){ S.chk.firm[b] = true; return R('晃一晃'+BOXN[b]+'的断路器：安装<b>牢固</b>'); },
+  qsCheck:function(){ S.qsSeen = true; log('qsCheck'); return R('总配电箱总开关：<b>'+(S.qs ? '合闸' : '分闸')+'</b>位置'); },
+  sign:function(){ S.sign = !S.sign; log(S.sign ? 'sign' : 'signOff'); return R(S.sign ? '总开关挂「<b>禁止合闸，有人工作</b>」' : '摘下「禁止合闸，有人工作」'); },
+  hold:function(type){ S.hold = S.hold===type ? null : type; return R(S.hold ? '拿起一盘'+(type==='pe' ? '单芯黄绿线' : CTYPES.filter(function(c){ return c.id===type; })[0].n+'电缆')+'，点地上的线路位置敷设' : '放下电缆盘'); },
   lay:function(route){
-    if(!S.qsSeen || !S.sign){ terminate('敷设电缆前没确认总配电箱隔离开关分闸或没挂标示牌'); }
+    if(!S.qsSeen || !S.sign){ terminate('敷设电缆前没确认总配电箱总开关分闸或没挂标示牌'); }
     if(S.laid[route]) return R('这条线路已经敷设了');
     if(!S.hold) return R('先点地上的电缆盘拿一盘', true);
-    if(route==='pe2' ? S.hold!=='pe' : S.hold==='pe') return R(route==='pe2' ? '动力箱接地线用那卷单芯黄绿线' : '这卷单芯黄绿线是动力箱接地线用的', true);
-    if(route!=='pe2'){ S.cab[route] = S.hold; if(!S.wSnap) S.chosen[route] = S.hold; log('choose', route); }
-    S.laid[route] = true; S.holdUsed = S.holdUsed || {}; S.holdUsed[S.hold] = route; S.hold = null; log('lay', route); return R('敷设'+CABLES[route].n+'：电缆沿地面走、避开通道，过道处加保护'); },
-  unlay:function(route){ const c = CABLES[route]; if(coresOf(route).some(function(co){ return S.w[route+'a:'+co] || S.w[route+'b:'+co]; })) return R('先把这根电缆两头的线拆掉', true);
-    S.laid[route] = false; if(S.holdUsed) Object.keys(S.holdUsed).forEach(function(k){ if(S.holdUsed[k]===route) delete S.holdUsed[k]; }); if(route!=='pe2') S.cab[route] = null; log('unlay', route); return R('收回'+c.n); },
+    if(S.hold==='pe') return R('这卷单芯黄绿线这里用不上：三根电缆里都带着黄绿地线', true);
+    S.cab[route] = S.hold; if(!S.wSnap) S.chosen[route] = S.hold; log('choose', route);
+    S.laid[route] = true; S.holdUsed[S.hold] = route; S.hold = null; log('lay', route); return R('敷设'+CABLES[route].n+'：电缆沿地面走、避开通道，过道处加保护'); },
+  unlay:function(route){ if(coresOf(route).some(function(co){ return S.w[route+'a:'+co] || S.w[route+'b:'+co]; })) return R('先把这根电缆两头的线拆掉', true);
+    S.laid[route] = false; Object.keys(S.holdUsed).forEach(function(k){ if(S.holdUsed[k]===route) delete S.holdUsed[k]; }); S.cab[route] = null; log('unlay', route); return R('收回'+CABLES[route].n); },
   connect:function(ce, co, t){
     if(liveNow()){ terminate('未断电进行接线'); return R('<span class="warn">带电接线！</span>', true); }
-    S.w[ce+':'+co] = t; log('wire', ce+':'+co); powerUpdate(null); return R(CORE_NAME[co]+'线接到 '+t); },
+    S.w[ce+':'+co] = t; log('wire', ce+':'+co); powerUpdate(null); return R(CORE_NAME[co]+'线接好'); },
   disconnect:function(ce, co){
     if(liveNow()){ terminate('未断电进行拆线'); return R('<span class="warn">带电拆线！</span>', true); }
     delete S.w[ce+':'+co]; log('unwire', ce+':'+co); return R('拆下'+CORE_NAME[co]+'线'); },
   doorPE:function(){ if(!S.chk.box.db) S.notes.push('没先检查就装了门保护线'); S.doorPE = true; log('doorPE'); return R('动力箱门与箱体之间装上<b>黄绿保护线</b>'); },
-  tog:function(k){ S[k] = !S[k]; log(k+(S[k] ? 'On' : 'Off')); if(k==='wall' && S.wall && !S.wSnap) S.wSnap = Object.assign({}, S.w);   /* 送电时那一刻的接线拿来评分（后面要拆） */
-    if(S[k] && k==='qs' && S.sign) S.notes.push('没摘「禁止合闸，有人工作」牌就合隔离开关');
-    const r = powerUpdate(k); return r || R(BRKN[k]+' <b>'+(S[k] ? '合上' : '断开')+'</b>'+(S.mOn && k==='dq' ? '：电动机转起来了' : '')+(S.lOn && k==='mq' ? '：照明灯亮了' : '')); },
-  mmTest:function(a, b){ const isN = function(t){ return /\.n$/.test(t) && !/^(fd|fl|dq|mq)/.test(t); }, isPE = function(t){ return /\.pe$/.test(t); };
-    const ph = function(t){ const m = t.match(/\.(\d)$|\.(l)$/); return m ? (m[1] ? 'L'+m[1] : 'L1') : null; };
-    const p = ph(a) || ph(b), o = ph(a) ? b : a; if(!p) return;
+  tog:function(k){ S[k] = !S[k]; log(k+(S[k] ? 'On' : 'Off'));
+    if(k==='qs' && S.qs && !S.wSnap) S.wSnap = Object.assign({}, S.w);   /* 送电时那一刻的接线拿来评分（后面要拆） */
+    if(S[k] && k==='qs' && S.sign) S.notes.push('没摘「禁止合闸，有人工作」牌就合总开关');
+    if(!S.glove && S[k] && k!=='devM' && k!=='devL') S.notes.push('没戴绝缘手套合闸');
+    const r = powerUpdate(k); return r || R(BRKN[k]+' <b>'+(k==='devM' ? (S[k] ? '按「开」' : '按「停」') : (S[k] ? '合上' : '断开'))+'</b>'+(S.mOn && k==='devM' ? '：电动机正常旋转' : '')+(k==='devM' && !S.devM ? '：电动机停转' : '')+(S.lOn && k==='devL' ? '：照明灯亮了' : '')); },
+  mmCheck:function(){ S.mmChk = true; log('mmChk'); return R('两表笔短接：有蜂鸣声，<b>万用表正常</b>'); },
+  mmTest:function(a, b){ const isN = function(t){ return /^(zb|fb|db|mb)\.n$/.test(t); }, isPE = function(t){ return /\.pe$/.test(t); };
+    const ph = function(t){ const m = t.match(/\.o?(\d)$/); return m ? 'L'+m[1] : (/\.o?l$/.test(t) ? 'L1' : null); };
+    const pa = ph(a), pb = ph(b);
+    if(pa && pb){ if(pa!==pb) S.mm.pp[[pa, pb].sort().join('')] = true; return; }
+    const p = pa || pb, o = pa ? b : a; if(!p) return;
     if(isN(o)) S.mm.sn[p] = true; if(isPE(o)) S.mm.sg[p] = true; },
   megOpen:function(){ S.meg.open = true; log('megOpen'); return R('兆欧表开路试验：指针指向 <b>∞</b>'); },
-  megShort:function(){ S.meg.short = true; log('megShort'); return R('兆欧表短路试验：指针指向 <b>0</b>'); },
-  megPair:function(k){ S.meg.pairs[k] = true; log('megPair', k); return R('摇测：绝缘电阻 <b>&gt;500 MΩ</b>（指针 ∞）'); },
+  megShort:function(){ S.meg.short = true; log('megShort'); return R('兆欧表短路试验：指针指向 <b>0</b>，兆欧表正常'); },
+  megPair:function(k){ S.meg.pairs[k] = true; log('megPair', k); return R('摇测 '+k.replace(/L1/g,'A').replace(/L2/g,'B').replace(/L3/g,'C')+' 相：绝缘电阻 <b>∞</b>'); },
   report:function(t){ S.said[t] = true; log('say', t); return R('「'+t+'」'); },
   glove:function(){ S.glove = !S.glove; log(S.glove ? 'gloveOn' : 'gloveOff'); return R(S.glove ? '戴上绝缘手套' : '摘下绝缘手套'); },
   clear:function(){ S.cleared = true; log('clear'); return R('电缆和工器具放回指定位置，清理场地'); }
 };
 function act(k, a, b, c){ if(S.done) return R('已交卷'); return ACT[k](a, b, c); }
 const TOOLS6 = ['glove','scr','plier','meter','meg','ert'];
-const SHELF = [{id:'glove',n:'绝缘手套'},{id:'scr',n:'螺丝刀'},{id:'plier',n:'绝缘钳'},{id:'meter',n:'万用表'},{id:'meg',n:'兆欧表'},{id:'ert',n:'接地电阻测试仪'},{id:'wrench',n:'扳手'},
-  {id:'s2',n:'「禁止合闸，有人工作」牌'},{id:'xir',n:'红外测温仪',x:1},{id:'xclamp',n:'钳形电流表',x:1},{id:'xhv',n:'高压验电器',x:1},{id:'xs3',n:'「在此工作」牌',x:1}];
-const NEED = TOOLS6.concat(['wrench','s2']);
-const SAY = ['各配电箱额定剩余电流动作时间能有效配合','机械损伤措施已做好','线路无短路、断路、接地','电缆的绝缘电阻正常','搭设状态正常','报告考官，安装完毕申请送电'];
-const WIRE_ORDER = ['c1a','c1b','c2a','c2b','pe2a','pe2b','c3a','c3b','mota','lmpa'];
+const SHELF = [{id:'glove',n:'绝缘手套'},{id:'scr',n:'螺丝刀'},{id:'plier',n:'绝缘钳'},{id:'meter',n:'万用表'},{id:'meg',n:'兆欧表'},{id:'ert',n:'接地电阻测试仪'},
+  {id:'s2',n:'「禁止合闸，有人工作」牌'},{id:'xir',n:'红外测温仪',x:1},{id:'xclamp',n:'钳形电流表',x:1},{id:'xhv',n:'高压验电器',x:1},{id:'xs3',n:'「在此工作」牌',x:1},{id:'xwrench',n:'扳手',x:1}];
+const NEED = TOOLS6.concat(['s2']);
+const SAY = ['各配电箱额定剩余电流动作时间能有效配合','机械损伤措施已做好','线路无短路、断路、接地','电缆的绝缘电阻正常','搭设状态正常','报告考官，安装完毕申请送电','报告考官，申请停电','报告考官，操作完毕'];
+const WIRE_ORDER = ['c1a','c1b','c2a','c2b','c3a','c3b','mota','lmpa'];
 function coreOrder(cab){ const cs = coresOf(cab).slice(); return cs.sort(function(x, y){ const o = {PE:0, B:1}; return (o[x]===undefined ? 2 : o[x]) - (o[y]===undefined ? 2 : o[y]); }); }   /* 先接地、再零、再相 */
 function rightTerm(ce, co){ return SPOT[endSpot(ce)].t[CORE_ROLE[co]] || null; }
 function firstAt(k, after){ const e = S.log.filter(function(e){ return e.k===k && e.t>(after||0); })[0]; return e ? e.t : 0; }
+function sayAt(t){ const e = S.log.filter(function(e){ return e.k==='say' && e.x===t; })[0]; return e ? e.t : 0; }
+function inc(ts){ return ts.every(Boolean) && ts.every(function(t, i){ return !i || t > ts[i-1]; }); }
+const PAIRS = ['L1L2','L2L3','L1L3'];
 function grade(){
   const g = []; let term = S.term;
   if(S.worn && !(S.worn.hat && S.worn.suit && S.worn.shoe)) term = term || '安全帽、工作服、绝缘鞋没穿戴齐（进考位就终止）';
@@ -307,93 +309,101 @@ function grade(){
   const nb = ['zb','fb','db','mb'].filter(function(b){ return !S.chk.box[b]; });
   item('查箱：接地铜排、箱门黄绿线', 4, nb.length, nb.length ? '没查：'+nb.map(function(b){ return BOXN[b]; }).join('、') : '');
   const rcdOk = S.chk.rcd.zb && (S.chk.rcd.db || S.chk.rcd.mb), anOk = !!S.said[SAY[0]];
-  item('剩余电流：核查动作时间', 2, rcdOk ? 0 : 2, rcdOk ? '' : '要看总配电箱和开关箱漏保铭牌上的动作时间');
+  item('剩余电流：核查动作时间', 2, rcdOk ? 0 : 2, rcdOk ? '' : '要看总配电箱和开关箱漏保铭牌上的动作电流、分断时间');
   item('剩余电流：分析能否配合', 2, anOk ? 0 : 2, anOk ? '' : '要口述「'+SAY[0]+'」');
   const nf = ['zb','fb','db','mb'].filter(function(b){ return !S.chk.firm[b]; });
   item('元件安装牢固', 4, nf.length, nf.length ? '没查：'+nf.map(function(b){ return BOXN[b]; }).join('、') : '');
-  const wc = ['c1','c2','c3'].filter(function(r){ return S.chosen[r]!==RIGHT_TYPE[r]; });   /* 送电前最后一次敷设用的那根 */
+  const wc = ['c1','c2','c3'].filter(function(r){ return S.chosen[r]!==RIGHT_TYPE[r]; });
   item('选电缆（每根 2 分）', 6, wc.length*2, wc.length ? wc.map(function(r){ return CABLES[r].n+' 应选'+CTYPES.filter(function(c){ return c.id===RIGHT_TYPE[r]; })[0].n; }).join('；') : '');
-  const nl = ['c1','c2','c3','pe2'].filter(function(r){ return !firstAt('lay') || !S.log.some(function(e){ return e.k==='lay' && e.x===r; }); });
-  item('敷设电缆（含机械损伤措施）', 10, nl.length*2 + (S.said[SAY[1]] ? 0 : 2), (nl.length ? '没敷设：'+nl.map(function(r){ return CABLES[r].n; }).join('、')+'；' : '')+(S.said[SAY[1]] ? '' : '没口述「'+SAY[1]+'」'));
-  /* 接线：以送电前那一刻（或现在）为准，用最近一次「完整接好」的快照 */
+  const nl = ['c1','c2','c3'].filter(function(r){ return !S.log.some(function(e){ return e.k==='lay' && e.x===r; }); });
+  item('敷设电缆（含机械损伤措施）', 10, nl.length*3 + (S.said[SAY[1]] ? 0 : 1), (nl.length ? '没敷设：'+nl.map(function(r){ return CABLES[r].n; }).join('、')+'；' : '')+(S.said[SAY[1]] ? '' : '没口述「'+SAY[1]+'」'));
   const W = S.wSnap || S.w;
   const ok = function(ce, co){ return W[ce+':'+co]===rightTerm(ce, co); };
-  const nN = ['c1','c2','c3'].filter(function(c){ return !(ok(c+'a','B') && ok(c+'b','B')); });
-  item('零线连接（每处 3 分）', 9, nN.length*3, nN.length ? '零线不对：'+nN.map(function(c){ return CABLES[c].n; }).join('、') : '');
-  const nP = [['c1','PE'],['c3','PE'],['pe2','PE']].filter(function(x){ return !(ok(x[0]+'a', x[1]) && ok(x[0]+'b', x[1])); });
-  item('接地线连接（每处 3 分）', 9, nP.length*3, nP.length ? '接地线不对：'+nP.map(function(x){ return CABLES[x[0]].n; }).join('、') : '');
+  const nN = [['c1a','c1b'],['c3a','c3b'],['lmpa']].filter(function(es){ return !es.every(function(e){ return ok(e, 'B'); }); });
+  item('零线连接（每处 3 分）', 9, nN.length*3, nN.length ? '零线不对：'+nN.map(function(es){ return CABLES[cableOf(es[0])].n; }).join('、') : '');
+  const nP = ['c1','c2','c3'].filter(function(c){ return !(ok(c+'a', 'PE') && ok(c+'b', 'PE')); });
+  item('接地线连接（每处 3 分）', 9, nP.length*3, nP.length ? '接地线不对：'+nP.map(function(c){ return CABLES[c].n; }).join('、') : '');
   item('箱门保护线', 4, S.doorPE ? 0 : 4, S.doorPE ? '' : '动力箱门保护线缺了，要补接');
   let wrongBox = 0, color = 0; const per = {};
   Object.keys(W).forEach(function(k){ const ce = k.split(':')[0], co = k.split(':')[1], t = W[k], sp = SPOT[endSpot(ce)];
     if(Object.values(sp.t).indexOf(t)<0) wrongBox++; else if(t!==rightTerm(ce, co)) color++;
-    if(!/\.(n|pe)$/.test(t)) per[t] = (per[t]||0) + 1; });
+    if(!/^(zb|fb|db|mb)\.(n|pe)$/.test(t)) per[t] = (per[t]||0) + 1; });
   const multi = Object.values(per).filter(function(n){ return n>1; }).length;
   item('连接：错接开关箱或断路器', 4, wrongBox ? 4 : 0, wrongBox ? wrongBox+' 根线接错了位置' : '');
   item('连接：颜色、松动、露铜', 4, Math.min(4, color), color ? color+' 根线颜色接错（黄 L1、绿 L2、红 L3、蓝 N、黄绿 PE）' : '');
   item('连接：一个端子压两根以上', 2, Math.min(2, multi), multi ? multi+' 个端子压了两根以上' : '');
-  const snOk = PHS.every(function(p){ return S.mm.sn[p]; }) && S.said[SAY[2]], sgOk = PHS.every(function(p){ return S.mm.sg[p]; });
-  item('检测：短路、断路（万用表）', 2, snOk ? 0 : 2, snOk ? '' : '蜂鸣档，表笔一头零排、一头逐根测三相；说「'+SAY[2]+'」');
-  item('检测：接地（万用表）', 3, sgOk ? 0 : 3, sgOk ? '' : '表笔一头接地排、一头逐根测三相');
-  const megOk = S.meg.open && S.meg.short && Object.keys(S.meg.pairs).length>=3 && S.said[SAY[3]];
-  item('检测：绝缘电阻（兆欧表）', 2, megOk ? 0 : 2, megOk ? '' : '先做开路、短路试验，再两两摇测三相；说「'+SAY[3]+'」');
+  const snOk = PAIRS.every(function(p){ return S.mm.pp[p]; }) && PHS.every(function(p){ return S.mm.sn[p]; }) && S.said[SAY[2]], sgOk = PHS.every(function(p){ return S.mm.sg[p]; });
+  item('检测：短路、断路（万用表）', 2, snOk ? 0 : 2, snOk ? '' : '蜂鸣档在总箱出线端测：相线两两之间、相线对零排；说「'+SAY[2]+'」');
+  item('检测：接地（万用表）', 3, sgOk ? 0 : 3, sgOk ? '' : '相线逐根对接地排测');
+  const megOk = S.meg.open && S.meg.short && PAIRS.every(function(p){ return S.meg.pairs[p]; }) && S.said[SAY[3]];
+  item('检测：绝缘电阻（兆欧表）', 2, megOk ? 0 : 2, megOk ? '' : '拿表时做开路、短路试验，再测 AB、BC、AC 相间绝缘；说「'+SAY[3]+'」');
   item('检测：分析搭设状态', 2, S.said[SAY[4]] ? 0 : 2, S.said[SAY[4]] ? '' : '口述「'+SAY[4]+'」');
-  const tWall = firstAt('wallOn'), apply = S.log.filter(function(e){ return e.k==='say' && e.x===SAY[5]; })[0];
-  item('送电：申请', 2, apply && tWall && apply.t < tWall ? 0 : 2, apply && tWall && apply.t < tWall ? '' : '送电前要报告「'+SAY[5]+'」');
-  const seq = ['wallOn','signOff','qsOn','fmOn','dqOn'].map(function(k){ return firstAt(k); });
-  const seqOk = seq.every(Boolean) && seq.every(function(t, i){ return !i || t > seq[i-1]; }) && (firstAt('zqOn') > firstAt('signOff')) && firstAt('mqOn') > firstAt('fmOn') && firstAt('mqOn') > 0;
-  item('送电：摘牌和顺序', 3, seqOk ? 0 : 3, seqOk ? '' : '墙上电源 → 摘牌 → 总配电箱 → 分配电箱 → 动力/照明开关箱');
+  const tSign = firstAt('signOff'), apply = sayAt(SAY[5]);
+  item('送电：申请', 2, apply && tSign && apply < tSign ? 0 : 2, apply && tSign && apply < tSign ? '' : '摘牌送电前要报告「'+SAY[5]+'」');
+  const seqOk = inc(['signOff','qsOn','zaOn','zqOn','fmOn','dqOn','dsOn','devMOn'].map(function(k){ return firstAt(k); })) && inc(['fmOn','mqOn','msOn','devLOn'].map(function(k){ return firstAt(k); }));
+  item('送电：摘牌和顺序', 3, seqOk ? 0 : 3, seqOk ? '' : '摘牌 → 总开关 → 总箱第一、第二个断路器 → 分配电箱 → 开关箱第一、第二个 → 设备');
   item('功能：电动机正常启动', 4, S.motorRan ? 0 : 4, S.motorRan ? '' : '电动机没转起来');
   item('功能：照明灯点亮', 4, S.lampLit ? 0 : 4, S.lampLit ? '' : '照明灯没亮');
-  const on = firstAt('dqOn'), off = ['dqOff','fmOff','qsOff','wallOff'].map(function(k){ return firstAt(k, on); });
-  const offOk = on && off.every(Boolean) && off.every(function(t, i){ return !i || t > off[i-1]; });
-  item('断电顺序', 3, offOk ? 0 : 3, offOk ? '' : '动力/照明开关箱 → 分配电箱 → 总配电箱 → 墙上电源');
+  const on = firstAt('devMOn');
+  const offOk = on && inc(['devMOff','dsOff','dqOff','fmOff','zqOff','zaOff','qsOff'].map(function(k){ return firstAt(k, on); })) && inc(['devLOff','msOff','mqOff','fmOff'].map(function(k){ return firstAt(k, on); }));
+  item('断电顺序', 3, offOk ? 0 : 3, offOk ? '' : '先停设备 → 开关箱第二个、第一个 → 分配电箱 → 总箱第二个、第一个 → 最后拉总开关');
   const removed = did('lay') && !Object.values(S.laid).some(Boolean) && !Object.keys(S.w).length;
   item('拆除线路', 5, removed ? 0 : 5, removed ? '' : '安装的线路要全部拆除');
   item('整理：放回、清场', 2, S.cleared ? 0 : 2, S.cleared ? '' : '没清场');
+  if(!sayAt(SAY[6])) S.notes.indexOf('接线前没报告「申请停电」')<0 && S.notes.push('接线前没报告「申请停电」');
   const total = g.reduce(function(s, x){ return s + x.got; }, 0), full = g.reduce(function(s, x){ return s + x.full; }, 0);
   return {items:g, total:term ? 0 : total, raw:total, full:full, term:term, pass:!term && total>=80, notes:S.notes.slice()};
 }
-/* ── 练习模式：下一步（k 是 3D 里可点物体的 key；ce/co 是接线时该接的那根芯） ── */
+/* ── 练习模式：下一步 ── */
 function nextWire(){ for(const ce of WIRE_ORDER){ const cab = cableOf(ce); if(!present(cab)) continue;
   for(const co of coreOrder(cab)){ if(S.w[ce+':'+co]!==rightTerm(ce, co)) return {ce:ce, co:co, t:rightTerm(ce, co)}; } } return null; }
+const PT = {L1:'zq.1', L2:'zq.2', L3:'zq.3'};
 function nextStep(){
   const B = ['zb','fb','db','mb'];
-  for(const b of B) if(!S.chk.box[b]) return {t:'查箱：看'+BOXN[b]+'有没有<b>接地铜排</b>、箱门和箱体有没有<b>黄绿软线</b>（点这个箱子）', k:'box-'+b, v:b};
-  if(!S.doorPE) return {t:'动力箱门保护线缺了：选<b>螺丝刀</b>，点动力箱门轴旁的接地螺栓，把黄绿线接上', k:'doorpe', tool:'scr', v:'db'};
-  for(const b of ['zb','db','mb']) if(!S.chk.rcd[b]) return {t:'看'+BOXN[b]+'漏电断路器铭牌上的<b>额定剩余动作电流、动作时间</b>（点漏保）', k:'rcd-'+b, v:b};
-  if(!S.said[SAY[0]]) return {t:'「更多 → 报告」口述「'+SAY[0]+'」（总箱 0.2 s 比开关箱 0.1 s 长，能配合）', k:'#report'};
-  for(const b of B) if(!S.chk.firm[b]) return {t:'晃一晃'+BOXN[b]+'的元器件，查安装是否牢固（点元件）', k:'firm-'+b, v:b};
-  if(!S.qsSeen) return {t:'敷设前：确认<b>总配电箱隔离开关</b>在分闸位置（空手点隔离开关）', k:'qs', v:'zb'};
-  if(!S.sign && !did('lay')) return {t:'总配电箱隔离开关挂「<b>禁止合闸，有人工作</b>」（选这块牌点隔离开关）', k:'qs', tool:'s2', v:'zb'};
-  if(!S.wSnap) for(const r of ['c1','c2','pe2','c3']){ const need = r==='pe2' ? 'pe' : RIGHT_TYPE[r], nm = r==='pe2' ? '那卷单芯黄绿线' : '「'+CTYPES.filter(function(c){ return c.id===need; })[0].n+'」';
-    if(S.laid[r] && r!=='pe2' && S.cab[r]!==need) return {t:CABLES[r].n+'的电缆选错了：先拆掉两头的线，再点地上这根电缆收回', k:'route-'+r, v:'wide'};
+  if(!S.glove && !did('gloveOn')) return {t:'按规范戴上<b>绝缘手套</b>（工具里点「戴手套」）', k:'#glove'};
+  if(!S.mmChk) return {t:'检查万用表：打到<b>蜂鸣档</b>，两表笔短接（点手持窗里的表笔）应该响', k:'#mmchk', tool:'meter'};
+  if(!S.meg.open) return {t:'检查兆欧表：先做<b>开路试验</b>，两夹子分开，点摇把摇，指针到 ∞', k:'#megopen', tool:'meg'};
+  if(!S.meg.short) return {t:'再做<b>短路试验</b>：点夹子把两夹子夹在一起，轻摇，指针到 0', k:'#megshort', tool:'meg'};
+  for(const b of B) if(!S.chk.box[b]) return {t:'查箱：看'+BOXN[b]+'的<b>地排</b>、箱体和箱门之间有没有用<b>黄绿软线</b>连接（点这个箱子）', k:'box-'+b, v:b};
+  if(!S.doorPE) return {t:'动力箱门和箱体之间的保护线缺了：选<b>螺丝刀</b>，点左下角的接地螺栓把黄绿线接上', k:'doorpe', tool:'scr', v:'db'};
+  for(const b of ['db','mb','zb']) if(!S.chk.rcd[b]) return {t:'看'+BOXN[b]+'漏电断路器上的<b>额定剩余动作电流、分断时间</b>（点漏保的铭牌）', k:'rcd-'+b, v:b};
+  if(!S.said[SAY[0]]) return {t:'点「口述」说「'+SAY[0]+'」（总箱 50 mA、开关箱 30 mA，能配合）', k:'#report'};
+  for(const b of B) if(!S.chk.firm[b]) return {t:'检查'+BOXN[b]+'断路器安装是否牢固（点断路器外壳晃一晃）', k:'firm-'+b, v:b};
+  if(!S.said[SAY[6]] && !did('lay')) return {t:'点「口述」：「'+SAY[6]+'」', k:'#report'};
+  if(!S.qsSeen) return {t:'确认<b>总开关</b>在分闸位置（空手点总开关）', k:'qs', v:'zb'};
+  if(!S.sign && !did('lay')) return {t:'总开关挂「<b>禁止合闸，有人工作</b>」（选这块牌点总开关）', k:'qs', tool:'s2', v:'zb'};
+  if(!S.wSnap) for(const r of ['c1','c2','c3']){ const need = RIGHT_TYPE[r], nm = '「'+CTYPES.filter(function(c){ return c.id===need; })[0].n+'」';
+    if(S.laid[r] && S.cab[r]!==need) return {t:CABLES[r].n+'的电缆选错了：先拆掉两头的线，再点地上这根电缆收回', k:'route-'+r, v:'wide'};
     if(S.laid[r]) continue;
-    if(S.hold!==need) return {t:'敷设'+CABLES[r].n+'：先点地上的电缆盘拿'+nm+'（看剪开的线头有几芯、什么颜色）', k:'coil-'+need, v:'coils'};
+    if(S.hold!==need) return {t:'敷设'+CABLES[r].n+'：先点地上的电缆盘拿'+nm+'电缆（看剪开的线头有几芯、什么颜色）', k:'coil-'+need, v:'coils'};
     return {t:'点地上「'+CABLES[r].n+'」的黄色虚线，把电缆敷设过去', k:'route-'+r, v:'wide'}; }
-  if(!S.said[SAY[1]]) return {t:'口述「'+SAY[1]+'」', k:'#report'};
-  if(!S.wSnap){ const nw = nextWire(); if(nw) return {t:'接线（先接地、再接零、再接相）：'+CABLES[cableOf(nw.ce)].n+'的<b>'+CORE_NAME[nw.co]+'线</b>接到'+BOXN[SPOT[endSpot(nw.ce)].box]+'的端子（选螺丝刀点端子，再选这根芯）', k:'t-'+nw.t, tool:'scr', ce:nw.ce, co:nw.co, v:SPOT[endSpot(nw.ce)].box}; }
-  if(!PHS.every(function(p){ return S.mm.sn[p]; })) { const p = PHS.filter(function(p){ return !S.mm.sn[p]; })[0]; return {t:'万用表打<b>蜂鸣档</b>：表笔一头放总箱零排，一头测'+p+'（不响＝没短路）', k:'t-zb.n', tool:'meter', mm:['zb.n', 'zq.'+p.slice(1)], v:'zbt'}; }
-  if(!PHS.every(function(p){ return S.mm.sg[p]; })) { const p = PHS.filter(function(p){ return !S.mm.sg[p]; })[0]; return {t:'表笔一头放总箱<b>接地排</b>，一头测'+p+'（不响＝没接地）', k:'t-zb.pe', tool:'meter', mm:['zb.pe', 'zq.'+p.slice(1)], v:'zbt'}; }
-  if(!S.said[SAY[2]]) return {t:'口述「'+SAY[2]+'」', k:'#report'};
-  if(!S.meg.open) return {t:'兆欧表先做<b>开路试验</b>：两夹子分开，摇半圈指针到 ∞（手持窗里点「开路试验」后摇）', k:'#megopen', tool:'meg'};
-  if(!S.meg.short) return {t:'再做<b>短路试验</b>：两夹子夹一起，轻摇指针到 0', k:'#megshort', tool:'meg'};
-  if(Object.keys(S.meg.pairs).length < 3) return {t:'两两摇测三相绝缘：黄绿、黄红、绿红（点两根相线端子夹上夹子，再摇）', k:'#megpair', tool:'meg', v:'zbt'};
-  if(!S.said[SAY[3]]) return {t:'口述「'+SAY[3]+'」', k:'#report'};
-  if(!S.said[SAY[4]]) return {t:'根据检测数据，口述「'+SAY[4]+'」', k:'#report'};
-  if(!S.glove && !did('wallOn')) return {t:'送电前戴上<b>绝缘手套</b>', k:'#glove'};
-  if(!S.said[SAY[5]]) return {t:'口述「'+SAY[5]+'」', k:'#report'};
-  const ON = [['wall','先合<b>墙上电源开关</b>','wall'],['signOff','摘下总箱「禁止合闸，有人工作」牌（空手点牌）','zb'],['qs','合<b>总配电箱隔离开关</b>','zb'],['zq','合总配电箱<b>出线断路器</b>','zb'],
-    ['fm','合<b>分配电箱总开关</b>','fb'],['fd','合分配电箱<b>动力回路</b>','fb'],['fl','合分配电箱<b>照明回路</b>','fb'],['dq','合<b>动力开关箱</b>漏保，看电动机转不转','db'],['mq','合<b>照明开关箱</b>漏保，看灯亮不亮','mb']];
-  if(!S.motorRan || !S.lampLit) for(const s of ON){ if(s[0]==='signOff'){ if(S.sign) return {t:'送电：'+s[1], k:'sign', tool:'hand', v:s[2]}; continue; } if(!S[s[0]]) return {t:'送电：'+s[1], k:'b-'+s[0], v:s[2]}; }
-  const OFF = [['dq','断<b>动力开关箱</b>','db'],['mq','断<b>照明开关箱</b>','mb'],['fd','断分配电箱动力回路','fb'],['fl','断分配电箱照明回路','fb'],['fm','断<b>分配电箱总开关</b>','fb'],['zq','断总配电箱出线断路器','zb'],['qs','断<b>总配电箱隔离开关</b>','zb'],['wall','最后断<b>墙上电源</b>','wall']];
-  for(const s of OFF) if(S[s[0]]) return {t:'断电：'+s[1], k:'b-'+s[0], v:s[2]};
-  if(S.glove) return {t:'断完电，摘下绝缘手套', k:'#glove'};
+  if(!S.said[SAY[1]]) return {t:'点「口述」：「'+SAY[1]+'」', k:'#report'};
+  if(!S.wSnap){ const nw = nextWire(); if(nw) return {t:'接线（先地线、再零线、再相线）：'+CABLES[cableOf(nw.ce)].n+'的<b>'+CORE_NAME[nw.co]+'线</b>接到'+BOXN[SPOT[endSpot(nw.ce)].box]+'（选螺丝刀点端子，再选这根芯）', k:'t-'+nw.t, tool:'scr', ce:nw.ce, co:nw.co, v:SPOT[endSpot(nw.ce)].box}; }
+  if(!S.wSnap){
+    const pp = PAIRS.filter(function(p){ return !S.mm.pp[p]; })[0]; if(pp) return {t:'万用表蜂鸣档，在总箱第二个断路器出线端测相线<b>两两之间</b>：'+pp.replace(/L1/g,'A').replace(/L2/g,'B').replace(/L3/g,'C')+' 相（不响＝没短路）', k:'t-'+PT[pp.slice(0,2)], tool:'meter', mm:[PT[pp.slice(0,2)], PT[pp.slice(2)]], v:'zbt'};
+    const pn = PHS.filter(function(p){ return !S.mm.sn[p]; })[0]; if(pn) return {t:'表笔一头放<b>零排</b>，一头测 '+pn+'（不响＝相线和零线没短路）', k:'t-zb.n', tool:'meter', mm:['zb.n', PT[pn]], v:'zbt'};
+    const pg = PHS.filter(function(p){ return !S.mm.sg[p]; })[0]; if(pg) return {t:'表笔一头放<b>地排</b>，一头测 '+pg+'（不响＝没接地）', k:'t-zb.pe', tool:'meter', mm:['zb.pe', PT[pg]], v:'zbt'};
+    if(!S.said[SAY[2]]) return {t:'点「口述」：「'+SAY[2]+'」', k:'#report'};
+    if(PAIRS.some(function(p){ return !S.meg.pairs[p]; })) return {t:'兆欧表测相间绝缘：AB、BC、AC（点两根相线端子夹上夹子，再点摇把）', k:'#megpair', tool:'meg', v:'zbt'};
+    if(!S.said[SAY[3]]) return {t:'点「口述」：「'+SAY[3]+'」', k:'#report'};
+    if(!S.said[SAY[4]]) return {t:'根据检测数据，点「口述」：「'+SAY[4]+'」', k:'#report'};
+    if(!S.said[SAY[5]]) return {t:'点「口述」：「'+SAY[5]+'」', k:'#report'}; }
+  const ON = [['qs','合<b>总开关</b>','zb'],['za','合总配电箱<b>第一个</b>断路器','zb'],['zq','合总配电箱<b>第二个</b>断路器','zb'],['fm','合分配电箱<b>第一个</b>（总断路器）','fb'],['fd','合分配电箱<b>第二个</b>','fb'],['fl','合分配电箱<b>第三个</b>','fb'],
+    ['dq','合动力开关箱<b>第一个</b>断路器','db'],['ds','合动力开关箱<b>第二个</b>断路器','db'],['mq','合照明开关箱<b>第一个</b>断路器','mb'],['ms','合照明开关箱<b>第二个</b>断路器','mb'],['devM','按电动机的<b>开</b>按钮，看电机转不转','motor','mot-on'],['devL','打开<b>照明灯开关</b>，看灯亮不亮','lamp','b-devL']];
+  if(!S.motorRan || !S.lampLit){ if(S.sign) return {t:'送电：摘下「禁止合闸，有人工作」牌（空手点牌）', k:'sign', tool:'hand', v:'zb'};
+    for(const s of ON) if(!S[s[0]]) return {t:'送电：'+s[1], k:s[3] || 'b-'+s[0], v:s[2]}; }
+  const OFF = [['devM','先停设备：按电动机的<b>停</b>按钮','motor','mot-off'],['devL','关<b>照明灯开关</b>','lamp','b-devL'],['ms','断照明开关箱<b>第二个</b>断路器','mb'],['mq','断照明开关箱<b>第一个</b>','mb'],['ds','断动力开关箱<b>第二个</b>','db'],['dq','断动力开关箱<b>第一个</b>','db'],
+    ['fl','断分配电箱<b>第三个</b>','fb'],['fd','断分配电箱<b>第二个</b>','fb'],['fm','断分配电箱<b>第一个</b>','fb'],['zq','断总配电箱<b>第二个</b>','zb'],['za','断总配电箱<b>第一个</b>','zb'],['qs','最后拉<b>总开关</b>','zb']];
+  for(const s of OFF) if(S[s[0]]) return {t:'断电：'+s[1], k:s[3] || 'b-'+s[0], v:s[2]};
   const w = Object.keys(S.w)[0]; if(w){ const ce = w.split(':')[0]; return {t:'拆除线路：选<b>螺丝刀</b>，点'+BOXN[SPOT[endSpot(ce)].box]+'上接着的线头拆下', k:'t-'+S.w[w], tool:'scr', ce:ce, co:w.split(':')[1], v:SPOT[endSpot(ce)].box}; }
-  const r = ['c1','c2','c3','pe2'].filter(function(r){ return S.laid[r]; })[0]; if(r) return {t:'收回'+CABLES[r].n+'（点地上这根电缆）', k:'route-'+r, v:'wide'};
+  const r = ['c1','c2','c3'].filter(function(r){ return S.laid[r]; })[0]; if(r) return {t:'收回'+CABLES[r].n+'（点地上这根电缆）', k:'route-'+r, v:'wide'};
   if(!S.cleared) return {t:'「更多 → 清场」：电缆、工器具放回指定位置', k:'#clear'};
+  if(!S.said[SAY[7]]) return {t:'点「口述」：「'+SAY[7]+'」', k:'#report'};
   return {t:'全部做完。点「<b>交卷</b>」看成绩', k:'#submit'};
 }
+function sayOf(st){ const m = (st.t || '').match(/「([^」]+)」/g); if(!m) return null; const x = m[m.length-1].slice(1, -1); return SAY.indexOf(x)>=0 ? x : null; }
 /*__CORE_END__*/
+
 
 
 
@@ -823,17 +833,17 @@ const WCOL = [0xe8c21a, 0x1f9a4a, 0xd8321e, 0x1c5fc4];
 { const g = BOX.zb, P = BOXPOS.zb;
   ZBM.lamp = lamp(g, -42, 130, 0xe0281c); ZBM.lamp.position.z += 1.5;
   rbox(7.5, 7.5, 0.8, 0.3, M(0xf1c40f), -32, 130, 1.9, g); const sv = grp(-32, 130, 2.4, g); rbox(1.6, 5, 1.2, 0.5, M(0xd42a1e), 0, 0, 0.6, sv);
-  [-16, -2, 12, 26].forEach(function(x, i){ meter(g, x, 130, 11, i ? MV.A6 : MV.V, i ? function(){ return S.zLive ? 0.12 : 0; } : function(){ return S.wall ? 380/450 : 0; }); });
+  [-16, -2, 12, 26].forEach(function(x, i){ meter(g, x, 130, 11, i ? MV.A6 : MV.V, i ? function(){ return S.zLive ? 0.12 : 0; } : function(){ return S.qs ? 380/450 : 0; }); });
   box(15, 19, 4, M(0xf2f2ee), -38, 98, 3, g); const em = ctex(256, 160, function(c, W, H){ c.fillStyle = '#e9ecef'; c.fillRect(0, 0, W, H); c.fillStyle = '#222'; c.fillRect(30, 26, 196, 44); c.fillStyle = '#9fae8f'; c.fillRect(34, 30, 188, 36); c.fillStyle = '#333'; c.font = '600 20px Arial'; c.textAlign = 'center'; c.fillText('kWh  DTS', W/2, 112); });
   plane(13, 8, em, -38, 101, 5.1, g, true);
   mccb(g, 'zsp', -24, 98, 2, 1.3, {box:'zb', amp:'32A'});
   const tq = mccb(g, 'qs', -2, 98, 3, 1.75, {box:'zb', amp:'250A'});                                    /* 隔离开关 */
-  const ts1 = mccb(g, 'zs1', 26, 98, 3, 1.6, {box:'zb', amp:'100A', rcd:true, ma:'100mA', t:'0.1s'});
+  const ts1 = mccb(g, 'za', 26, 98, 3, 1.6, {box:'zb', amp:'100A'});                                     /* 第一个断路器 */
   const ts2 = mccb(g, 'zs2', -30, 58, 3, 1.55, {box:'zb', amp:'63A', rcd:true, ma:'100mA', t:'0.1s'});
-  const tz = mccb(g, 'zq', -2, 58, 3, 1.75, {box:'zb', amp:'160A', rcd:true, ma:'200mA', t:'0.2s'});   /* 出线漏保（接分配电箱） */
+  const tz = mccb(g, 'zq', -2, 58, 3, 1.75, {box:'zb', amp:'100A', rcd:true, ma:'50mA', t:'<0.1s'});   /* 出线漏保（接分配电箱） */
   const ts3 = mccb(g, 'zs3', 27, 58, 3, 1.5, {box:'zb', amp:'63A', rcd:true, ma:'100mA', t:'0.1s'});
-  [0,1,2].forEach(function(i){ hardWire(g, tq['bot'+i], tz['top'+i], WCOL[i], 4.5 + i*1.1, 0.6); hardWire(g, tq['top'+i], ts1['top'+i], WCOL[i], 3 + i*1.4, 0.5); });
-  [0,1,2].forEach(function(i){ hardWire(g, tq['bot'+i], ts2['top'+i], WCOL[i], 1 + i*1.1, 0.5); hardWire(g, tq['bot'+i], ts3['top'+i], WCOL[i], 8 + i*1.1, 0.5); });
+  [0,1,2].forEach(function(i){ hardWire(g, tq['bot'+i], ts1['top'+i], WCOL[i], 1 + i*1.1, 0.6); hardWire(g, ts1['bot'+i], tz['top'+i], WCOL[i], 4.5 + i*1.1, 0.6); });
+  [0,1,2].forEach(function(i){ hardWire(g, tq['bot'+i], ts2['top'+i], WCOL[i], 7 + i*1.1, 0.5); });
   grommets(g, -40, 33, 6, 5); grommets(g, 6, 33, 6, 5);
   bar(g, -28, 18, 7, M(0xd8b86a, {metalness:0.7, roughness:0.35})); bar(g, 28, 18, 7, M(0xd8b86a, {metalness:0.7, roughness:0.35}));
   txt('PE', 3, 2, -40, 22, 2.6, g, {color:'#1f7a2a'}); txt('N', 2.4, 2, 16, 22, 2.6, g, {color:'#1c5fc4'});
@@ -851,14 +861,14 @@ const WCOL = [0xe8c21a, 0x1f9a4a, 0xd8321e, 0x1c5fc4];
   mccb(g, 'fs1', 6, 135, 2, 1.15, {box:'fb', amp:'40A'}); mccb(g, 'fs2', 18, 135, 2, 1.15, {box:'fb', amp:'40A'});
   box(2.4, 26, 1.4, M(0xd8b86a, {metalness:0.7, roughness:0.35}), 29, 136, 2.2, g); for(let i=0;i<8;i++) zcyl(0.5, 0.6, STEEL, 29, 125 + i*3, 2.9, g, 6);
   zcyl(1.4, 0.4, M(0x1c5fc4), 29, 152, 1.6, g, 16); txt('N', 1.8, 1.8, 29, 152, 2.1, g, {color:'#ffffff'});
-  const td = mccb(g, 'fd', -21, 86, 4, 1.25, {box:'fb', amp:'100A', rcd:true, ma:'100mA', t:'0.15s'});
-  const tl = mccb(g, 'fl', 1, 86, 2, 1.25, {box:'fb', amp:'63A', rcd:true, ma:'100mA', t:'0.15s'});
-  const ts = mccb(g, 'fsp', 21, 86, 3, 1.2, {box:'fb', amp:'100A', rcd:true, ma:'100mA', t:'0.15s'});
+  const td = mccb(g, 'fd', -20, 86, 3, 1.35, {box:'fb', amp:'63A'});
+  const tl = mccb(g, 'fl', 1, 86, 2, 1.35, {box:'fb', amp:'32A'});
+  const ts = mccb(g, 'fsp', 21, 86, 3, 1.3, {box:'fb', amp:'63A'});
   [0,1,2].forEach(function(i){ hardWire(g, tm['bot'+i], td['top'+i], WCOL[i], 1 + i*1.1, 0.5); hardWire(g, tm['bot'+i], ts['top'+i], WCOL[i], 8 + i*1.1, 0.5); });
   hardWire(g, tm.bot0, tl.top0, WCOL[2], 5, 0.5);
   grommets(g, -26, 112, 4, 4.5); grommets(g, -26, 152, 4, 4.5); grommets(g, -27, 62, 4, 4.5); grommets(g, -6, 62, 3, 4.5); grommets(g, 14, 62, 3, 4.5); grommets(g, -22, 24, 7, 5);
   bar(g, 18, 8, 6, M(0xd8b86a, {metalness:0.7, roughness:0.35})); txt('PE', 3, 2, 7, 12, 2.6, g, {color:'#1f7a2a'});
-  regT('fb', 'fb', {'fm.1':tm.top0, 'fm.2':tm.top1, 'fm.3':tm.top2, 'fd.1':td.bot0, 'fd.2':td.bot1, 'fd.3':td.bot2, 'fd.n':td.bot3, 'fl.l':tl.bot0, 'fl.n':tl.bot1, 'fb.n':[29, 136], 'fb.pe':[18, 8]});
+  regT('fb', 'fb', {'fm.1':tm.top0, 'fm.2':tm.top1, 'fm.3':tm.top2, 'fd.1':td.bot0, 'fd.2':td.bot1, 'fd.3':td.bot2, 'fl.l':tl.bot0, 'fl.n':tl.bot1, 'fb.n':[29, 136], 'fb.pe':[18, 8]});
   const c = new THREE.CatmullRomCurve3([new THREE.Vector3(22, 8, 2.6), new THREE.Vector3(30, 4, 5), new THREE.Vector3(33, 2, 2)]); g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 12, 0.35, 6), M(0x86b52a)));
 }
 /* ── 动力开关箱、照明开关箱：小板；左边接地排 + 门保护线（动力箱的缺了＝考点），右下零排 ── */
@@ -873,18 +883,17 @@ function smallBox(id, brk){ const g = BOX[id], P = BOXPOS[id];
   const c = new THREE.CatmullRomCurve3([new THREE.Vector3(-24, 15, 2.8), new THREE.Vector3(-34, 18, 6), new THREE.Vector3(-35, 6, 6), new THREE.Vector3(-27, 5, 2.6)]);
   const loop = new THREE.Mesh(new THREE.TubeGeometry(c, 16, 0.4, 6), M(0xe8c21a)); g.add(loop); if(id==='db') VIS.doorPE = loop;
   return brk(g, P); }
-smallBox('db', function(g, P){ const s = mccb(g, 'dsp', -10, 39, 3, 1.2, {box:'db', amp:'40A'});
-  const t = mccb(g, 'dq', 15, 33, 4, 1.15, {box:'db', amp:'40A', rcd:true, ma:'30mA', t:'0.1s'});
-  regT('db', 'db', {'dq.1':t.top0, 'dq.2':t.top1, 'dq.3':t.top2, 'dq.n':t.top3, 'dq.o1':t.bot0, 'dq.o2':t.bot1, 'dq.o3':t.bot2, 'db.pe':[-24, 21], 'db.n':[21, 20]}); });
-smallBox('mb', function(g, P){ mccb(g, 'msp', -10, 39, 2, 1.2, {box:'mb', amp:'16A'});
-  const t = mccb(g, 'mq', 13, 33, 2, 1.25, {box:'mb', amp:'32A', rcd:true, ma:'30mA', t:'0.1s'});
-  regT('mb', 'mb', {'mq.l':t.top0, 'mq.n':t.top1, 'mq.ol':t.bot0, 'mq.on':t.bot1, 'mb.pe':[-24, 21], 'mb.n':[21, 20]}); });
+smallBox('db', function(g, P){ const t2 = mccb(g, 'ds', -10, 39, 3, 1.2, {box:'db', amp:'40A'});              /* 第二个：出线接电动机 */
+  const t = mccb(g, 'dq', 15, 33, 4, 1.15, {box:'db', amp:'40A', rcd:true, ma:'30mA', t:'<0.1s'});                      /* 第一个：漏保，进线 */
+  [0,1,2].forEach(function(i){ hardWire(g, t['bot'+i], t2['top'+i], WCOL[i], 2 + i*1.2, 0.45); });
+  regT('db', 'db', {'dq.1':t.top0, 'dq.2':t.top1, 'dq.3':t.top2, 'ds.o1':t2.bot0, 'ds.o2':t2.bot1, 'ds.o3':t2.bot2, 'db.pe':[-24, 21], 'db.n':[21, 20]}); });
+smallBox('mb', function(g, P){ const t2 = mccb(g, 'ms', -10, 39, 2, 1.2, {box:'mb', amp:'16A'});
+  const t = mccb(g, 'mq', 13, 33, 2, 1.25, {box:'mb', amp:'32A', rcd:true, ma:'30mA', t:'<0.1s'});
+  hardWire(g, t.bot0, t2.top0, WCOL[2], 2, 0.45); hardWire(g, t.bot1, t2.top1, WCOL[3], 3.2, 0.45);
+  regT('mb', 'mb', {'mq.l':t.top0, 'mq.n':t.top1, 'ms.ol':t2.bot0, 'ms.on':t2.bot1, 'mb.pe':[-24, 21], 'mb.n':[21, 20]}); });
 
-/* ── 墙上电源开关（进线已经接到总配电箱隔离开关上口，出厂接好） ── */
-{ const g = grp(-200, 150, -258);
-  shadow(rbox(30, 40, 12, 1, M(0xd9dcdf, {metalness:0.3, roughness:0.45}), 0, 0, 6, g)); rbox(26, 36, 0.6, 0.6, M(0xc9ccd0), 0, 0, 12.2, g);
-  mccb(g, 'wall', 0, 2, 3, 1.0, {box:'wall', amp:'250A'}); txt('总电源', 10, 3, 0, 15, 12.6, g, {color:'#333'});
-  const c = new THREE.CatmullRomCurve3([new THREE.Vector3(-200, 130, -252), new THREE.Vector3(-200, 60, -250), new THREE.Vector3(-170, 2, -200), new THREE.Vector3(-130, 2, -100), new THREE.Vector3(-110, 30, -84), new THREE.Vector3(-108, 150, -82)]);
+/* ── 总配电箱进线：从供电箱来的电缆，出厂接在总开关上口（从板子背后上来） ── */
+{ const c = new THREE.CatmullRomCurve3([new THREE.Vector3(-220, 1.5, -200), new THREE.Vector3(-150, 1.5, -130), new THREE.Vector3(-112, 1.5, -96), new THREE.Vector3(-108, 20, -88), new THREE.Vector3(-106, 132, -86), new THREE.Vector3(-104, 138, -82)]);
   scene.add(shadow(new THREE.Mesh(new THREE.TubeGeometry(c, 60, 1.3, 10), M(0x18191b, {roughness:0.6})))); }
 /* ── 电动机（照视频：小三相电机，电源线出厂接好，另一头甩在动力箱下面）+ 照明灯（三脚架工作灯） ── */
 const DEV = {};
@@ -903,7 +912,13 @@ const DEV = {};
   const np = ctex(256, 128, function(c, W, H){ c.fillStyle = '#d9dcdf'; c.fillRect(0, 0, W, H); c.fillStyle = '#222'; c.font = '700 22px Arial'; c.textAlign = 'center'; c.fillText('三相异步电动机', W/2, 30);
     c.font = '500 17px Arial'; c.fillText('Y-80M1-2  0.75kW  380V', W/2, 62); c.fillText('1.8A  2830r/min  Y接', W/2, 88); c.fillText('IP44  B级  50Hz', W/2, 112); });
   const pl = plane(8, 4, np, 0, 15.5 + 10.9, 0, g); pl.rotation.x = -Math.PI/2; pl.position.set(-2, 25.9, 3.2); pl.rotation.set(-1.1, 0, 0);
-  pickAll(g, 'motor'); DEV.motor = g; }
+  pickAll(g, 'motor'); DEV.motor = g;
+  /* 电动机的开、停按钮盒（视频：按「开」电机转，按「停」电机停）：立在电机旁边 */
+  const bx = grp(26, 0, 6, g); bx.rotation.y = 0.35; shadow(box(2.4, 34, 2.4, M(0x55595f, {metalness:0.5}), 0, 17, -2, bx));
+  shadow(rbox(9, 15, 7, 1, M(0xd9dcdf, {roughness:0.5}), 0, 40, 0, bx));
+  const face = grp(0, 40, 3.5, bx); DEV.btnOn = button(face, 0, 3, 0x1f9a4a, 'mot-on'); DEV.btnOff = button(face, 0, -3, 0xd8231c, 'mot-off');
+  txt('开', 2, 2, 3.2, 3, 0.2, face, {color:'#1f7a2a'}); txt('停', 2, 2, 3.2, -3, 0.2, face, {color:'#c0262d'});
+  pad(6, 5, 4, 'mot-on', 0, 3, 1.5, face); pad(6, 5, 4, 'mot-off', 0, -3, 1.5, face); }
 /* 照明灯：三脚架 + LED 投光灯（黄壳、散热片、U 形支架） */
 { const g = grp(232, 0, 5); g.rotation.y = -0.5; const K = M(0x2a2c30, {metalness:0.5, roughness:0.4});
   [0, 2.1, 4.2].forEach(function(a){ const l = cyl(0.8, 112, K, Math.sin(a)*15, 53, Math.cos(a)*15, g, 8); l.rotation.set(-Math.cos(a)*0.27, 0, Math.sin(a)*0.27); cyl(1.2, 2, M(0x111111), Math.sin(a)*30, 1, Math.cos(a)*30, g, 10); });
@@ -917,7 +932,10 @@ const DEV = {};
   for(let r=0;r<3;r++) for(let c=0;c<5;c++) zcyl(1.2, 0.3, M(0xfafafa, {roughness:0.2}), -8 + c*4, -4 + r*4, 3.7, hd, 14);
   DEV.light = new THREE.PointLight(0xfff0c8, 0, 400, 1.6); DEV.light.position.set(0, 0, 20); hd.add(DEV.light);
   const gl = cyl(1, 2, M(0x1b1b1b), 0, -11, 0, hd, 12);
-  pickAll(g, 'lamp'); DEV.lamp = g; }
+  pickAll(g, 'lamp'); DEV.lamp = g;
+  /* 照明灯开关：卡在支架上的翘板开关盒 */
+  const sw = grp(0, 92, 2.2, g); shadow(rbox(7, 9, 4, 0.8, M(0xeeeeea), 0, 0, 1.5, sw)); const kn = grp(0, 0, 3.6, sw); rbox(3.4, 5, 1.4, 0.5, M(0xf6f6f2), 0, 0, 0.3, kn);
+  zcyl(0.4, 0.3, M(0xd8231c), 0, 1.6, 1.1, kn, 10); kn.userData.spd = 12; kn.userData.rock = true; ROT2.devL = kn; pick(pad(8, 10, 6, 'b-devL', 0, 0, 2, sw), 'b-devL'); }
 /* 电动机、灯的电源线：出厂接在设备上，另一头甩到开关箱下面（接线在开关箱里接） */
 function floorCurve(a, b, mid){ return new THREE.CatmullRomCurve3([a].concat(mid || [], [b])); }
 /* ── 地上：三盘电缆 + 两盘干扰电缆 + 一卷黄绿接地线（点一盘拿起来，再点地上的线路位置敷设） ── */
@@ -925,8 +943,8 @@ const CORE_COL = {Y:0xe8c21a, G:0x1f9a4a, R:0xd8321e, B:0x1c5fc4, L:0xd8321e};
 const PETEX = ctex(64, 16, function(c, W, H){ c.fillStyle = '#e8c21a'; c.fillRect(0, 0, W, H); c.fillStyle = '#1f9a4a'; for(let x=-H;x<W;x+=16){ c.beginPath(); c.moveTo(x, H); c.lineTo(x+8, 0); c.lineTo(x+16, 0); c.lineTo(x+8, H); c.fill(); } });
 PETEX.wrapS = PETEX.wrapT = THREE.RepeatWrapping; PETEX.repeat.set(10, 1);
 function coreMat(co){ return co==='PE' ? new THREE.MeshStandardMaterial({map:PETEX, roughness:0.45}) : M(CORE_COL[co], {roughness:0.45}); }
-const COILP = {k5:[-150, 95], k4:[-115, 95], k3:[-80, 95], x2:[-45, 95], x4p:[-10, 95], pe:[25, 95]};
-const COILCORES = {k5:['Y','G','R','B','PE'], k4:['Y','G','R','B'], k3:['L','B','PE'], x2:['L','B'], x4p:['Y','G','R','PE'], pe:['PE']};
+const COILP = {k5:[-150, 95], x4b:[-115, 95], k3:[-80, 95], k4:[-45, 95], x2:[-10, 95], pe:[25, 95]};
+const COILCORES = {k5:['Y','G','R','B','PE'], k4:['Y','G','R','PE'], k3:['L','B','PE'], x2:['L','B'], x4b:['Y','G','R','B'], pe:['PE']};
 Object.keys(COILP).forEach(function(id){ const p = COILP[id], g = grp(p[0], 0, p[1]); ITEM['coil-'+id] = g;
   const cs = COILCORES[id], r = id==='pe' ? 0.5 : 0.9 + cs.length*0.08;
   const sheath = id==='pe' ? coreMat('PE') : M(0x18191b, {roughness:0.65});
@@ -940,10 +958,9 @@ Object.keys(COILP).forEach(function(id){ const p = COILP[id], g = grp(p[0], 0, p
 const ROUTES = {
   c1:{a:'zb', ag:[6, 33], b:'fb', bg:[-21.5, 152], path:[[-90, -55], [-25, -55]]},
   c2:{a:'fb', ag:[-22.5, 62], b:'db', bg:[1, 52], path:[[-15, -40], [40, -10], [79, -15]]},
-  pe2:{a:'fb', ag:[8, 24], b:'db', bg:[-8, 8], path:[[-12, -26], [30, 6], [70, 6], [82, -8]]},
   c3:{a:'fb', ag:[-1.5, 62], b:'mb', bg:[1, 52], path:[[-2, -36], [30, 22], [140, 22], [164, -8]]},
-  mot:{a:'motor', b:'db', bg:[14.5, 8], path:[[95, 10]]},
-  lmp:{a:'lamp', b:'mb', bg:[14.5, 8], path:[[200, 2]]}
+  mot:{a:'motor', b:'db', bg:[-3.5, 8], path:[[92, 10]]},
+  lmp:{a:'lamp', b:'mb', bg:[-3.5, 8], path:[[200, 2]]}
 };
 function gWorld(box, gp){ const P = BOXPOS[box]; return new THREE.Vector3(P.x + gp[0], P.y + gp[1], P.z + 1.5); }
 function routeCurve(r){ const R = ROUTES[r], pts = [];
@@ -952,11 +969,12 @@ function routeCurve(r){ const R = ROUTES[r], pts = [];
   R.path.forEach(function(p){ pts.push(new THREE.Vector3(p[0], 1.5, p[1])); });
   const B = gWorld(R.b, R.bg), bz2 = BOXPOS[R.b].z; pts.push(new THREE.Vector3(B.x, 1.5, bz2 + 14), new THREE.Vector3(B.x, 1.5, bz2 - 2), new THREE.Vector3(B.x, 8, bz2 - 7), new THREE.Vector3(B.x, B.y - 6, bz2 - 6), new THREE.Vector3(B.x, B.y, bz2 - 3), B);
   return new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.2); }
+const ROUTEPAD = {};   /* 地上虚线的点击块：铺好以后藏起来（不然点旁边那条会点到它） */
 const DASH = new THREE.LineDashedMaterial({color:0xf2b705, dashSize:6, gapSize:4});
-['c1','c2','pe2','c3'].forEach(function(r){ const pts = routeCurve(r).getPoints(80).filter(function(p){ return p.y < 3; });
+['c1','c2','c3'].forEach(function(r){ const pts = routeCurve(r).getPoints(80).filter(function(p){ return p.y < 3; });
   const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(function(p){ return new THREE.Vector3(p.x, 0.7, p.z); })), DASH); l.computeLineDistances(); scene.add(l); VIS['ghost-'+r] = l;
   for(let i=0;i<pts.length-1;i+=3){ const a = pts[i], b = pts[Math.min(pts.length-1, i+3)], m = a.clone().add(b).multiplyScalar(0.5), len = a.distanceTo(b) + 2;
-    const pd = pad(len, 2, 10, 'route-'+r, m.x, 1, m.z, scene); pd.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x); } });
+    const pd = pad(len, 2, 10, 'route-'+r, m.x, 1, m.z, scene); pd.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x); (ROUTEPAD[r] = ROUTEPAD[r] || []).push(pd); } });
 /* 电缆实体（敷设了才有）和每一芯（接上了就从线孔连到端子，没接就甩在线孔外面） */
 const CAB = {};
 function sheathR(cab){ const n = coresOf(cab).length; return n>1 ? 0.8 + n*0.09 : 0.45; }
@@ -985,9 +1003,13 @@ const SHEETS = [];
 function mkPlier(g){ const R = M(0xd8231c, {roughness:0.5});
   [-1, 1].forEach(function(s){ const h = grp(0, 0.8, 0, g); h.rotation.y = s*0.12; rbox(1.6, 1.2, 12, 0.5, R, s*1.3, 0, 5, h); box(1.2, 1.0, 6, STEEL, s*0.5, 0, -3.5, h); }); cyl(0.9, 1.6, STEEL, 0, 0.8, -0.5, g, 12); }
 /* 接地电阻测试仪（ZC-8 摇表样：黄色木箱 + 摇把 + 三根接地钎） */
-function mkERT(g){ shadow(rbox(15, 11, 17, 1, M(0xc9932e, {roughness:0.6}), 0, 5.5, 0, g)); rbox(11, 0.5, 8, 0.4, M(0x111111), 0, 11.1, -2, g);
-  [-4, 0, 4].forEach(function(x){ cyl(0.9, 1.4, M(0x111111), x, 11.6, 4.8, g, 16); }); const h = grp(7.6, 6, 2, g); box(0.7, 6, 0.9, STEEL, 2.4, -2.8, 0, h); cyl(0.7, 3, M(0x111111), 3.6, -5.6, 0, h, 10).rotation.z = Math.PI/2;
-  [-6, -2, 2].forEach(function(z){ const s = cyl(0.4, 22, STEEL, 12, 1, z, g, 8); s.rotation.z = Math.PI/2; }); }
+function mkERT(g){ shadow(rbox(17, 7, 13, 1.2, M(0xe8c21a, {roughness:0.45}), 0, 3.5, 0, g)); rbox(15, 1, 11, 0.8, M(0x3a3d42, {roughness:0.5}), 0, 7.2, 0, g);
+  const lcd = ctex(256, 128, function(c, W, H){ c.fillStyle = '#9fb08c'; c.fillRect(0, 0, W, H); c.fillStyle = '#1d2418'; c.font = '700 64px monospace'; c.textAlign = 'right'; c.fillText('0.00', W - 40, 86); c.font = '600 26px Arial'; c.fillText('Ω', W - 10, 86); });
+  const l = plane(7, 3.5, lcd, -2.5, 7.75, -1.8, g, true); l.rotation.x = -Math.PI/2;
+  const kn = cyl(1.8, 1.2, M(0x1b1b1b), 4.2, 8.2, -1.8, g, 20); box(0.5, 0.4, 2.6, M(0xffffff), 4.2, 8.9, -2.6, g);
+  [['E',0x18191b],['ES',0x18191b],['S',0xe8c21a],['H',0xc8202a]].forEach(function(q, i){ cyl(0.75, 1.4, M(q[1]), -5 + i*3.4, 8.3, 3.4, g, 14); });
+  [[-12, 0, 0xc8202a, 3.2], [-12, 9, 0xe8c21a, 2.6], [-12, -9, 0x18191b, 2.2]].forEach(function(r){ const t = new THREE.Mesh(new THREE.TorusGeometry(r[3], 0.7, 8, 22), M(r[2], {roughness:0.5})); t.rotation.x = Math.PI/2; t.position.set(r[0] - 4, 0.8, r[1]); g.add(t); });
+  [-4, 4].forEach(function(z){ const sp = cyl(0.35, 20, STEEL, 16, 0.6, z + 10, g, 8); sp.rotation.z = Math.PI/2; box(3, 1.4, 1.4, M(0xc8202a), 6, 0.7, z + 10, g); }); }
 /* 货架：四层钢架（摆在左边，配电箱都在右边） */
 { const g = grp(-240, 0, 60); g.rotation.y = 0.75; const gm = M(0xb9bec4, {metalness:0.6, roughness:0.4});
   [-52, 52].forEach(function(x){ [-20, 20].forEach(function(z){ shadow(box(3, 160, 3, gm, x, 80, z, g)); }); });
@@ -995,7 +1017,7 @@ function mkERT(g){ shadow(rbox(15, 11, 17, 1, M(0xc9932e, {roughness:0.6}), 0, 5
   const put = function(id, lv, x, z, fn, ry){ const it = itemG(id, g, x, LV[lv]+0.8, z, ry); fn(it); pickAll(it, 'shelf-'+id); return it; };
   put('glove', 0, -34, 0, function(it){ const q = grp(0, 1.6, 0, it); q.rotation.x = -Math.PI/2; mkGloveModel(q); q.scale.setScalar(0.85); }, 0.2);
   put('ert', 0, 0, 0, mkERT, 0.1); put('xclamp', 0, 32, 0, mkClamp, -0.1);
-  put('scr', 1, -38, 2, mkScrewdriver, 0.1); put('plier', 1, -16, 2, mkPlier, 0.4); put('wrench', 1, 6, 2, mkWrench, 0.3); put('xhv', 1, 30, 6, mkHV, Math.PI/2+0.05);
+  put('scr', 1, -38, 2, mkScrewdriver, 0.1); put('plier', 1, -16, 2, mkPlier, 0.4); put('xwrench', 1, 6, 2, mkWrench, 0.3); put('xhv', 1, 30, 6, mkHV, Math.PI/2+0.05);
   put('meter', 2, -34, 0, function(it){ const q = grp(0, 1.8, 0, it); q.rotation.x = -Math.PI/2; VC_SHELF_LCD = mkVC(q).lcdT; }, 0.1); put('meg', 2, -4, 0, mkMegger, 0);
   put('xir', 2, 30, 0, function(it){ const q = grp(0, 13.4, 0, it); mkIR302(q); q.rotation.y = -Math.PI/2; }, 0);
   [['s2', -26, 's2'], ['xs3', 26, 's3']].forEach(function(a){ put(a[0], 3, a[1], 0, function(it){ mkSign(it, a[2]); }, 0); });
@@ -1010,10 +1032,10 @@ function mkERT(g){ shadow(rbox(15, 11, 17, 1, M(0xc9932e, {roughness:0.6}), 0, 5
 function setLamp(m, on){ m.material.emissiveIntensity = on ? 2.2 : 0; m.material.color.setHex(on ? m.userData.base : 0x5a2a26); }
 let lastWire = '';
 function sync(){
-  BRKS.forEach(function(k){ const h = ROT2[k]; if(!h) return; if(h.userData.knob) ease(h, 'rz', S[k] ? -Math.PI/2 : 0); else ease(h, 'py', h.userData.y0 + (S[k] ? h.userData.dy : -h.userData.dy)); });
-  S.zLive = liveNow(); setLamp(ZBM.lamp, S.wall && S.qs);
+  BRKS.forEach(function(k){ const h = ROT2[k]; if(!h) return; if(h.userData.knob) ease(h, 'rz', S[k] ? -Math.PI/2 : 0); else if(h.userData.rock) ease(h, 'rx', S[k] ? -0.28 : 0.28); else ease(h, 'py', h.userData.y0 + (S[k] ? h.userData.dy : -h.userData.dy)); });
+  S.zLive = liveNow(); setLamp(ZBM.lamp, S.qs);
   VIS.sign.visible = S.sign; VIS.doorPE.visible = S.doorPE;
-  ['c1','c2','pe2','c3'].forEach(function(r){ VIS['ghost-'+r].visible = !S.laid[r]; });
+  ['c1','c2','c3'].forEach(function(r){ VIS['ghost-'+r].visible = !S.laid[r]; ROUTEPAD[r].forEach(function(p){ p.visible = !S.laid[r] || !S.hold; }); });
   Object.keys(COILP).forEach(function(id){ const it = ITEM['coil-'+id]; const used = S.holdUsed && S.holdUsed[id]; it.visible = !used; it.position.y = S.hold===id ? 6 : 0; });
   const sig = JSON.stringify([S.laid, S.w, S.cab]); if(sig!==lastWire){ lastWire = sig; rebuildCables(); }
   DEV.lens.material.emissiveIntensity = S.lOn ? 2.4 : 0; DEV.light.intensity = S.lOn ? 30000 : 0;
@@ -1037,7 +1059,9 @@ function hpad(w, h, d, key, x, y, z, par){ return hpick(box(w, h, d, HIDE, x, y,
 const HI = {};
 { let g = grp(0, 0, 0, HS); HI.vc = mkVC(g); hpad(8.6, 9, 1.5, 'vc-dial', VC_DIAL.x, VC_DIAL.y+0.3, 4.4, g);
   Object.keys(VC_JACK).forEach(function(k){ hpad(1.5, 1.5, 3, 'vc-j-'+k, VC_JACK[k][0], VC_JACK[k][1], 4.5, g); });
-  g.visible = false; HI.vc.cam = {p:[0, -0.5, 46], t:[0, -0.5, 0]};
+  { const pr = grp(0, -13.5, 3, g); [[-2.2, 0xc8202a, 0.5], [2.2, 0x18191b, -0.5]].forEach(function(q){ const pb = grp(q[0], 0, 0, pr); pb.rotation.z = q[2]; cyl(0.45, 6, M(q[1], {roughness:0.45}), 0, -3, 0, pb, 12); cyl(0.15, 2, STEEL, 0, 0.9, 0, pb, 8); });
+    hpad(9, 8, 3, 'vc-short', 0, -15, 3, g); }
+  g.visible = false; HI.vc.cam = {p:[0, -3, 52], t:[0, -3, 0]};
   g = grp(0, 0, 0, HS); HI.meg = mkMegHand(g); hpad(5, 10, 5, 'meg-crank', 11.5, -6, 4, g); hpad(11, 5, 3, 'meg-clip', 0, -11, 13, g);
   g.visible = false; HI.meg.cam = {p:[10, 5, 72], t:[1, -3, 4]}; }
 function showHand(inst){
@@ -1071,9 +1095,8 @@ function nodeOf(key){ const m = key && key.match(/^t-(.+)$/); return m ? {t:m[1]
 /* 停电时的连通关系（并查集）：电缆每一芯两头相连；合着的开关上下口相连；出厂接好的线 */
 function nets(){ const P = {}; const f = function(x){ while(P[x] && P[x]!==x) x = P[x]; return x; }, u = function(a, b){ const ra = f(a), rb = f(b); if(ra!==rb) P[ra] = rb; };
   Object.keys(CABLES).forEach(function(cab){ if(!present(cab) || !CABLES[cab].b) return; coresOf(cab).forEach(function(co){ const ta = S.w[cab+'a:'+co], tb = S.w[cab+'b:'+co]; if(ta && tb) u(ta, tb); }); });
-  u('fb.n', 'fd.n'); u('fb.n', 'fl.n');                                                     /* 分箱漏保的 N 极出厂接好 */
-  const br = function(on, a, b){ if(on) a.forEach(function(t, i){ u(t, b[i]); }); };
-  br(S.fm && S.fd, ['fm.1','fm.2','fm.3'], ['fd.1','fd.2','fd.3']); br(S.fm && S.fl, ['fm.1'], ['fl.l']); br(S.dq, ['dq.1','dq.2','dq.3'], ['dq.o1','dq.o2','dq.o3']); br(S.mq, ['mq.l','mq.n'], ['mq.ol','mq.on']);
+  u('fb.n', 'fl.n');                                                                       /* 分箱照明回路的 N 极出厂接零排 */
+  brkList().forEach(function(b){ if(b[0]) b[1].forEach(function(t, i){ u(t, b[2][i]); }); });
   return f; }
 function mmVolt(a, b){ if(!a || !b || !liveNow()) return 0; const T = solve(), ph = function(t){ return PHS.filter(function(p){ return T[t] && T[t].has(p); })[0]; }, nz = function(t){ return T[t] && (T[t].has('N') || T[t].has('PE')); };
   const pa = ph(a.t), pb = ph(b.t); if(pa && pb) return pa===pb ? 0 : 380; if(pa || pb){ return nz(pa ? b.t : a.t) ? 220 : 6; } return 0; }
@@ -1166,6 +1189,7 @@ function handUp(k){
   if(k!=='vc-dial') feel();
   if(k==='vc-dial') return;
   const m = k.match(/^vc-j-(.+)$/); if(m){ if(m[1]!=='COM'){ MMS.red = m[1]; mmSync(); } return; }
+  if(k==='vc-short'){ if(VC_POS[MMS.pos][0]==='DIO' && MMS.red==='VΩ'){ const off = beepOn(); setTimeout(off, 500); redraw(HI.vc.lcdT, {on:true, txt:'0.00', beep:true}); setTimeout(mmSync, 600); doAct('mmCheck'); } else showMsg('先把旋钮打到<b>蜂鸣档</b>（二极管/蜂鸣那一格），表笔插 COM 和 VΩ 孔'); return; }
   if(k==='meg-crank') return megCrank();
   if(k==='meg-clip'){ MEGS.join = !MEGS.join; if(MEGS.join) megHideClips(); megClipSync(); showMsg(MEGS.join ? '两个夹子夹在一起（短路试验），点摇把轻摇' : '夹子分开了'); return; }
 }
@@ -1190,7 +1214,6 @@ const VIEWS = {
   fb:{n:'分配电箱', c:[-5,123,-80], W:76, H:172, d:[0,0.05,1]},
   db:{n:'动力箱', c:[85,100,-40], W:68, H:66, d:[0,0.08,1]},
   mb:{n:'照明箱', c:[170,100,-40], W:68, H:66, d:[0,0.08,1]},
-  wall:{n:'墙上电源', c:[-200,150,-258], W:50, H:52, d:[0.1,0.05,1]},
   motor:{n:'电动机', c:[85,22,45], W:60, H:50, d:[0,0.4,1]},
   lamp:{n:'照明灯', c:[225,110,5], W:80, H:120, d:[-0.3,0.15,1]},
   zbt:{n:'总箱下部', c:[-110,8,-80], W:112, H:60, d:[0,0.12,1], hide:1},
@@ -1221,7 +1244,7 @@ document.getElementById('b-fs').onclick = function(){ const d = document; if(d.f
 document.addEventListener('fullscreenchange', function(){ setTimeout(resize, 200); });
 /* 退回按钮：推近到某块面板 / 柜内时出现 */
 const backvEl = document.getElementById('b-backv'), hintEl = document.getElementById('hintbar');
-const CLOSE_VIEWS = {zbt:1, zb:1, fb:1, db:1, mb:1, wall:1, motor:1, lamp:1, coils:1, zoom:1};
+const CLOSE_VIEWS = {zbt:1, zb:1, fb:1, db:1, mb:1, motor:1, lamp:1, coils:1, zoom:1};
 const zoomEl = document.getElementById('b-zoom');
 zoomEl.onclick = function(){ camera.zoom = camera.zoom > 1 ? 1 : 2.2; camera.updateProjectionMatrix(); zoomEl.classList.toggle('on', camera.zoom > 1); dirty = true; };
 backvEl.onclick = function(){ view('wide'); };
@@ -1244,7 +1267,7 @@ function ringBlocked(){ const b = RING.userData.base, key = RING.userData.key; c
   const h = ringRay.intersectObjects(scene.children, true).filter(function(q){ const o = q.object; return o.isMesh && o!==RING && shown(o) && o.material!==HIDE && !o.material.transparent; })[0];   /* 合并后的柜体、隔板也算遮挡 */
   return !!(h && h.distance < L - 4 && h.object.userData.key!==key); }
 /* 12-04 他说误触：看不见的放大点击块互相盖住（高压验电器长杆最严重）→ 先认看得见的零件，没点中才用点击块 */
-function pickHit(){ const hs = ray.intersectObjects(picks, false).filter(function(h){ return shown(h.object); });
+function pickHit(){ const hs = ray.intersectObjects(picks, false).filter(function(h){ return shown(h.object) && !(S.hold && h.object.userData.dyn); });   /* 拿着电缆盘时，已经铺好的电缆不挡地上的虚线 */
   const vis = hs.filter(function(h){ return h.object.material!==HIDE; })[0], pad = hs[0];
   if(pad && pad.object.userData.loose){ const nl = hs.filter(function(h){ return !h.object.userData.loose; })[0]; if(nl) return nl; }   /* 外框大点击块让位给里面真正的零件/开关 */   /* 只有货架上放大的点击块让位；柜子上的控件本来就靠点击块 */
   return pad; }
@@ -1355,7 +1378,7 @@ function hint(){
       else { h += ' · 齐了'; const b = document.getElementById(PHASE==='wear' ? 'b-seat' : 'b-gogo'); if(b) b.classList.add('hl'); } }
   } else if(S.started && S.mode==='practice' && !S.done){ const s = nextStep(); show = true;
     h = '下一步：'+s.t+' <b>（点这里带我去）</b>'; RING.visible = false;
-    if(s.k[0]==='#'){ const map = {'#glove':'b-tool', '#report':'b-report', '#submit':'b-more', '#clear':'b-more'}; const b = document.getElementById(map[s.k] || ''); if(b) b.classList.add('hl'); }
+    if(s.k[0]==='#'){ const map = {'#glove':'b-tool', '#report':'b-report', '#submit':'b-more', '#clear':'b-more', '#mmchk':'b-tool', '#megopen':'b-tool', '#megshort':'b-tool', '#megpair':'b-tool'}; const b = document.getElementById(map[s.k] || ''); if(b) b.classList.add('hl'); }
     else { const m = KEYM[s.k] || (/^coil-/.test(s.k) ? ITEM[s.k] : null); if(m) ringOn(s.k, m); }
     if(s.tool && tool!==s.tool && s.tool!=='hand'){ const b = document.getElementById('b-tool'); if(b) b.classList.add('hl'); }
     if(S.term) h = '<span style="color:#c0392b">考试会判终止：'+S.term+'</span> · '+h;
@@ -1370,11 +1393,11 @@ function doAct(k, a, b, c){
   return r;
 }
 /* 端子叫什么（接线菜单标题用） */
-const TPRE = {zq:'总配电箱出线断路器 下口', fm:'分配电箱总开关 上口', fd:'分配电箱动力回路 下口', fl:'分配电箱照明回路 下口', dq:'动力开关箱漏保', mq:'照明开关箱漏保'};
+const TPRE = {zq:'总配电箱第二个断路器 出线', fm:'分配电箱总断路器 进线', fd:'分配电箱三相断路器 出线', fl:'分配电箱照明回路 出线', dq:'动力开关箱第一个断路器', ds:'动力开关箱第二个断路器', mq:'照明开关箱第一个断路器', ms:'照明开关箱第二个断路器'};
 function tName(t){ const m = t.match(/^(\w+)\.(\w+)$/), bx = {zb:'总配电箱', fb:'分配电箱', db:'动力开关箱', mb:'照明开关箱'};
   if(bx[m[1]]) return bx[m[1]]+(m[2]==='n' ? ' 零排（N）' : ' 接地排（PE）');
   const pole = {1:'第 1 极', 2:'第 2 极', 3:'第 3 极', n:'N 极', l:'相线极', o1:'下口第 1 极', o2:'下口第 2 极', o3:'下口第 3 极', ol:'下口相线极', on:'下口 N 极'}[m[2]];
-  let pre = TPRE[m[1]]; if(m[1]==='dq' || m[1]==='mq') pre += /^o/.test(m[2]) ? '' : ' 上口';
+  let pre = TPRE[m[1]]; if(m[1]==='dq' || m[1]==='mq') pre += ' 进线';
   return pre+' '+pole; }
 const CSS_COL = {Y:'#e8c21a', G:'#1f9a4a', R:'#d8321e', B:'#1c5fc4', L:'#d8321e', PE:'linear-gradient(135deg,#e8c21a 0 40%,#1f9a4a 40% 60%,#e8c21a 60%)'};
 /* 螺丝刀点端子：选这里接哪一芯（这个箱子里甩着的线头），或者拆下已经接着的 */
@@ -1409,7 +1432,9 @@ function onTap(key){
   if((m = key.match(/^firm-(.+)$/))){ wobble(HITO); return doAct('shake', m[1]); }
   if(key==='qs' || key==='b-qs'){ if(tool==='s2') return S.sign ? doAct('qsCheck') : doAct('sign'); if(key==='qs') return doAct('qsCheck'); }
   if(key==='sign') return doAct('sign');
-  if((m = key.match(/^b-(.+)$/)) && BRKS.indexOf(m[1])>=0){ if(!S.glove && !S[m[1]]) S.notes.push('没戴绝缘手套操作开关'); return doAct('tog', m[1]); }
+  if((m = key.match(/^b-(.+)$/)) && BRKS.indexOf(m[1])>=0){ return doAct('tog', m[1]); }
+  if(key==='mot-on'){ pressFx(DEV.btnOn); return S.devM ? showMsg('电动机已经在转') : doAct('tog', 'devM'); }
+  if(key==='mot-off'){ pressFx(DEV.btnOff); return S.devM ? doAct('tog', 'devM') : showMsg('电动机没在转'); }
   if(key==='motor' || key==='lamp') return view(key);
 }
 function wobble(o){ if(!o) return; let g = o; while(g.parent && g.parent.parent && !BOX[Object.keys(BOX).filter(function(k){ return BOX[k]===g.parent; })[0]]) g = g.parent; const x0 = g.position.x;
@@ -1420,7 +1445,6 @@ function farZoom(key){
   const m = HITO && HITO.userData.key===key ? HITO : KEYM[key]; if(!m) return false;
   const p = new THREE.Vector3(); m.getWorldPosition(p); if(camera.position.distanceTo(p) < 260) return false;
   let best = null, bd = 1e9; Object.keys(BOXPOS).forEach(function(b){ const P = BOXPOS[b], d = Math.hypot(P.x - p.x, P.z - p.z); if(d < bd){ bd = d; best = b; } });
-  if(p.z < -200) best = 'wall';
   view(best); showMsg('拉近了，再点一次操作'); return true; }
 
 /* 弹出菜单 */
@@ -1432,13 +1456,13 @@ function menu(html, btns, sticky){
 function close(){ ov.classList.remove('show'); hint(); }
 function startMenu(){
   menu('<h3>K33-01 施工现场临时用电 <small style="font-weight:400;color:#5b6470">'+VER+'</small></h3><p style="margin:0 0 6px">四个箱子：总配电箱 → 分配电箱 → 动力开关箱（接电动机）、照明开关箱（接照明灯）。照新讲义流程和评分表，场景照考场照片和老师视频。</p>'+
-    '<p class="st" style="font-size:12.5px;color:#5b6470">电缆按你说的：总→分三相五线、分→动力三相四线、分→照明三线。动力箱单独配一根黄绿接地线、漏保参数、各个开关的位置是推测的。</p>',
+    '<p class="st" style="font-size:12.5px;color:#5b6470">流程照培训视频：总→分 五芯、分→动力 四芯（黄绿红 + 黄绿）、分→照明 三芯；开关箱两个断路器串联。动力箱门保护线缺失是照讲义加的故障。</p>',
     [['练习（每一步有提示）', function(){ flowMenu('practice'); }, 'go'], ['考试（没提示，最后出成绩）', function(){ flowMenu('exam'); }]], true);
 }
 const SEGS = {insp:['快速：直接从查箱开始', function(){ return true; }],
   wire:['只练：敷设电缆、接线', function(st){ return /^coil-|^route-/.test(st.k) && !S.wSnap; }],
-  test:['只练：万用表、兆欧表检测', function(st){ return st.tool==='meter'; }],
-  send:['只练：送电、断电', function(st){ return st.k==='#glove' && !did('wallOn'); }],
+  test:['只练：万用表、兆欧表检测', function(st){ return st.tool==='meter' && !!st.mm; }],
+  send:['只练：送电、断电', function(st){ return st.k==='#report' && sayOf(st)===SAY[5]; }],
   rm:['只练：拆除、清场', function(st){ return /^t-/.test(st.k) && S.wSnap && !liveNow() && st.tool==='scr'; }]};
 function flowMenu(mode){
   const L = [['完整流程（从穿戴、拿工具开始）', function(){ begin(mode); }, 'go'], [SEGS.insp[0], function(){ beginSeg(mode, 'insp'); }]];
@@ -1448,12 +1472,12 @@ function flowMenu(mode){
 /* 分段练：程序照提示自动做前面的步骤（跟 node 自测同一套） */
 function autoStep(s){ const k = s.k; let m;
   if((m = k.match(/^box-(.+)/))) return act('checkBox', m[1]); if(k==='doorpe') return act('doorPE'); if((m = k.match(/^rcd-(.+)/))) return act('readRcd', m[1]);
-  if(k==='#report') return act('report', SAY.filter(function(x){ return !S.said[x]; })[0]); if((m = k.match(/^firm-(.+)/))) return act('shake', m[1]);
+  if(k==='#report') return act('report', sayOf(s)); if(k==='#mmchk') return act('mmCheck'); if(k==='mot-on' || k==='mot-off') return act('tog', 'devM'); if((m = k.match(/^firm-(.+)/))) return act('shake', m[1]);
   if((m = k.match(/^coil-(.+)/))) return act('hold', m[1]); if(k==='qs' && s.tool==='s2') return act('sign'); if(k==='qs') return act('qsCheck');
   if((m = k.match(/^route-(.+)/))) return S.laid[m[1]] ? act('unlay', m[1]) : act('lay', m[1]);
   if(s.mm) return act('mmTest', s.mm[0], s.mm[1]);
   if(k.startsWith('t-')) return S.w[s.ce+':'+s.co]===k.slice(2) && S.wSnap ? act('disconnect', s.ce, s.co) : act('connect', s.ce, s.co, k.slice(2));
-  if(k==='#megopen') return act('megOpen'); if(k==='#megshort') return act('megShort'); if(k==='#megpair') return act('megPair', ['L1L2','L1L3','L2L3'][Object.keys(S.meg.pairs).length]);
+  if(k==='#megopen') return act('megOpen'); if(k==='#megshort') return act('megShort'); if(k==='#megpair') return act('megPair', PAIRS.filter(function(p){ return !S.meg.pairs[p]; })[0]);
   if(k==='#glove') return act('glove'); if((m = k.match(/^b-(.+)/))) return act('tog', m[1]); if(k==='sign') return act('sign'); if(k==='#clear') return act('clear'); }
 function beginSeg(mode, seg){
   begin(mode); wornList.push('hat'); ITEM['w-hat'].visible = false; S.worn = {hat:true, suit:true, shoe:true};
@@ -1493,7 +1517,7 @@ function zoomTo(key){ const m = KEYM[key]; if(!m) return; const p = new THREE.Ve
   const w = 16, th = Math.tan(THREE.MathUtils.degToRad(camera.fov/2)), d = new THREE.Vector3(0, 0.06, 1).normalize(), dist = Math.max(w/2/(th*camera.aspect), w*0.6/th) + 4;
   tween = {p0:camera.position.clone(), t0:controls.target.clone(), p1:p.clone().addScaledVector(d, dist), t1:p.clone(), s:performance.now()}; curView = 'zoom'; floatLayout(); }
 function reportMenu(){
-  const L = SAY.concat(['线路已送电，可以接线','设备外壳不用接地']);
+  const L = SAY.concat(['线路已送电，可以接线']);
   menu('<h3>口述 / 报告</h3>', shuffleKeep(L).map(function(t){ return [t, function(){ close(); doAct('report', t); }]; }).concat([['取消', close, 'c']]));
 }
 function shuffleKeep(a){ return a; }
@@ -1576,10 +1600,11 @@ function nextAction(){
   const st = nextStep(); if(st.k==='#submit') return {done:true, t:st.t};
   if(st.k==='#megopen') return MEGS.join ? {hand:'meg-clip', tool:'meg'} : {hand:'meg-crank', tool:'meg'};
   if(st.k==='#megshort') return MEGS.join ? {hand:'meg-crank', tool:'meg'} : {hand:'meg-clip', tool:'meg'};
-  if(st.k==='#megpair'){ const P = ['L1L2','L1L3','L2L3'].filter(function(p){ return !S.meg.pairs[p]; })[0], T = {L1:'zq.1', L2:'zq.2', L3:'zq.3'};
+  if(st.k==='#megpair'){ const P = PAIRS.filter(function(p){ return !S.meg.pairs[p]; })[0], T = {L1:'zq.1', L2:'zq.2', L3:'zq.3'};
     if(MEGS.join) return {hand:'meg-clip', tool:'meg'};
     const want = [T[P.slice(0,2)], T[P.slice(2)]]; if(!MEGS.l || MEGS.l.key!=='t-'+want[0]) return {key:'t-'+want[0], tool:'meg', v:'zbt', clip:'l'};
     if(!MEGS.e || MEGS.e.key!=='t-'+want[1]) return {key:'t-'+want[1], tool:'meg', v:'zbt', clip:'e'}; return {hand:'meg-crank', tool:'meg'}; }
+  if(st.k==='#mmchk'){ if(VC_POS[MMS.pos][0]!=='DIO') return {dial:'DIO', tool:'meter'}; return {hand:'vc-short', tool:'meter'}; }
   if(st.mm){ if(VC_POS[MMS.pos][0]!=='DIO') return {dial:'DIO', tool:'meter'}; return {key:'t-'+(MMS.next==='r' ? st.mm[0] : st.mm[1]), tool:'meter', v:st.v}; }
   if(st.k[0]==='#') return {btn:st.k==='#glove' ? 't-glove' : 'b-'+st.k.slice(1), t:st.t};
   return {key:st.k, tool:st.tool, v:st.v, t:st.t, ce:st.ce, co:st.co};
@@ -1589,7 +1614,7 @@ window.__T = {probe:function(k){ const m = KEYM[k]; if(!m) return 'nokey'; const
   view:function(k){ view(k, true); }, dialTo:function(mode){ const i = VC_POS.findIndex(function(p){ return p[0]===mode; }); MMS.pos = i; mmSync(); },
   wireOpt:function(ce, co){ const bs = Array.from(menuEl.querySelectorAll('.mb')); const want = CABLES[cableOf(ce)].n+' · '+CORE_NAME[co]+'线'; const b = bs.filter(function(x){ return x.textContent===want; })[0]; if(!b) return false; b.click(); return true; },
   begin:begin, beginSeg:beginSeg, sync:sync, act:doAct, finish:finish, view2:function(k){ view(k, true); }, tap:function(k){ HITO = KEYM[k]; onTap(k); },
-  nextSay:function(){ return SAY.filter(function(x){ return !S.said[x]; })[0]; }, wireLabel:function(ce, co){ return S.w[ce+':'+co] ? '拆下 '+CABLES[cableOf(ce)].n+' · '+CORE_NAME[co] : CABLES[cableOf(ce)].n+' · '+CORE_NAME[co]+'线'; },
+  nextSay:function(){ return sayOf(nextStep()); }, wireLabel:function(ce, co){ return S.w[ce+':'+co] ? '拆下 '+CABLES[cableOf(ce)].n+' · '+CORE_NAME[co] : CABLES[cableOf(ce)].n+' · '+CORE_NAME[co]+'线'; },
   say:function(){ const t = SAY.filter(function(x){ return !S.said[x]; })[0]; doAct('report', t); return t; }, VIEWS:Object.keys(VIEWS), BAKED:BAKED};
 </script>
 </body>
