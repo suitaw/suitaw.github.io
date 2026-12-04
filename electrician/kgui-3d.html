@@ -146,7 +146,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{
 <script type="module">
 import * as THREE from 'three';
 /* 12-04 他要能看出是哪个版本：改完一版就把这里 +1，跟 k3-3d.html 链接的 ?v= 一起改 */
-const VER = 'v14 · 12-04';
+const VER = 'v15 · 12-04';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -615,7 +615,11 @@ function stepMov(dt){ let moving = false;
   const w2 = new THREE.Mesh(new THREE.PlaneGeometry(960, 320), wm); w2.position.set(-300, 160, 0); w2.rotation.y = Math.PI/2; scene.add(w2);
   const sk = new THREE.Mesh(new THREE.PlaneGeometry(960, 9), M(0xa8352a)); sk.position.set(0, 4.5, -259.8); scene.add(sk);
   const sk2 = new THREE.Mesh(new THREE.PlaneGeometry(960, 9), M(0xa8352a)); sk2.position.set(-299.8, 4.5, 0); sk2.rotation.y = Math.PI/2; scene.add(sk2);
-  pick(box(300, 0.5, 120, HIDE, 0, 0.3, 75), 'floor'); }
+  pick(box(252, 0.5, 92, HIDE, 0, 0.3, 65), 'floor');   /* 12-04 他说放围栏的位置跟点的位置对不上：点击区就是围栏范围 */
+  const pts = [[-125,20],[-125,110],[125,110],[125,20]].map(function(p){ return new THREE.Vector3(p[0], 0.6, p[1]); });
+  const gl = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({color:0xf2b705, dashSize:8, gapSize:5}));
+  gl.computeLineDistances(); gl.visible = false; scene.add(gl); VIS.fenceGhost = gl;
+  const gp = box(250, 0.4, 90, new THREE.MeshBasicMaterial({color:0xf2b705, transparent:true, opacity:0.12, depthWrite:false}), 0, 0.4, 65); gp.visible = false; VIS.fenceGhostFill = gp; }
 
 /* ── 柜体 ── 门板圆角、门缝发暗、右边铰链 + 黑色圆门锁、顶部名牌条、底座百叶、四角吊环 */
 const CABX = {in:-61, cap:0, out:61}, CABN = {in:['进线柜','01'], cap:['电容柜','02'], out:['出线柜','03']};
@@ -976,6 +980,8 @@ const FENCE = grp(0, 0, 0);
     c.fillStyle = '#2b2b2b'; c.beginPath(); c.arc(W/2, 100, 18, 0, 7); c.fill(); c.fillRect(W/2-14, 120, 28, 70);
     c.strokeStyle = '#d81e1e'; c.lineWidth = 20; c.beginPath(); c.moveTo(W/2-71, 69); c.lineTo(W/2+71, 211); c.stroke();
     c.fillStyle = '#d81e1e'; c.fillRect(0, 270, W, 110); c.fillStyle = '#fff'; c.font = '700 60px '+FONT; c.textAlign = 'center'; c.fillText('禁止入内', W/2, 345); });
+  FENCE.traverse(function(o){ if(o.isMesh && !o.userData.key) pick(o, 'fence'); });
+  const fp = box(250, 96, 8, HIDE, 0, 48, 110, FENCE); pick(fp, 'fence'); KEYM.fence = fp;   /* 拆围栏：整排都能点 */
   const sg = grp(31, 78, 111.6, FENCE); const sp = shadow(plane(18, 21.4, s1, 0, 0, 0.22, sg)); box(18, 21.4, 0.25, M(0xffffff), 0, 0, 0, sg); pick(sp, 'fence'); VIS.sign1 = sg; }
 /* ══ 仪表模型（照考场实物：shicao/img/c_实物数字表.jpg VICTOR VC9205、c_实物测温仪.jpg VICTOR 302B、c_实物验电笔.jpg、c_手套.jpg）
    货架上摆一份、手持窗里一份，用同一个造型函数。单位 cm。 ══ */
@@ -1236,6 +1242,7 @@ function sync(){
   ['pe','a','b','c','n'].forEach(function(k){ const c = GNDCLAMP[k]; if(S.gnd[k] && !c.visible){ c.position.z -= 10; } c.visible = S.gnd[k]; if(k!=='pe') ease(c, 'pz', k==='n' ? -52.6 : -45.5); else ease(c, 'pz', -55); });
   gndCables();
   FENCE.visible = S.fence; VIS.sign1.visible = S.sign1; VIS.sign2.visible = S.sign2;
+  VIS.fenceGhost.visible = VIS.fenceGhostFill.visible = !S.fence && typeof tool!=='undefined' && tool==='fence';
   const sm = S.sim, R = ROT.sim; ease(R['sim-acb'], 'rz', sm.acb ? 0 : -Math.PI/2); ease(R['sim-capMain'], 'rz', sm.capMain ? 0 : -Math.PI/2); ease(R['sim-capSel'], 'rz', sm.capSel==='stop' ? -Math.PI/2 : 0);   /* 12-04 他说开关跟灯对不上：统一竖＝通、横＝断 */
   for(let i=0;i<5;i++) ease(R['sim-out-'+i], 'rz', sm.out[i] ? 0 : -Math.PI/2);
   const simOn = {'sim-acb':sm.acb, 'sim-capMain':sm.capMain, 'sim-capSel':sm.capSel!=='stop'}; for(let i=0;i<5;i++) simOn['sim-out-'+i] = sm.out[i];
@@ -1583,7 +1590,7 @@ function toolSheet(){
   psheet.querySelectorAll('.g button').forEach(function(b){ b.onclick = function(){ let t = b.dataset.t; psheet.hidden = true;
     if(t==='glove') return doAct('glove');                                                  /* 点一下戴上、再点摘下（不弹窗） */
     if(t===tool && t!=='hand'){ t = 'hand'; }                                              /* 12-04 他要：再点一次当前工具＝放下 */
-    tool = t; TORCH.on = t==='torch'; torchSync(); showHand(t==='meter' ? 'vc' : null); if(t!=='ir'){ LASER.visible = false; } trayRender(); hint(); }; });
+    tool = t; TORCH.on = t==='torch'; torchSync(); sync(); showHand(t==='meter' ? 'vc' : null); if(t!=='ir'){ LASER.visible = false; } trayRender(); hint(); }; });
   document.getElementById('t-close').onclick = function(){ psheet.hidden = true; };
   psheet.hidden = false;
 }
