@@ -22,8 +22,6 @@ button:active{background:#d3e0f2;transform:scale(.93)}
 button:disabled{opacity:.4}
 button.on{background:var(--blue);border-color:var(--blue);color:#fff}
 .top button{padding:5px 8px;font-size:13px}
-#views{display:flex;gap:4px;overflow-x:auto;max-width:100%;scrollbar-width:none}
-#views::-webkit-scrollbar{display:none}
 .bot{position:fixed;left:0;right:0;bottom:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom));
   background:var(--card);border-top:1px solid var(--line);backdrop-filter:blur(6px);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #info{min-height:60px;max-height:30vh;overflow:auto;font-size:13.5px;margin-bottom:8px}
@@ -71,6 +69,31 @@ button.on{background:var(--blue);border-color:var(--blue);color:#fff}
   pointer-events:none;opacity:0;transition:opacity .2s;max-width:86vw;text-align:center;z-index:6}
 #toast.show{opacity:1}
 #toast.bad{background:rgba(170,30,30,.95)}
+
+/* 12-04 改版：按钮收起来，3D 区域占满；消息浮层、提示细条、放大窗、退回按钮 */
+.bot{padding:6px 10px calc(6px + env(safe-area-inset-bottom))}
+.row{gap:8px}.row button{padding:8px 12px;font-size:15px}
+#b-tool{display:inline-flex;align-items:center;gap:5px}#b-tool svg{width:20px;height:20px}
+#b-tool.on{background:#dbe8fb;border-color:var(--blue);color:var(--ink)}
+#vmenu{position:fixed;right:10px;top:calc(48px + env(safe-area-inset-top));z-index:7;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;box-shadow:0 6px 20px rgba(0,0,0,.15)}
+#vmenu[hidden]{display:none}#vmenu button{text-align:left;padding:8px 14px;font-size:15px}
+#msg{position:fixed;left:10px;right:10px;top:calc(52px + env(safe-area-inset-top));z-index:4;pointer-events:none;opacity:0;transition:opacity .25s;
+  background:rgba(255,255,255,.95);border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+#msg.show{opacity:1}#msg.bad{border-color:#e3a0a0;background:#fff3f2}#msg b{color:var(--blue)}#msg .warn{color:#c0392b;font-weight:700}
+#hintbar{position:fixed;left:10px;right:10px;z-index:3;background:#fff4e0;border:1px solid #f0c27a;border-left:4px solid #e08a00;border-radius:8px;padding:6px 10px;font-size:13.5px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 10px rgba(0,0,0,.1)}
+#hintbar[hidden]{display:none}#hintbar b{color:#a35a00}#hintbar.open{white-space:normal}
+#b-backv{position:fixed;left:10px;z-index:3;padding:8px 14px;font-size:15px;box-shadow:0 3px 10px rgba(0,0,0,.15)}
+#b-backv[hidden]{display:none}
+#pins{position:fixed;inset:0;pointer-events:none;z-index:2}
+.pin{position:absolute;border:2px solid #fff;border-radius:8px;box-shadow:0 3px 12px rgba(0,0,0,.35);pointer-events:auto;outline:1px solid rgba(0,0,0,.25)}
+.pin small{position:absolute;left:4px;top:2px;font-size:11px;background:rgba(255,255,255,.85);border-radius:4px;padding:0 4px;color:#333}
+.pin button{position:absolute;right:-8px;top:-8px;width:26px;height:26px;padding:0;border-radius:50%;font-size:14px;line-height:1;background:#fff}
+#psheet{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;border-radius:14px 14px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px rgba(0,0,0,.18)}
+#psheet[hidden]{display:none}#psheet .g{display:flex;flex-wrap:wrap;gap:8px}
+#psheet .g button{display:inline-flex;flex-direction:column;align-items:center;min-width:66px;padding:8px 6px 6px;font-size:13px}
+#psheet .g button svg{width:26px;height:26px}#psheet .g button.on{background:#dbe8fb;border-color:var(--blue);box-shadow:0 0 0 2px var(--blue) inset;color:var(--ink)}
+#psheet .x{margin-top:10px;width:100%;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -80,14 +103,19 @@ button.on{background:var(--blue);border-color:var(--blue);color:#fff}
   <div class="ttl"><span>K32-01</span><small id="ttlm">低压配电柜运行维护</small></div>
   <span class="sp"></span>
   <b id="clock" hidden></b>
-  <button id="restart">重来</button>
-  <div id="views"></div>
+  <button id="b-view">视角</button>
+  <button id="b-fs" aria-label="全屏"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 </div>
+<div id="vmenu" hidden></div>
+<div id="msg"></div>
+<div id="pins"></div>
+<button id="b-backv" hidden>退回</button>
+<div id="hintbar" hidden></div>
 <div class="bot">
   <div id="tray" hidden></div>
-  <div id="info"></div>
   <div class="row" id="row"></div>
 </div>
+<div id="psheet" hidden></div>
 <div id="ov"><div id="menu"></div></div>
 <div id="toast"></div>
 <div id="err"></div>
@@ -423,7 +451,7 @@ scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnviron
 scene.environmentIntensity = 0.6;
 const camera = new THREE.PerspectiveCamera(36, 1, 10, 3000);
 const sun = new THREE.DirectionalLight(0xffffff, 1.25); sun.position.set(-160, 380, 320); sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, {left:-220, right:220, top:260, bottom:-40, near:50, far:1200}); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, {left:-220, right:220, top:260, bottom:-40, near:50, far:1200}); sun.shadow.bias = -0.0015; sun.shadow.normalBias = 2.0; sun.shadow.radius = 3;   /* 12-04 柜底有黑白噪点（阴影自遮挡），加大偏移 */
 scene.add(sun);
 const back = new THREE.DirectionalLight(0xffffff, 0.55); back.position.set(140, 300, -420); scene.add(back);
 scene.add(new THREE.HemisphereLight(0xffffff, 0xd6d2c8, 0.45));
@@ -468,7 +496,7 @@ const picks = [], KEYM = {};
 function pick(m, key){ m.userData.key = key; picks.push(m); if(!KEYM[key]) KEYM[key] = m; return m; }
 const HIDE = new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false});
 function pad(w, h, d, key, x, y, z, par){ return pick(box(w, h, d, HIDE, x, y, z, par), key); }
-function plane(w, h, tex, x, y, z, par, basic){ const mat = basic ? new THREE.MeshBasicMaterial({map:tex, transparent:true, toneMapped:false})
+function plane(w, h, tex, x, y, z, par, basic){ const mat = basic ? new THREE.MeshBasicMaterial({map:tex, transparent:true, toneMapped:false, alphaTest:0.08})
     : new THREE.MeshStandardMaterial({map:tex, transparent:true, roughness:0.55});
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x||0, y||0, z||0); (par||scene).add(m); return m; }
 /* 文字贴片：h 是字高附近的贴片高（cm），按真实尺寸画、画布按 96px/字高 */
@@ -890,7 +918,10 @@ const FENCE = grp(0, 0, 0);
 /* ══ 货架（工具 + 干扰项）、更衣凳（安全帽/工作服/绝缘鞋 + 干扰项）：开考先在这里点着拿 ══ */
 const ITEM = {};          /* id → group（拿走就藏起来） */
 function itemG(id, par, x, y, z, ry){ const g = grp(x, y, z, par); g.rotation.y = ry||0; ITEM[id] = g; return g; }
-function pickAll(g, key){ g.traverse(function(o){ if(o.isMesh) pick(o, key); }); }
+function pickAll(g, key){ g.traverse(function(o){ if(o.isMesh) pick(o, key); });
+  /* 小工具手指点不中：按外框加一块看不见的点击块，最小 16×10×16 cm（挂在物件下，拿走一起藏） */
+  g.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3()), c = g.worldToLocal(bb.getCenter(new THREE.Vector3()));
+  const pd = box(Math.max(sz.x, 16), Math.max(sz.y, 10), Math.max(sz.z, 16), HIDE, c.x, c.y, c.z, g); pick(pd, key); }
 const RUBBER = M(0xb5221c, {roughness:0.55}), YEL = M(0xf0c419, {roughness:0.45});
 function mkGlove(g, col, long){                                                            /* 平放的手套：手掌 + 四指 + 拇指 + 袖筒 */
   const m = M(col, {roughness:0.6});
@@ -964,7 +995,7 @@ function mkGoggles(g){ box(16, 0.6, 1.2, M(0x222222), 0, 2.5, 0, g); [-3.8, 3.8]
   [['s1', -39], ['s2', -13], ['xs3', 13], ['xs4', 39]].forEach(function(a){ put(a[0], 3, a[1], 0, function(it){ mkSign(it, a[0]); }, 0); });
   KEYM.shelf = g; }
 /* 更衣凳：穿戴用品 */
-{ const g = grp(150, 0, 120); g.rotation.y = -0.9; const wd = M(0xa8743f, {roughness:0.7});
+{ const g = grp(165, 0, 115); g.rotation.y = 0.9; const wd = M(0xa8743f, {roughness:0.7});   /* 12-04 他截图：凳子被柜子挡住 → 朝外摆，镜头从外侧看 */
   shadow(rbox(110, 4, 40, 1, wd, 0, 44, 0, g)); [-48, 48].forEach(function(x){ [-15, 15].forEach(function(z){ shadow(box(3.5, 42, 3.5, M(0x55595f, {metalness:0.5}), x, 21, z, g)); }); });
   const put = function(id, x, z, fn, ry){ const it = itemG('w-'+id, g, x, 46, z, ry); fn(it); pickAll(it, 'wear-'+id); return it; };
   put('hat', -40, 0, mkHelmet, 0.3); put('suit', -8, 0, mkSuit, 0); put('shoe', 26, 2, mkBoots, -0.2); put('belt', 46, -8, mkBelt, 0); put('eye', 46, 12, mkGoggles, 0.4);
@@ -1038,17 +1069,18 @@ function pressFx(cap){ const z0 = cap.position.z; FX.push({g:new THREE.Group(), 
 
 /* ══ 镜头 ══ */
 const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true; controls.dampingFactor = 0.12; controls.minDistance = 25; controls.maxDistance = 900; controls.maxPolarAngle = Math.PI*0.56;
+controls.enableDamping = true; controls.dampingFactor = 0.12; controls.minDistance = 25; controls.maxDistance = 900; controls.maxPolarAngle = Math.PI*0.47; controls.minPolarAngle = Math.PI*0.08;   /* 12-04 他转到了地板下面 */
 controls.touches = {ONE:THREE.TOUCH.ROTATE, TWO:THREE.TOUCH.DOLLY_PAN};
 controls.addEventListener('change', function(){ dirty = true; });
 const topEl = document.querySelector('.top'), botEl = document.querySelector('.bot');
 let dirty = true, tween = null;
 function resize(){
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false);
-  const tb = topEl.getBoundingClientRect().bottom, bb = botEl.getBoundingClientRect().height;
+  const tb = typeof topEdge==='function' ? topEdge() : topEl.getBoundingClientRect().bottom, bb = botEl.getBoundingClientRect().height;
   camera.aspect = w/h; camera.setViewOffset(w, h, 0, (bb - tb)/2, w, h); camera.updateProjectionMatrix(); dirty = true;
+  if(typeof floatLayout==='function' && typeof PHASE!=='undefined') floatLayout();
 }
-addEventListener('resize', resize);
+addEventListener('resize', function(){ if(typeof layoutPins==='function' && PINS.length) layoutPins(); else resize(); });
 const VIEWS = {
   wide:{n:'全景', c:[-20,90,30], W:330, H:250, d:[0.3,0.62,1]},
   front:{n:'正面', c:[0,105,10], W:190, H:250, d:[0,0.5,1]},
@@ -1059,25 +1091,41 @@ const VIEWS = {
   inin:{n:'进线柜内', c:[-61,104,-45], W:66, H:196, d:[0,0.06,-1], hide:1},
   capin:{n:'电容柜内', c:[0,104,-45], W:66, H:196, d:[0,0.06,-1], hide:1},
   outin:{n:'出线柜内', c:[61,104,-45], W:66, H:196, d:[0,0.06,-1], hide:1},
-  bench:{n:'更衣凳', c:[150,50,120], W:130, H:60, d:[Math.sin(-0.9), 0.9, Math.cos(-0.9)], hide:1},
+  bench:{n:'更衣凳', c:[165,50,115], W:125, H:70, d:[Math.sin(0.9), 0.8, Math.cos(0.9)], hide:1},
   shelf:{n:'货架', c:[178,80,-10], W:125, H:160, d:[Math.sin(-0.62), 0.3, Math.cos(-0.62)], hide:1},
   sim:{n:'模拟屏', c:[-150,132,40], W:66, H:56, d:[Math.sin(0.55),0.08,Math.cos(0.55)]}
 };
 function view(k, now){
   const V = VIEWS[k]; if(!V) return; const c = new THREE.Vector3().fromArray(V.c), d = new THREE.Vector3().fromArray(V.d).normalize();
-  const tb = topEl.getBoundingClientRect().bottom, bb = botEl.getBoundingClientRect().height, f = Math.max(0.35, (innerHeight - tb - bb)/innerHeight);
+  const tb = topEdge(), bb = botEl.getBoundingClientRect().height, f = Math.max(0.35, (innerHeight - tb - bb)/innerHeight);
   const th = Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
   const dist = Math.max(V.H/2/(th*f), V.W/2/(th*camera.aspect))*1.06 + 10;
   const to = c.clone().addScaledVector(d, dist);
   if(now){ camera.position.copy(to); controls.target.copy(c); controls.update(); dirty = true; return; }
   tween = {p0:camera.position.clone(), t0:controls.target.clone(), p1:to, t1:c, s:performance.now()};
-  document.querySelectorAll('#views button').forEach(function(b){ b.classList.toggle('on', b.dataset.v===k); });
+  curView = k; floatLayout();
 }
-const viewsEl = document.getElementById('views');
-Object.keys(VIEWS).forEach(function(k){ if(VIEWS[k].hide) return; const b = document.createElement('button'); b.textContent = VIEWS[k].n; b.dataset.v = k; b.onclick = function(){ view(k); }; viewsEl.appendChild(b); });
+/* 视角菜单（顶栏一个按钮，点开再选）、全屏 */
+let curView = 'wide';
+const vmenuEl = document.getElementById('vmenu');
+document.getElementById('b-view').onclick = function(e){ e.stopPropagation();
+  if(!vmenuEl.hidden){ vmenuEl.hidden = true; return; }
+  vmenuEl.innerHTML = Object.keys(VIEWS).filter(function(k){ return !VIEWS[k].hide; }).map(function(k){ return '<button data-v="'+k+'" class="'+(curView===k?'on':'')+'">'+VIEWS[k].n+'</button>'; }).join('');
+  vmenuEl.querySelectorAll('button').forEach(function(b){ b.onclick = function(){ vmenuEl.hidden = true; view(b.dataset.v); }; }); vmenuEl.hidden = false; };
+document.addEventListener('pointerdown', function(e){ if(!vmenuEl.hidden && !vmenuEl.contains(e.target) && e.target.id!=='b-view') vmenuEl.hidden = true; });
+document.getElementById('b-fs').onclick = function(){ const d = document; if(d.fullscreenElement){ d.exitFullscreen(); } else { (d.documentElement.requestFullscreen || function(){}).call(d.documentElement); } };
+document.addEventListener('fullscreenchange', function(){ setTimeout(resize, 200); });
+/* 退回按钮：推近到某块面板 / 柜内时出现 */
+const backvEl = document.getElementById('b-backv'), hintEl = document.getElementById('hintbar');
+const CLOSE_VIEWS = {in:1, cap:1, out:1, inin:1, capin:1, outin:1, sim:1, zoom:1};
+backvEl.onclick = function(){ view(/in$/.test(curView) && curView.length>3 ? 'back' : 'front'); };
+function floatLayout(){ const bh = botEl.getBoundingClientRect().height;
+  hintEl.style.bottom = (bh + 8) + 'px';
+  backvEl.style.bottom = (bh + 8 + (hintEl.hidden ? 0 : hintEl.offsetHeight + 6)) + 'px';
+  backvEl.hidden = !(PHASE==='run' && CLOSE_VIEWS[curView]); }
 
 /* 练习模式的提示光环 */
-const RING = new THREE.Sprite(new THREE.SpriteMaterial({map:ctex(128, 128, function(g, W){ g.strokeStyle = '#ff9f1a'; g.lineWidth = 10; g.beginPath(); g.arc(W/2, W/2, W/2-8, 0, 7); g.stroke(); }), depthTest:false, transparent:true}));
+const RING = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 48), new THREE.MeshBasicMaterial({color:0xff9f1a, depthTest:false, transparent:true, toneMapped:false, side:THREE.DoubleSide}));   /* 12-04 贴图做的圈在真显卡上透出一块灰 → 改成环形网格，每帧朝向镜头 */
 RING.renderOrder = 99; RING.visible = false; scene.add(RING);
 
 /* ══ 点选 ══ */
@@ -1092,14 +1140,15 @@ canvas.addEventListener('pointerup', function(e){
   const hit = ray.intersectObjects(picks, false).filter(function(h){ return shown(h.object); })[0];
   const now = performance.now();
   if(now - lastTap < 320 && hit){ lastTap = 0;                                       /* 双击：拉近到那个点 */
-    const p = hit.point, dir = camera.position.clone().sub(controls.target).normalize(), dd = Math.max(40, camera.position.distanceTo(controls.target)*0.5);
-    tween = {p0:camera.position.clone(), t0:controls.target.clone(), p1:p.clone().addScaledVector(dir, dd), t1:p.clone(), s:now}; return; }
+    const p = hit.point, dir = camera.position.clone().sub(controls.target).normalize(), dd = Math.max(70, camera.position.distanceTo(controls.target)*0.5);
+    tween = {p0:camera.position.clone(), t0:controls.target.clone(), p1:p.clone().addScaledVector(dir, dd), t1:p.clone(), s:now}; curView = 'zoom'; floatLayout(); return; }
   lastTap = now;
   if(hit){ HITO = hit.object; HITP.copy(hit.point); onTap(hit.object.userData.key); }
 });
 
 /* ══ 界面 ══ */
-const info = document.getElementById('info'), trayEl = document.getElementById('tray'), rowEl = document.getElementById('row'), ov = document.getElementById('ov'), menuEl = document.getElementById('menu'), toastEl = document.getElementById('toast');
+const trayEl = document.getElementById('tray'), rowEl = document.getElementById('row'), ov = document.getElementById('ov'), menuEl = document.getElementById('menu'), toastEl = document.getElementById('toast'),
+  msgEl = document.getElementById('msg'), psheet = document.getElementById('psheet');
 const ICO = {
   hand:'<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-1V4.5a1.5 1.5 0 0 1 3 0V11m0-5.5a1.5 1.5 0 0 1 3 0V12m0-3.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-4.7-2.3L4 15.5a1.5 1.5 0 0 1 2.3-1.9L8 15"/>',
   glove:'<path d="M7 21v-6L4.5 11a1.5 1.5 0 0 1 2.4-1.8L8 10.5V4.5a1.5 1.5 0 0 1 3 0V9m0-5.5a1.5 1.5 0 0 1 3 0V9m0-4a1.5 1.5 0 0 1 3 0v4m0-2a1.5 1.5 0 0 1 3 0v8l-2 4v2"/>',
@@ -1118,53 +1167,74 @@ const TOOLDEF = {hand:['空手','hand'], glove:['手套','glove'], wrench:['扳�
   brush:['毛刷','brush'], s1:['禁止入内','sign'], s2:['禁止合闸','sign'], fence:['围栏','fence'], gnd:['接地线','gnd'], hot:['发热点牌','sign']};
 let tool = 'hand', lastMsg = '', lastBad = false;
 function shortName(id){ const it = SHELF.concat(SHEETS).filter(function(x){ return x.id===id; })[0]; return it ? it.n.replace(/（.*?）/, '').replace(/[「」]/g, '').replace('，有人工作', '').slice(0, 6) : id; }
+/* 消息浮层：几秒后自己消失（危险提示多停一会儿） */
+function showMsg(h, bad){ if(!h){ return; } msgEl.style.top = (topEdge() + 6) + 'px'; msgEl.innerHTML = h; msgEl.className = 'show'+(bad?' bad':''); clearTimeout(showMsg.t); showMsg.t = setTimeout(function(){ msgEl.className = ''; }, bad ? 5000 : 3200); }
+function toast(m, bad){ showMsg(m, bad); }
+/* 拿东西阶段：底栏上方一排「已拿」小块，点一下放回 */
 function trayRender(){
   if(PHASE==='wear' || PHASE==='tools'){
     const L = PHASE==='wear' ? wornList.map(function(k){ return [k, WEAR[k]]; }) : S.picked.concat(S.sheetPick ? [S.sheetPick] : []).map(function(k){ return [k, shortName(k)]; });
     trayEl.hidden = !L.length; trayEl.innerHTML = L.map(function(x){ return '<button data-t="'+x[0]+'">'+x[1]+'<small style="color:#c0392b">放回</small></button>'; }).join('');
-    trayEl.querySelectorAll('button').forEach(function(b){ b.onclick = function(){ putBack(b.dataset.t); }; }); return; }
-  if(!S.started){ trayEl.hidden = true; return; } trayEl.hidden = false;
+    trayEl.querySelectorAll('button').forEach(function(b){ b.onclick = function(){ putBack(b.dataset.t); }; });
+  } else trayEl.hidden = true;
+  const bt = document.getElementById('b-tool'); if(bt) bt.innerHTML = svg(TOOLDEF[tool][1])+TOOLDEF[tool][0]+(S.glove ? '<small style="color:#2f9e44">·手套</small>' : '');
+  setTimeout(floatLayout, 0);
+}
+/* 工具面板（点底栏工具按钮弹出） */
+function toolSheet(){
   const list = ['hand'].concat(S.picked.indexOf('glove')>=0 ? ['glove'] : [], S.picked.filter(function(t){ return TOOLDEF[t] && t!=='glove'; }), ['fence','gnd','hot']);
-  trayEl.innerHTML = list.map(function(t){ const on = t==='glove' ? S.glove : tool===t;
-    return '<button data-t="'+t+'" id="t-'+t+'" class="'+(on?'on':'')+'">'+svg(TOOLDEF[t][1])+(t==='glove' ? (S.glove?'戴着':'手套') : TOOLDEF[t][0])+'</button>'; }).join('');
-  trayEl.querySelectorAll('button').forEach(function(b){ b.onclick = function(){ const t = b.dataset.t;
-    if(t==='glove') return doAct('glove'); tool = t; trayRender(); hint(); }; });
+  psheet.innerHTML = '<div class="g">'+list.map(function(t){ const on = t==='glove' ? S.glove : tool===t;
+    return '<button data-t="'+t+'" id="t-'+t+'" class="'+(on?'on':'')+'">'+svg(TOOLDEF[t][1])+(t==='glove' ? (S.glove?'摘手套':'戴手套') : TOOLDEF[t][0])+'</button>'; }).join('')+'</div><button class="x" id="t-close">收起</button>';
+  psheet.querySelectorAll('.g button').forEach(function(b){ b.onclick = function(){ const t = b.dataset.t; psheet.hidden = true;
+    if(t==='glove') return doAct('glove'); tool = t; trayRender(); hint(); showMsg('手上：<b>'+TOOLDEF[t][0]+'</b>'); }; });
+  document.getElementById('t-close').onclick = function(){ psheet.hidden = true; };
+  psheet.hidden = false;
 }
-const ROWB = [['sheet','记录表'],['listen','听'],['smell','闻'],['report','报告'],['clear','清场'],['submit','交卷']];
+/* 更多面板：听、闻、报告、清场、交卷、重来 */
+function moreSheet(){
+  const B = [['listen','听（异常响声）'],['smell','闻（焦糊味）'],['report','报告 / 口述'],['clear','清场'],['submit','交卷'],['restart','重来']];
+  psheet.innerHTML = '<div class="g">'+B.map(function(b){ return '<button id="b-'+b[0]+'">'+b[1]+'</button>'; }).join('')+'</div><button class="x" id="m-close">收起</button>';
+  const f = {listen:function(){ doAct('listen'); }, smell:function(){ doAct('smell'); }, report:reportMenu, clear:function(){ doAct('clear'); },
+    submit:function(){ menu('<h3>交卷？</h3><p>交了就不能再操作了。</p>', [['交卷', finish, 'go'], ['再看看', close, 'c']]); },
+    restart:function(){ menu('<h3>重来？</h3>', [['重新开始', function(){ close(); startMenu(); }, 'go'], ['取消', close, 'c']]); }};
+  B.forEach(function(b){ document.getElementById('b-'+b[0]).onclick = function(){ psheet.hidden = true; f[b[0]](); }; });
+  document.getElementById('m-close').onclick = function(){ psheet.hidden = true; };
+  psheet.hidden = false;
+}
 function rowRender(){
-  if(PHASE==='wear'){ rowEl.innerHTML = '<button id="b-seat" class="on">进入考位</button>'; document.getElementById('b-seat').onclick = enterSeat; return; }
-  if(PHASE==='tools'){ rowEl.innerHTML = '<button id="b-gogo" class="on">倒计时开始</button>'; document.getElementById('b-gogo').onclick = go; return; }
-  if(!S.started){ rowEl.innerHTML = '<button id="b-start" class="on">开始</button>'; document.getElementById('b-start').onclick = startMenu; return; }
-  rowEl.innerHTML = ROWB.map(function(b){ return '<button id="b-'+b[0]+'">'+b[1]+'</button>'; }).join('') + (S.mode==='practice' ? '<span class="sp" style="flex:1"></span><button id="b-go">带我去</button>' : '');
-  document.getElementById('b-sheet').onclick = sheetMenu;
-  document.getElementById('b-listen').onclick = function(){ doAct('listen'); };
-  document.getElementById('b-smell').onclick = function(){ doAct('smell'); };
-  document.getElementById('b-report').onclick = reportMenu;
-  document.getElementById('b-clear').onclick = function(){ doAct('clear'); };
-  document.getElementById('b-submit').onclick = function(){ menu('<h3>交卷？</h3><p>交了就不能再操作了。</p>', [['交卷', finish, 'go'], ['再看看', close, 'c']]); };
-  const goB = document.getElementById('b-go'); if(goB) goB.onclick = function(){ const s = nextStep(); if(s.v) view(s.v); if(s.tool && (s.tool==='hand' || ['fence','gnd','hot'].indexOf(s.tool)>=0 || S.picked.indexOf(s.tool)>=0)){ tool = s.tool; trayRender(); } };
-}
-function toast(m, bad){ toastEl.innerHTML = m; toastEl.className = 'show'+(bad?' bad':''); clearTimeout(toast.t); toast.t = setTimeout(function(){ toastEl.className = ''; }, bad ? 2600 : 1500); }
-function hint(){
-  let h = lastMsg ? '<div class="'+(lastBad?'warn':'')+'">'+lastMsg+'</div>' : '';
-  if(PHASE==='idle') h = '<b>K32-01 低压配电柜</b>：巡视 → 测温找发热点 → 停电（先模拟屏）→ 紧螺母、扫灰 → 送电（先模拟屏）→ 清场。<div class="st">单指转视角、双指缩放，双击某处拉近。顶上按钮切视角</div>';
-  if(PHASE==='wear' || PHASE==='tools'){ RING.visible = false; document.querySelectorAll('.hl').forEach(function(b){ b.classList.remove('hl'); });
-    let need = null;
-    if(PHASE==='wear'){ need = ['hat','suit','shoe'].filter(function(k){ return wornList.indexOf(k)<0; })[0]; h += '<div>点凳子上要<b>穿</b>的，穿好点「进入考位」</div>'; if(need) need = 'w-'+need; }
-    else { need = NEED.filter(function(k){ return S.picked.indexOf(k)<0; })[0] || (S.sheetPick!=='k3201' ? 'k3201' : null); h += '<div>点货架上要<b>带</b>的工具和记录单，拿齐了点「倒计时开始」</div>'; }
-    if(S.mode==='practice'){ if(need){ ITEM[need].getWorldPosition(RING.position); RING.position.y += 6; RING.visible = true; h += '<div class="say">下一个：光圈那个</div>'; }
-      else { h += '<div class="say">齐了</div>'; document.getElementById(PHASE==='wear' ? 'b-seat' : 'b-gogo').classList.add('hl'); } }
+  psheet.hidden = true;
+  if(PHASE==='wear'){ rowEl.innerHTML = '<button id="b-seat" class="on">进入考位</button>'; document.getElementById('b-seat').onclick = enterSeat; }
+  else if(PHASE==='tools'){ rowEl.innerHTML = '<button id="b-gogo" class="on">倒计时开始</button>'; document.getElementById('b-gogo').onclick = go; }
+  else if(!S.started){ rowEl.innerHTML = '<button id="b-start" class="on">开始</button>'; document.getElementById('b-start').onclick = startMenu; }
+  else {
+    rowEl.innerHTML = '<button id="b-tool" class="on"></button><button id="b-sheet">记录表</button><span class="sp"></span><button id="b-more" aria-label="更多">⋯ 更多</button>';
+    document.getElementById('b-tool').onclick = toolSheet; document.getElementById('b-sheet').onclick = sheetMenu; document.getElementById('b-more').onclick = moreSheet;
   }
-  if(S.started && S.mode==='practice' && !S.done){ const s = nextStep(); h += '<div class="say">下一步：'+s.t+'</div>';
-    document.querySelectorAll('.hl').forEach(function(b){ b.classList.remove('hl'); });
-    if(s.k[0]==='#'){ RING.visible = false; const b = document.getElementById(s.k==='#glove' ? 't-glove' : 'b-'+s.k.slice(1)); if(b) b.classList.add('hl'); }
-    else { const m = KEYM[s.k]; if(m){ m.getWorldPosition(RING.position); RING.visible = true; } else RING.visible = false; }
-    if(s.tool && tool!==s.tool && s.tool!=='hand'){ const b = document.getElementById('t-'+s.tool); if(b) b.classList.add('hl'); }
-  } else if(PHASE==='run' || PHASE==='idle') RING.visible = false;
-  if(S.started) h += '<div class="st">手上：'+TOOLDEF[tool][0]+(S.glove?' · 戴着绝缘手套':'')+(S.term && S.mode==='practice' ? ' · <span class="warn">考试会判终止：'+S.term+'</span>' : '')+'</div>';
-  info.innerHTML = h; dirty = true;
+  trayRender(); setTimeout(function(){ resize(); }, 0);
 }
-/* 动作配画面：工具出现在点的位置动一下 */
+/* 提示细条：练习模式给下一步（点一下带你去）；拿东西阶段给说明 */
+function goNext(){ const s = nextStep(); if(s.v) view(s.v);
+  if(s.tool && (s.tool==='hand' || ['fence','gnd','hot'].indexOf(s.tool)>=0 || S.picked.indexOf(s.tool)>=0)){ tool = s.tool; trayRender(); } }
+hintEl.onclick = function(){ if(PHASE==='run' && S.mode==='practice') goNext(); else hintEl.classList.toggle('open'); };
+function hint(){
+  let h = '', show = false;
+  document.querySelectorAll('.hl').forEach(function(b){ b.classList.remove('hl'); });
+  if(PHASE==='wear' || PHASE==='tools'){ RING.visible = false; show = true;
+    let need = null;
+    if(PHASE==='wear'){ need = ['hat','suit','shoe'].filter(function(k){ return wornList.indexOf(k)<0; })[0]; h = '点凳子上要<b>穿</b>的，穿好点「进入考位」'; if(need) need = 'w-'+need; }
+    else { need = NEED.filter(function(k){ return S.picked.indexOf(k)<0; })[0] || (S.sheetPick!=='k3201' ? 'k3201' : null); h = '点货架上要<b>带</b>的工具和记录单，拿齐了点「倒计时开始」'; }
+    if(S.mode==='practice'){ if(need){ ITEM[need].getWorldPosition(RING.position); RING.position.y += 6; RING.visible = true; h += ' · 下一个：光圈那个'; }
+      else { h += ' · 齐了'; const b = document.getElementById(PHASE==='wear' ? 'b-seat' : 'b-gogo'); if(b) b.classList.add('hl'); } }
+  } else if(S.started && S.mode==='practice' && !S.done){ const s = nextStep(); show = true;
+    h = '下一步：'+s.t+' <b>（点这里带我去）</b>';
+    if(s.k[0]==='#'){ RING.visible = false; const map = {'#glove':'b-tool', '#sheet':'b-sheet', '#submit':'b-more', '#listen':'b-more', '#smell':'b-more', '#report':'b-more', '#clear':'b-more'};
+      const b = document.getElementById(map[s.k] || 'b-more'); if(b) b.classList.add('hl'); }
+    else { const m = KEYM[s.k]; if(m){ m.getWorldPosition(RING.position); RING.visible = true; } else RING.visible = false; }
+    if(s.tool && tool!==s.tool && s.tool!=='hand'){ const b = document.getElementById('b-tool'); if(b) b.classList.add('hl'); }
+    if(S.term) h = '<span style="color:#c0392b">考试会判终止：'+S.term+'</span> · '+h;
+  } else if(PHASE==='run' || PHASE==='idle') RING.visible = false;
+  hintEl.innerHTML = h; hintEl.hidden = !show; floatLayout(); dirty = true;
+}
 function actFx(k, r, before){
   const p = HITP.clone();
   if(k==='pen') penFx(p, r.bad);
@@ -1176,9 +1246,8 @@ function actFx(k, r, before){
 }
 function doAct(k, a, b){
   const before = {fixed:S.fixed, dusted:S.dusted, pos:S.acb.pos};
-  const r = act(k, a, b); actFx(k, r, before); lastMsg = r.msg; lastBad = r.bad; sync(); trayRender(); hint();
-  if(S.term && S.mode==='exam' && !S.done){ toast('考试终止：'+S.term, true); setTimeout(finish, 900); }
-  else if(r.bad) toast(r.msg.replace(/<[^>]+>/g, ''), true);
+  const r = act(k, a, b); actFx(k, r, before); lastMsg = r.msg; lastBad = r.bad; sync(); trayRender(); hint(); showMsg(r.msg, r.bad);
+  if(S.term && S.mode==='exam' && !S.done){ showMsg('考试终止：'+S.term, true); setTimeout(finish, 900); }
   return r;
 }
 let rackDir = 'out';
@@ -1187,6 +1256,7 @@ function onTap(key){
   if(PHASE==='tools'){ const t = key.match(/^shelf-(.+)$/); if(t) takeItem(t[1]); return; }
   if(/^(shelf|wear)-/.test(key)) return;
   if(!S.started){ startMenu(); return; }
+  if(!S.done && farZoom(key)) return;
   if(S.done) return;
   const T = tool, m = key.match(/^(look|door|outh|outm|im|sim)-(.+)$/);
   if(/^sim-/.test(key)){ const k = key.slice(4); if(/^out-/.test(k)) return doAct('sim', 'out', +k.slice(4)); return doAct('sim', k); }
@@ -1208,8 +1278,48 @@ function onTap(key){
   if(key==='dustsign') return T==='hand' ? doAct('dustSign') : interior('cap-dust');
   return interior(key);
 }
-/* 看表：镜头拉近，自己读指针（记录表里填） */
-function look(key, k, a){ act(k, a); zoomTo(key); lastMsg = ''; lastBad = false; sync(); hint(); }
+/* 离得远（全景、正面、背面）点面板上的东西：先推近到那块面板，不直接操作，免得误碰 */
+function farZoom(key){
+  if(/^(door|look)-|^(floor|fence)$/.test(key)) { if(/^look-/.test(key)){ const c = key.slice(5); if(!CLOSE_VIEWS[curView]) setTimeout(function(){ view(c); }, 50); } return false; }
+  const m = HITO && HITO.userData.key===key ? HITO : KEYM[key]; if(!m) return false;
+  if(CLOSE_VIEWS[curView]) return false;                                                   /* 已经在近景里：直接操作 */
+  const p = new THREE.Vector3(); m.getWorldPosition(p); if(camera.position.distanceTo(p) < 400) return false;
+  let v; if(/^sim-/.test(key)) v = 'sim'; else { const c = p.x < -30 ? 'in' : p.x > 30 ? 'out' : 'cap'; v = p.z < -10 ? c+'in' : c; }
+  view(v); showMsg('拉近了，再点一次操作'); return true; }
+/* 看表：钉一个放大窗在右上角（实时），一边操作一边看。成组的表合成一个窗 */
+const PINDEF = {vm:{keys:['vm'], w:12, a:1, n:'电压表'}, im:{keys:['im-a','im-b','im-c'], w:33, a:2.6, n:'进线电流表'}, cosm:{keys:['cosm'], w:12, a:1, n:'功率因数表'},
+  capim:{keys:['capim'], w:33, a:2.6, n:'补偿电流表'}, ctrl:{keys:['ctrl'], w:16, a:1.2, n:'补偿控制器'}, steps:{keys:['steps'], w:30, a:3, n:'投入指示灯'}, acb:{keys:['acb'], w:31, a:0.85, n:'断路器'}};
+for(let i=0;i<5;i++) PINDEF['outm-'+i] = {keys:['outm-'+i], w:19, a:1.5, n:'出线回路'+(i+1)};
+const PINS = [], pinsEl = document.getElementById('pins');
+function pinId(key){ return /^im-/.test(key) ? 'im' : key; }
+function addPin(key){
+  const id = pinId(key), D = PINDEF[id]; if(!D) return;
+  const old = PINS.filter(function(p){ return p.id===id; })[0]; if(old){ old.el.animate([{transform:'scale(1.08)'}, {transform:'scale(1)'}], 300); return; }
+  const bb = new THREE.Box3(); picks.forEach(function(m){ if(D.keys.indexOf(m.userData.key)>=0 && m.material!==HIDE) bb.expandByObject(m); });
+  const c = bb.getCenter(new THREE.Vector3()), cam = new THREE.PerspectiveCamera(24, D.a, 2, 600);
+  const dist = (D.w/2)/(Math.tan(THREE.MathUtils.degToRad(12))*D.a) + 2; cam.position.copy(c).add(new THREE.Vector3(0, 0.02*dist, dist)); cam.lookAt(c);
+  const el = document.createElement('div'); el.className = 'pin'; el.innerHTML = '<small>'+D.n+'</small><button aria-label="关掉">✕</button>'; pinsEl.appendChild(el);
+  const P = {id:id, cam:cam, el:el, a:D.a, big:false};
+  el.querySelector('button').onclick = function(e){ e.stopPropagation(); PINS.splice(PINS.indexOf(P), 1); el.remove(); layoutPins(); };
+  el.onclick = function(){ P.big = !P.big; layoutPins(); };
+  PINS.push(P); if(PINS.length > 3){ const o = PINS.shift(); o.el.remove(); }
+  layoutPins();
+}
+/* 放大窗在顶栏下面横排一条（不压住要操作的地方）；画面中心跟着往下让 */
+function layoutPins(){ const W = innerWidth, H = innerHeight, y = topEl.getBoundingClientRect().bottom + 6, gap = 8;
+  if(PINS.length){ let h = Math.min(H*0.17, 150); const big = PINS.some(function(P){ return P.big; });
+    const ws = function(h){ return PINS.map(function(P){ return h*(P.big ? 1.7 : 1)*P.a; }); };
+    let sum = ws(h).reduce(function(a, b){ return a+b; }, 0) + gap*(PINS.length-1); if(sum > W-20) h *= (W-20-gap*(PINS.length-1))/(sum-gap*(PINS.length-1));
+    let x = 10; PINS.forEach(function(P){ const k = P.big ? 1.7 : 1, w = h*k*P.a, hh = h*k;
+      P.r = {x:x, y:y, w:w, h:hh}; Object.assign(P.el.style, {left:x+'px', top:y+'px', width:w+'px', height:hh+'px'}); x += w + gap; }); }
+  resize(); dirty = true; }
+function topEdge(){ let b = topEl.getBoundingClientRect().bottom; PINS.forEach(function(P){ b = Math.max(b, P.r.y + P.r.h + 4); }); return b; }
+function renderPins(){ if(!PINS.length) return; const H = innerHeight, rv = RING.visible; RING.visible = false;
+  renderer.setScissorTest(true);
+  PINS.forEach(function(P){ const r = P.r; renderer.setViewport(r.x, H - r.y - r.h, r.w, r.h); renderer.setScissor(r.x, H - r.y - r.h, r.w, r.h); renderer.render(scene, P.cam); });
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, H); RING.visible = rv; }
+function clearPins(){ PINS.forEach(function(P){ P.el.remove(); }); PINS.length = 0; }
+function look(key, k, a){ act(k, a); addPin(key); sync(); hint(); }
 function interior(key){
   const T = tool, nm = {ir:'temp', pen:'pen', gnd:'gnd', wrench:'wrench', brush:'brush'}[T];
   if(T==='hot'){ if(key==='cap-bolt' && !S.hotSign) return doAct('hotSign'); lastMsg = '「发热点」牌挂在找到的发热螺母上'; return hint(); }
@@ -1242,7 +1352,7 @@ let wornList = [];
 const NEED = TOOLS6.concat(['brush','s1','s2']);
 /* 开考：先在更衣凳上点着穿，再到货架点着拿（拿走的东西从架子上消失，工具栏里点一下放回去） */
 function begin(mode){
-  newState(mode); tool = 'hand'; lastMsg = ''; lastBad = false; rackDir = 'out'; wornList = [];
+  newState(mode); tool = 'hand'; lastMsg = ''; lastBad = false; rackDir = 'out'; wornList = []; clearPins();
   Object.keys(ITEM).forEach(function(k){ ITEM[k].visible = true; });
   document.getElementById('ttlm').textContent = (mode==='exam' ? '考试' : '练习')+' · 低压配电柜运行维护';
   close(); PHASE = 'wear'; view('bench'); trayRender(); rowRender(); sync(); hint();
@@ -1317,7 +1427,6 @@ function finish(){
   rowEl.innerHTML = '<button id="b-again" class="on">再来一次</button><button id="b-rep">成绩单</button>';
   document.getElementById('b-again').onclick = startMenu; document.getElementById('b-rep').onclick = finish;
 }
-document.getElementById('restart').onclick = function(){ menu('<h3>重来？</h3>', [['重新开始', function(){ close(); startMenu(); }, 'go'], ['取消', close, 'c']]); };
 
 /* 不会动、不能点的零件按材质合并成一个网格（900 多次绘制 → 少很多，手机上流畅） */
 function bakeStatic(){
@@ -1349,13 +1458,35 @@ renderer.setAnimationLoop(function(now){
     camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e); if(k>=1) tween = null; dirty = true; }
   if(controls.update()) dirty = true;
   const dt = Math.min(0.05, (now - lastT)/1000); if(stepMov(dt)) dirty = true; if(stepFx(now)) dirty = true;
-  if(RING.visible){ const s = camera.position.distanceTo(RING.position)*0.045*(1 + Math.sin(now/180)*0.15); RING.scale.set(s, s, 1); dirty = true; }   /* 光圈按离镜头远近缩放，远处也看得见 */
-  if(dirty){ renderer.render(scene, camera); dirty = false; }
+  if(RING.visible){ const s = camera.position.distanceTo(RING.position)*0.045*(1 + Math.sin(now/180)*0.15); RING.scale.set(s, s, 1); RING.quaternion.copy(camera.quaternion); dirty = true; }   /* 光圈按离镜头远近缩放，远处也看得见 */
+  if(dirty){ renderer.render(scene, camera); renderPins(); dirty = false; }
   lastT = now;
 });
 if(!Q.has('shot')) startMenu();
+/* 测试用：screenOf(key) 算物体在屏幕上能点中的位置（射线第一个打中的就是它）；nextAction() 给自测脚本下一步该点什么 */
+function screenOf(key){
+  const tb = topEdge() + 4, bt = botEl.getBoundingClientRect().top - 4;
+  const ms = picks.filter(function(m){ return m.userData.key===key && shown(m); });
+  for(const m of ms){ const bb = new THREE.Box3().setFromObject(m), c = bb.getCenter(new THREE.Vector3()), h = bb.getSize(new THREE.Vector3()).multiplyScalar(0.3);
+    const pts = [c]; [[1,1,1],[-1,1,1],[1,-1,1],[-1,-1,1],[1,1,-1],[-1,-1,-1]].forEach(function(k){ pts.push(c.clone().add(new THREE.Vector3(h.x*k[0], h.y*k[1], h.z*k[2]))); });
+    for(const p of pts){ const v = p.clone().project(camera); if(Math.abs(v.x)>0.98 || Math.abs(v.y)>0.98 || v.z>1) continue;
+      const x = (v.x+1)/2*innerWidth, y = (1-v.y)/2*innerHeight; if(y<tb || y>bt) continue; if(document.elementFromPoint(x, y)!==canvas) continue;   /* 被放大窗/提示条挡住 */
+      ndc.set(x/innerWidth*2-1, -(y/innerHeight)*2+1); ray.setFromCamera(ndc, camera);
+      const hit = ray.intersectObjects(picks, false).filter(function(q){ return shown(q.object); })[0];
+      if(hit && hit.object.userData.key===key) return {ok:true, x:Math.round(x), y:Math.round(y)}; } }
+  return {ok:false, n:ms.length};
+}
+function nextAction(){
+  if(PHASE==='wear'){ const n = ['hat','suit','shoe'].filter(function(k){ return wornList.indexOf(k)<0; })[0]; return n ? {key:'wear-'+n, v:'bench'} : {btn:'b-seat'}; }
+  if(PHASE==='tools'){ const n = NEED.filter(function(k){ return S.picked.indexOf(k)<0; })[0] || (S.sheetPick!=='k3201' ? 'k3201' : null); return n ? {key:'shelf-'+n, v:'shelf'} : {btn:'b-gogo'}; }
+  if(S.done) return {done:true};
+  const st = nextStep(); if(st.k==='#submit') return {done:true, t:st.t};
+  if(st.k[0]==='#') return {btn:st.k==='#glove' ? 't-glove' : 'b-'+st.k.slice(1), t:st.t};
+  if(st.k==='sim-acb'){ const m = S.sim; return {sim: !m.stopped ? ['sim-capSel','sim-capMain','sim-out-0','sim-out-1','sim-out-2','sim-out-3','sim-out-4','sim-acb'] : ['sim-acb','sim-out-0','sim-out-1','sim-out-2','sim-out-3','sim-out-4','sim-capMain','sim-capSel'], v:'sim', t:st.t}; }
+  return {key:st.k, tool:st.tool, v:st.v, t:st.t};
+}
 /* 测试用 */
-window.__T = {VIS:VIS, BAKED:BAKED, renderer:renderer, camera:camera, FX:FX, scene:scene, HITP:HITP, KEYM:KEYM, S:S, act:doAct, view:view, tap:function(k){ const m = KEYM[k]; if(m){ HITO = m; m.getWorldPosition(HITP); } onTap(k); }, sync:sync, nextStep:nextStep, grade:grade, begin:begin, finish:finish, setTool:function(t){ tool = t; trayRender(); hint(); }, close:close, sheetMenu:sheetMenu};
+window.__T = {controls:controls, RING:RING, screenOf:screenOf, nextAction:nextAction, view2:view, VIS:VIS, BAKED:BAKED, renderer:renderer, camera:camera, FX:FX, scene:scene, HITP:HITP, KEYM:KEYM, S:S, act:doAct, view:view, tap:function(k){ const m = KEYM[k]; if(m){ HITO = m; m.getWorldPosition(HITP); } onTap(k); }, sync:sync, nextStep:nextStep, grade:grade, begin:begin, finish:finish, setTool:function(t){ tool = t; trayRender(); hint(); }, close:close, sheetMenu:sheetMenu};
 </script>
 </body>
 </html>
