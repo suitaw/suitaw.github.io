@@ -19,6 +19,13 @@ ELEC.reg({
   </div>
   <div class="card">
     <canvas id="cv0"></canvas>
+    <!-- 实物接线图的 3D 版（2026-12-06 他要「参考那几块 3D 板」）：加载成功才替换掉上面的画布，加载不了就还是平面图 -->
+    <div id="k3d0" class="k3d-v" style="aspect-ratio:1/0.78;display:none"></div>
+    <div id="s1read" style="display:none;padding:8px 12px 2px">
+      <div style="text-align:center;font-size:.76rem;color:var(--tx3)">拖动转着看 · 两指缩放 · <b style="color:var(--tx2)">点开关扳一下</b></div>
+      <div id="s1lg" style="display:flex;justify-content:center;gap:16px;font-size:.78rem;color:var(--tx2);margin-top:6px"></div>
+      <div id="s1box" style="margin-top:8px;border:1px solid var(--line);padding:7px 10px;text-align:center;line-height:1.5"></div>
+    </div>
     <div class="ctrl">
       <div class="btns vsw">
         <button class="btn on" data-v="real">实物接线图</button>
@@ -321,11 +328,12 @@ function segAt(path, x, y){
 const sSw = segAt(P1, SWX, R1.y0), sLp = segAt(P1, LPX, R1.y0);
 
 function draw1(dt){
-  const g = st1.g; st1.clear();
   if(S1.on){
     S1.phase += S1.I * 26 * dt;
     S1.t += dt; S1.Q = S1.I * S1.t;
   }
+  if(use3d()){ read1(); return; }
+  const g = st1.g; st1.clear();
   (isReal() ? drawReal1 : drawSym1)(g);
   panel1(g);
 }
@@ -436,6 +444,36 @@ function panel1(g){
     txt(g, '电路是断开的　I = 0 A', 180, 306, {sz:13.5, b:1, c:EP.P.red});
     txt(g, '整圈电荷原地不动', 180, 322, {sz:EP.TYPE.name.sz, c:EP.TYPE.name.c});
   }
+}
+
+/* ---------- 3D 实物图（加载成功才用）---------- */
+let K3D0 = null;
+function use3d(){ return K3D0 && isReal(); }
+function show3d(){
+  const on = !!use3d();
+  st1.cv.style.display = on ? 'none' : '';
+  $('k3d0').style.display = on ? '' : 'none';
+  $('s1read').style.display = on ? '' : 'none';
+  if(on) read1();
+}
+/* 3D 版下面的图例 + 读数（就是 panel1 画在画布上的那两行，搬成 HTML） */
+function read1(){
+  const lg = [];
+  if(S1.ele) lg.push('<span><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'+EP.P.ele+';margin-right:5px"></span>电子（真实在动）</span>');
+  if(S1.cur) lg.push('<span><span style="color:'+EP.P.amber+'">▶</span> 电流方向（规定）</span>');
+  $('s1lg').innerHTML = lg.join('');
+  $('s1box').style.background = S1.on ? 'var(--accbg)' : 'transparent';
+  $('s1box').innerHTML = S1.on
+    ? '<b style="color:var(--acc);font-size:.95rem">I = '+S1.Q.toFixed(1)+' C ÷ '+S1.t.toFixed(1)+' s = '+S1.I+' A</b><br>'+
+      '<span style="font-size:.78rem;color:var(--tx2)">秒表 '+S1.t.toFixed(1)+' 秒　·　通过截面 '+S1.Q.toFixed(1)+' 库仑</span>'
+    : '<b style="color:var(--err);font-size:.95rem">电路是断开的　I = 0 A</b><br>'+
+      '<span style="font-size:.78rem;color:var(--tx2)">整圈电荷原地不动</span>';
+}
+if(window.E3D && E3D.basicLoop){
+  E3D.basicLoop($('k3d0'), {
+    state:function(){ return {on:S1.on, I:S1.I, ele:S1.ele, cur:S1.cur}; },
+    onToggle:function(){ toggleS1(); }
+  }).then(function(api){ if(!api) return; K3D0 = api; api.labels(true); show3d(); });
 }
 
 function note1(){
@@ -847,6 +885,7 @@ document.querySelectorAll('.vsw').forEach(function(row){
     document.querySelectorAll('.vsw .btn').forEach(function(t){
       t.classList.toggle('on', t.dataset.v === VIEW);
     });
+    show3d();
     /* 场景 1、2 在 rAF 循环里，静态的 3、4 要手动重画 */
     note1(); draw3(); draw4();
   });
