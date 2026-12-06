@@ -282,19 +282,16 @@ function vSw(g, x, y, on, w){
   else switchSym(g, x, y, on, {len:w*0.7});
 }
 
-/* 2026-12-06 他看了抖音「家庭电路」AI 动画说「这样风格挺好」→ 实物图改成夜景房间插画：
-   房子剖面 + 星空，柜子上放干电池，墙上装闸刀，天花板走一对线吊一盏灯。
-   只借风格（发光导线、暖光照亮屋子、挂牌），不照搬人家画面（不画猫、不画同一个房间）。
-   颜色语义不变：红线接正极、黑线回负极，蓝点＝电子，橙箭头＝电流。
-   画面固定是夜景，不跟主题走（插画本身就是一张「图」），下面的读数面板照旧跟主题。 */
-const RB = {x:80, y:186, len:64, dia:22};              /* 干电池（右端＋） */
-const RK = {x:150, y:150, w:56};                       /* 墙上的闸刀 */
-const RL = {x:236, y:178, r:15};                       /* 吊灯灯泡 */
-const KX0 = RK.x - RK.w/2 + 10, KX1 = RK.x + RK.w/2 - 10;   /* 闸刀两个接线柱 */
-const CEIL = 84;                                       /* 天花板走线高度（黑线在上、红线在下，不交叉） */
-const W1 = [[RB.x+RB.len/2, RB.y], [KX0, RB.y], [KX0, RK.y]];
-const W2 = [[KX1, RK.y], [KX1, CEIL+8], [RL.x-4, CEIL+8], [RL.x-4, 150]];
-const W3 = [[RL.x+4, 150], [RL.x+4, CEIL], [40, CEIL], [40, RB.y], [RB.x-RB.len/2, RB.y]];
+/* 2026-12-06 实物图改成「视频里那种元件画法」（他看了抖音家庭电路 AI 动画，先出效果图、他选了 B 米白纸底）：
+   粗导线（描边＋高光）、线上一颗颗发光小珠、梨形灯泡亮起来一圈暖光、平涂粗描边的电池和闸刀。
+   中间试过夜景房间插画，他说「要的不是房间风格，是模型的样子」，已撤。
+   颜色语义不变：红线接正极（电池左边凸头）、黑线回负极，蓝珠＝电子，橙箭头＝电流方向。 */
+const RB = {x0:100, x1:200, y:226, h:28};              /* 干电池（左端＋） */
+const RK = {x:179, y:64, x0:152, x1:206, len:58};      /* 闸刀：铰链在左、夹片在右 */
+const RL = {x:300, y:184, r:21};                       /* 灯泡（灯头顶 y=144） */
+const W1 = [[RB.x0-7, RB.y], [60, RB.y], [60, RK.y], [RK.x0, RK.y]];
+const W2 = [[RK.x1, RK.y], [RL.x, RK.y], [RL.x, 146]];
+const W3 = [[RL.x, RL.y + 27], [RL.x, RB.y], [RB.x1, RB.y]];
 const PR1 = new Path(W1), PR2 = new Path(W2), PR3 = new Path(W3);
 const PALL = new Path(W1.concat(W2).concat(W3));
 function endGap(a, b){
@@ -303,13 +300,7 @@ function endGap(a, b){
 }
 const GAP1 = [PR1.len, PR1.len + endGap(W1, W2)];
 const GAP2 = [GAP1[1] + PR2.len, GAP1[1] + PR2.len + endGap(W2, W3)];
-const CUT1 = 100;                                      /* 截面：天花板那根黑线上 */
-/* 星星：固定撒点（每帧不变，不闪成噪点） */
-const STARS = (function(){ const a = []; let r = 7;
-  for(let i=0;i<46;i++){ r = (r*9301 + 49297) % 233280; const x = r/233280*360;
-    r = (r*9301 + 49297) % 233280; const y = r/233280*58; r = (r*9301 + 49297) % 233280;
-    a.push([x, 4 + y, 0.4 + r/233280*0.9]); }
-  return a; })();
+const CUT1 = 252;                                      /* 截面：右下那段黑线 */
 
 /* ---------- 符号版的回路 ---------- */
 const R1 = { x0:56, x1:302, y0:68, y1:196 };
@@ -340,136 +331,102 @@ function draw1(dt){
   panel1(g);
 }
 
-/* ================= 实物接线图：夜里的一间屋子 ================= */
-const SC = {H:268, x0:18, x1:342, roof:62, fl:240};   /* 画面高、房子左右墙、屋顶、地板 */
+/* ================= 实物接线图（视频那种元件画法）================= */
 function rr(g, x, y, w, h, r){ g.beginPath(); g.roundRect(x, y, w, h, r); }
 function drawReal1(g){
-  const b = S1.on ? 0.42 + 0.12*S1.I : 0;            /* 灯的亮度 0~1，跟原来同一个口径 */
-  const ix0 = SC.x0 + 10, ix1 = SC.x1 - 10, iy0 = SC.roof + 10, iy1 = SC.fl;
+  const b = S1.on ? 0.42 + 0.12*S1.I : 0;            /* 灯的亮度，跟原来同一个口径 */
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const OL = dark ? '#000000' : '#1c1c1a';            /* 元件粗描边 */
 
-  /* 夜空 + 星星 + 月亮 */
-  let gr = g.createLinearGradient(0, 0, 0, SC.H);
-  gr.addColorStop(0, '#10162e'); gr.addColorStop(1, '#1d2546');
-  g.fillStyle = gr; g.fillRect(0, 0, 360, SC.H);
-  STARS.forEach(function(p){ g.fillStyle = 'rgba(230,236,255,' + (0.35 + p[2]*0.4) + ')';
-    g.beginPath(); g.arc(p[0], p[1], p[2], 0, 7); g.fill(); });
-  g.save(); g.shadowColor = 'rgba(255,240,200,.6)'; g.shadowBlur = 14;
-  g.fillStyle = '#f3e7c4'; g.beginPath(); g.arc(322, 30, 13, 0, 7); g.fill(); g.restore();
-  g.fillStyle = '#10162e'; g.beginPath(); g.arc(315, 26, 12, 0, 7); g.fill();
+  EP.heading(g, 20, 24, '实物接线图');
 
-  /* 屋顶挂牌：通路 / 断路（跟着开关变） */
-  g.strokeStyle = '#c9c2ae'; g.lineWidth = 1.2;
-  g.beginPath(); g.moveTo(160, 0); g.lineTo(164, 22); g.moveTo(200, 0); g.lineTo(196, 22); g.stroke();
-  rr(g, 146, 20, 68, 30, 5); g.fillStyle = '#f1ead6'; g.fill();
-  g.strokeStyle = '#8d8571'; g.setLineDash([3, 2]); g.lineWidth = 1;
-  rr(g, 149, 23, 62, 24, 3); g.stroke(); g.setLineDash([]);
-  txt(g, S1.on ? '通路' : '断路', 180, 36, {sz:15, b:1, c:S1.on ? '#1f1d18' : EP.P.red});
-  g.fillStyle = '#3a372f'; [158, 202].forEach(function(x){ g.beginPath(); g.arc(x, 25, 1.6, 0, 7); g.fill(); });
-
-  /* 房子剖面：米色外框 + 墨绿内墙（竖条纹）+ 地板 */
-  g.fillStyle = '#ece3c9'; g.fillRect(SC.x0 - 4, SC.roof - 4, SC.x1 - SC.x0 + 8, 14);
-  g.fillRect(SC.x0, SC.roof, 10, SC.fl - SC.roof + 10); g.fillRect(SC.x1 - 10, SC.roof, 10, SC.fl - SC.roof + 10);
-  gr = g.createLinearGradient(0, iy0, 0, iy1);
-  gr.addColorStop(0, '#1d3536'); gr.addColorStop(1, '#25403f');
-  g.fillStyle = gr; g.fillRect(ix0, iy0, ix1 - ix0, iy1 - iy0);
-  g.strokeStyle = 'rgba(255,255,255,.035)'; g.lineWidth = 6;
-  for(let x = ix0 + 6; x < ix1; x += 14){ g.beginPath(); g.moveTo(x, iy0); g.lineTo(x, iy1); g.stroke(); }
-  g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(ix0, iy1 - 34, ix1 - ix0, 2);          /* 墙裙线 */
-  g.fillStyle = '#ece3c9'; g.fillRect(SC.x0, SC.fl, SC.x1 - SC.x0, 10);
-  g.fillStyle = '#2a2322'; g.fillRect(0, SC.fl + 10, 360, SC.H - SC.fl - 10);       /* 外面的地 */
-
-  /* 窗：看得到外面的夜空 */
-  g.fillStyle = '#e8dfc4'; g.fillRect(270, 104, 50, 62);
-  g.fillStyle = '#1a2348'; g.fillRect(274, 108, 42, 54);
-  g.fillStyle = '#e8dfc4'; g.fillRect(294, 108, 2, 54); g.fillRect(274, 134, 42, 2);
-  g.fillStyle = 'rgba(230,236,255,.7)'; [[281, 116], [306, 120], [286, 148], [309, 153]].forEach(function(p){
-    g.beginPath(); g.arc(p[0], p[1], 0.8, 0, 7); g.fill(); });
-  g.fillStyle = '#d9cfb3'; g.fillRect(266, 166, 58, 4);
-
-  /* 家具剪影：放电池的矮柜、沙发、盆栽 */
-  g.fillStyle = '#5a4433'; g.fillRect(36, 198, 88, 42);
-  g.fillStyle = '#6b5240'; g.fillRect(32, 194, 96, 6);
-  g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1; g.strokeRect(42, 206, 76, 28);
-  g.beginPath(); g.moveTo(80, 206); g.lineTo(80, 234); g.stroke();
-  g.fillStyle = '#4a3a33';
-  rr(g, 168, 206, 96, 30, 6); g.fill(); rr(g, 160, 198, 14, 40, 5); g.fill(); rr(g, 258, 198, 14, 40, 5); g.fill();
-  g.fillStyle = '#5a463d'; rr(g, 176, 196, 80, 16, 5); g.fill();
-  g.fillStyle = '#7a4a37'; g.beginPath(); g.moveTo(296, 222); g.lineTo(318, 222); g.lineTo(314, 240); g.lineTo(300, 240); g.fill();
-  g.fillStyle = '#3f6b4c';
-  [[-0.5, 26], [-0.15, 32], [0.2, 30], [0.55, 24]].forEach(function(l){
-    g.save(); g.translate(307, 222); g.rotate(l[0]); g.beginPath(); g.ellipse(0, -l[1]/2, 5, l[1]/2, 0, 0, 7); g.fill(); g.restore(); });
-
-  /* 灯光：亮的时候整间屋被暖光照着；断开时屋里更暗 */
-  g.save(); g.beginPath(); g.rect(ix0, iy0, ix1 - ix0, iy1 - iy0); g.clip();
-  if(b > 0){
-    gr = g.createRadialGradient(RL.x, RL.y, 4, RL.x, RL.y, 150 + 60*b);
-    gr.addColorStop(0, 'rgba(255,220,150,' + (0.55*b) + ')');
-    gr.addColorStop(0.45, 'rgba(255,200,120,' + (0.22*b) + ')');
-    gr.addColorStop(1, 'rgba(255,200,120,0)');
-    g.globalCompositeOperation = 'lighter'; g.fillStyle = gr; g.fillRect(ix0, iy0, ix1 - ix0, iy1 - iy0);
-  }else{
-    g.fillStyle = 'rgba(4,8,20,.32)'; g.fillRect(ix0, iy0, ix1 - ix0, iy1 - iy0);
-  }
-  g.restore();
-
-  /* 导线：外圈描一道浅边，黑线在夜里也看得见；红线接正极，黑线回负极 */
-  function wire(path, core, rim){
+  /* 导线：粗、圆头、外圈描边、内芯一道高光。红线接正极，黑线回负极 */
+  function wire(pts, core){
     g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
-    path.stroke(g, 5.6, rim); path.stroke(g, 3.4, core); g.restore();
+    g.beginPath(); pts.forEach(function(p, j){ j ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); });
+    g.strokeStyle = OL; g.lineWidth = 9; g.stroke();
+    g.strokeStyle = core; g.lineWidth = 6; g.stroke();
+    g.translate(-1, -1); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.6; g.stroke();
+    g.restore();
   }
-  wire(PR1, '#d93a30', '#ff8a7a'); wire(PR2, '#d93a30', '#ff8a7a'); wire(PR3, '#22262e', '#8b95a6');
+  wire(W1, '#e2473a'); wire(W2, dark ? '#5a6478' : '#33373f'); wire(W3, dark ? '#5a6478' : '#33373f');
 
-  /* 电子（蓝点）和电流（橙箭头）：发光，错开半格反着走 */
-  const skip = [GAP1, GAP2];
-  g.save(); g.shadowBlur = S1.on ? 9 : 0;
-  if(S1.ele){ g.shadowColor = EP.P.ele;
-    EP.flow(g, PALL, {phase:S1.on ? -S1.phase : 0, kind:'ele', gap:52, r:3.2,
-                      color:S1.on ? '#6cc0ff' : '#8f98a6', skip:skip}); }
-  if(S1.cur){ g.shadowColor = EP.P.amber;
-    EP.flow(g, PALL, {phase:S1.on ? S1.phase + 26 : 15, kind:'cur', gap:52,
-                      color:S1.on ? '#ffad4a' : '#5b6372', skip:skip}); }
+  /* 截面：右下黑线上一道虚线 */
+  g.save(); g.strokeStyle = S1.on ? EP.P.blue : EP.P.inkLL; g.lineWidth = 1.4; g.setLineDash([4, 3]);
+  g.beginPath(); g.moveTo(CUT1, RB.y - 13); g.lineTo(CUT1, RB.y + 13); g.stroke(); g.restore();
+  EP.chip(g, '截面', CUT1, RB.y + 25, {sz:9.5, c:EP.P.inkL});
+
+  /* 线上的小珠＝电子（蓝，发光）；橙箭头＝电流（规定方向，反着走）。断开时小珠灰、原地不动 */
+  const L = PALL.len;
+  function hidden(d){ return (d > GAP1[0] - 4 && d < GAP1[1] + 4) || (d > GAP2[0] - 4 && d < GAP2[1] + 4); }
+  function pos(d){ d = ((d % L) + L) % L; return hidden(d) ? null : [PALL.at(d), PALL.at(Math.min(L, d + 1)), d]; }
+  if(S1.ele){
+    for(let k = 0; k < Math.floor(L/22); k++){
+      const q = pos(k*22 + 6 - (S1.on ? S1.phase : 0)); if(!q) continue;
+      g.save();
+      if(S1.on){ g.shadowColor = EP.P.ele; g.shadowBlur = 6; }
+      g.fillStyle = S1.on ? EP.P.ele : (dark ? '#4a5060' : '#b9bfc7');
+      g.beginPath(); g.arc(q[0][0], q[0][1], 2.6, 0, 7); g.fill(); g.restore();
+    }
+  }
+  if(S1.cur && S1.on){
+    for(let k = 0; k < Math.floor(L/66); k++){
+      const q = pos(k*66 + 17 + S1.phase); if(!q) continue;
+      g.save(); g.translate(q[0][0], q[0][1]);
+      g.rotate(Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]));
+      g.shadowColor = EP.P.amber; g.shadowBlur = 4; g.fillStyle = EP.P.amber;
+      g.beginPath(); g.moveTo(5, 0); g.lineTo(-3, -3.6); g.lineTo(-3, 3.6); g.fill(); g.restore();
+    }
+  }
+
+  /* 干电池：圆角胶囊，左端红圈＋凸头＝正极 */
+  g.lineWidth = 2.2; g.strokeStyle = OL;
+  const by = RB.y - RB.h/2;
+  rr(g, RB.x0, by, RB.x1 - RB.x0, RB.h, 8); g.fillStyle = '#2b2f38'; g.fill();
+  g.fillStyle = '#f1ead6'; g.fillRect(126, by, 46, RB.h);
+  g.fillStyle = '#d6463a'; g.fillRect(114, by, 10, RB.h);
+  rr(g, RB.x0, by, RB.x1 - RB.x0, RB.h, 8); g.stroke();
+  rr(g, RB.x0 - 7, RB.y - 6, 7, 12, 3); g.fillStyle = '#d9b45a'; g.fill(); g.stroke();
+  txt(g, '1.5V', 149, RB.y, {sz:13, b:1, c:'#1c1c1a'});
+  txt(g, '+', 86, RB.y - 15, {sz:14, b:1, c:EP.P.red});
+  txt(g, '−', 212, RB.y - 15, {sz:14, b:1, c:C.tx});
+  txt(g, '干电池', 150, RB.y + 28, {sz:EP.TYPE.name.sz, c:C.tx});
+
+  /* 闸刀：米色底座、黄铜接线座、铜刀片、黑把手。断开时刀片扬起来 */
+  g.lineWidth = 2.2; g.strokeStyle = OL;
+  rr(g, RK.x0 - 12, RK.y - 11, RK.x1 - RK.x0 + 24, 22, 4); g.fillStyle = '#ece3c9'; g.fill(); g.stroke();
+  [RK.x0, RK.x1].forEach(function(x){ g.beginPath(); g.arc(x, RK.y, 6, 0, 7); g.fillStyle = '#d9b45a'; g.fill(); g.stroke(); });
+  g.save(); g.translate(RK.x0, RK.y); g.rotate(S1.on ? 0 : -0.75);
+  rr(g, 0, -3.5, RK.len, 7, 3); g.fillStyle = '#d98a4a'; g.fill(); g.stroke();
+  rr(g, RK.len - 8, -6, 16, 12, 5); g.fillStyle = '#24262b'; g.fill(); g.stroke();
   g.restore();
-
-  /* 截面：天花板黑线上的一道虚线 */
-  g.save(); g.strokeStyle = S1.on ? '#6cc0ff' : '#8b95a6'; g.lineWidth = 1.4; g.setLineDash([3, 3]);
-  g.beginPath(); g.moveTo(CUT1, CEIL - 10); g.lineTo(CUT1, CEIL + 10); g.stroke(); g.restore();
-  EP.chip(g, '截面', CUT1, CEIL + 20, {sz:9.5, c:EP.P.inkL});
-
-  /* 元件：干电池（柜子上）、闸刀（墙上）、吊灯 */
-  EP.cell(g, RB.x, RB.y, RB.len, RB.dia, {horiz:true});
-  EP.chip(g, '干电池 1.5 V', RB.x, RB.y - 24, {sz:9.5, c:EP.P.inkL});
-  g.fillStyle = '#e6dcc1'; g.fillRect(RK.x - RK.w/2 - 6, RK.y - 12, RK.w + 12, 24);   /* 开关底板 */
-  g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 1; g.strokeRect(RK.x - RK.w/2 - 6, RK.y - 12, RK.w + 12, 24);
-  EP.knife(g, RK.x, RK.y, S1.on, {w:RK.w});
   EC.hot(g, RK.x, RK.y, 30);
-  /* 标签放开关右下：断开时拨杆往右上扬；左下 x=KX0 有红线竖着上来，右边 x≈221 起是灯泡 */
-  EP.chip(g, S1.on ? '开关（合上）' : '开关（点它）', RK.x + 22, RK.y + 26, {sz:9.5, c:EP.P.inkL});
+  txt(g, S1.on ? '开关 合上' : '开关 断开（点它）', RK.x, RK.y + 40, {sz:EP.TYPE.name.sz, c:C.tx});   /* 躲开 EC.hot 的虚线圈（半径 30） */
 
-  /* 吊灯：灯头 + 玻璃泡 + 灯丝 + 光晕 */
+  /* 灯泡：梨形玻璃泡、黑灯头、铜螺口；亮的时候一圈暖光，电流越大越亮 */
+  const lx = RL.x, ly = RL.y;
   if(b > 0){
-    gr = g.createRadialGradient(RL.x, RL.y, 2, RL.x, RL.y, 30 + 26*b);
-    gr.addColorStop(0, 'rgba(255,236,180,' + (0.9*b) + ')'); gr.addColorStop(1, 'rgba(255,200,110,0)');
-    g.fillStyle = gr; g.beginPath(); g.arc(RL.x, RL.y, 30 + 26*b, 0, 7); g.fill();
+    const R = 40 + 24*b, gr = g.createRadialGradient(lx, ly + 6, 2, lx, ly + 6, R);
+    gr.addColorStop(0, 'rgba(255,226,150,' + (0.62*b) + ')'); gr.addColorStop(1, 'rgba(255,200,110,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(lx, ly + 6, R, 0, 7); g.fill();
   }
-  g.fillStyle = '#3b3328'; g.fillRect(RL.x - 7, 148, 14, 9);
-  g.fillStyle = '#b8954a'; g.fillRect(RL.x - 6, 157, 12, 6);
-  g.fillStyle = '#9c7b38'; for(let i=0;i<3;i++) g.fillRect(RL.x - 6, 158 + i*2, 12, 0.8);
-  g.beginPath(); g.moveTo(RL.x - 6, 163); g.bezierCurveTo(RL.x - 6, 167, RL.x - RL.r, 170, RL.x - RL.r, RL.y + 2);
-  g.arc(RL.x, RL.y + 2, RL.r, Math.PI, 0, true);
-  g.bezierCurveTo(RL.x + RL.r, 170, RL.x + 6, 167, RL.x + 6, 163); g.closePath();
-  if(b > 0){ gr = g.createRadialGradient(RL.x, RL.y + 2, 1, RL.x, RL.y + 2, RL.r + 2);
-    gr.addColorStop(0, '#fffdf2'); gr.addColorStop(0.5, 'rgba(255,230,150,' + (0.7 + 0.3*b) + ')'); gr.addColorStop(1, 'rgba(255,190,90,' + (0.5 + 0.3*b) + ')');
-    g.fillStyle = gr; }
-  else g.fillStyle = 'rgba(210,222,235,.16)';
-  g.fill(); g.strokeStyle = b > 0 ? 'rgba(255,230,170,.9)' : 'rgba(225,232,242,.65)'; g.lineWidth = 1.2; g.stroke();
-  g.strokeStyle = b > 0 ? '#fff6d8' : '#7a6a55'; g.lineWidth = b > 0 ? 1.4 : 1;
-  g.beginPath(); g.moveTo(RL.x - 4, 165); g.lineTo(RL.x - 4, RL.y - 2);
-  for(let i=0;i<=6;i++) g.lineTo(RL.x - 4 + i*8/6, RL.y - 2 + (i%2 ? -3 : 0));
-  g.lineTo(RL.x + 4, 165); g.stroke();
-  EP.chip(g, S1.on ? '灯泡 · 亮' : '灯泡 · 没通电', RL.x, RL.y + 30, {sz:9.5, c:EP.P.inkL});
-
-  /* 左上角标题（夜空上，用浅色字） */
-  txt(g, '实物接线图', 14, 14, {sz:11, b:1, c:'#e8e4d6', al:'left'});
+  g.lineWidth = 2.2; g.strokeStyle = OL;
+  rr(g, lx - 11, 144, 22, 13, 3); g.fillStyle = '#2b2f38'; g.fill(); g.stroke();
+  rr(g, lx - 9, 156, 18, 9, 2); g.fillStyle = '#d9b45a'; g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(lx - 9, 165); g.bezierCurveTo(lx - 9, 171, lx - RL.r, 174, lx - RL.r, ly + 6);
+  g.arc(lx, ly + 6, RL.r, Math.PI, 0, true); g.bezierCurveTo(lx + RL.r, 174, lx + 9, 171, lx + 9, 165); g.closePath();
+  if(b > 0){
+    const gr = g.createRadialGradient(lx, ly + 6, 2, lx, ly + 6, 24);
+    gr.addColorStop(0, '#fffef5'); gr.addColorStop(0.55, '#ffe6a0'); gr.addColorStop(1, '#ffc35a'); g.fillStyle = gr;
+  }else g.fillStyle = dark ? 'rgba(210,222,240,.18)' : 'rgba(255,255,255,.75)';
+  g.save(); if(b > 0){ g.shadowColor = '#ffcf70'; g.shadowBlur = 8 + 10*b; } g.fill(); g.restore(); g.stroke();
+  g.strokeStyle = b > 0 ? '#fff7dc' : '#8a7a62'; g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(lx - 5, 166); g.lineTo(lx - 5, ly + 2);
+  for(let i = 0; i <= 6; i++) g.lineTo(lx - 5 + i*10/6, ly + 2 + (i%2 ? -4 : 0));
+  g.lineTo(lx + 5, 166); g.stroke();
+  if(b === 0){ g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 2;
+    g.beginPath(); g.arc(lx - 7, ly + 4, 10, Math.PI*1.05, Math.PI*1.45); g.stroke(); }
+  txt(g, S1.on ? '灯泡 亮' : '灯泡', lx - 34, ly + 10, {sz:EP.TYPE.name.sz, c:C.tx, al:'right'});
 }
 
 /* ================= 电路原理图 ================= */
@@ -534,8 +491,8 @@ function panel1(g){
 
 function note1(){
   const v = isReal()
-    ? '<span class="sub">现在看的是<b>实物接线图</b> —— 一间屋子里的一盏灯：柜子上的干电池、墙上的闸刀开关、'+
-      '天花板吊下来的灯泡，红线接正极、黑线回负极。点墙上的开关试试。切到「电路原理图」看同一个电路的标准画法。</span>'
+    ? '<span class="sub">现在看的是<b>实物接线图</b> —— 干电池、闸刀开关、灯泡，'+
+      '红线接正极、黑线回负极。点图上的开关试试。切到「电路原理图」看同一个电路的标准画法。</span>'
     : '<span class="sub">现在看的是<b>电路原理图</b> —— 每个元件换成了标准符号。'+
       '上班拿到的图纸全都是这种，<b>两种图能对上号是识图的第一步</b>。</span>';
   $('n0').innerHTML = (S1.on
