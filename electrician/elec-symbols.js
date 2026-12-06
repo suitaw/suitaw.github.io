@@ -19,11 +19,11 @@
 /* 2026-08-28 傍晚加了白天模式，所以这两个从 const 换成 let + theme()。
    函数体里都是直接引 INK / FILL，所以换值下一次重画就生效。 */
 let INK  = '#dfe7f0';   /* 白底版：#242a31 */
-let FILL = '#141a21';   /* 白底版：#fff  —— 元件内部（表盘、灯泡）的填充 */
+let FILL = '#1b1b18';   /* 白底版：#fff  —— 元件内部（表盘、灯泡）的填充 */
 function theme(name){
   const light = (name === 'light');
   INK  = light ? '#242a31' : '#dfe7f0';
-  FILL = light ? '#ffffff' : '#141a21';
+  FILL = light ? '#ffffff' : '#1b1b18';
 }
 const LW = 1.9;
 

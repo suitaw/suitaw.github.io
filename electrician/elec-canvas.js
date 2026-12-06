@@ -30,7 +30,7 @@ const RM = !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: r
 const PAL = {
 /* ---------- 深色（现在全站在用的）---------- */
 dark:{
-  bg:'#111820', tx:'#e6edf5', tx2:'#9fadbd', tx3:'#71808f',
+  bg:'#181816', tx:'#f2f0e3', tx2:'#a9a79b', tx3:'#7c7b72',
   /* 导线与元件 —— 深底上导线必须浅，否则整条看不见 */
   wire:'#8b97a5', wireL:'#5a6674', cop:'#d08a3c', copD:'#a06320',
   metal:'#aeb7c1', metalD:'#7c8590', metalL:'#d7dde3',
@@ -42,15 +42,15 @@ dark:{
   cur:'#ff9840', ele:'#5eb0ff', volt:'#b07ce8',
   lamp:'#f0b429', lampOff:'#5a636d', glow:'#ffd76a',
   hot:'#ff6a4a',
-  box:'#1b232d', boxLine:'#3a4653', card:'#1a222b',
+  box:'#1f1f1c', boxLine:'#45453f', card:'#1b1b18',
   /* 画布上那些「状态底板」（读数带、结论条、高亮行）。原来是逐处写死 hex 的，
      加白天模式时才发现散了 31 处 —— 全部收到这里，两套主题各给一份。 */
-  okbg:'#12291f', errbg:'#331a1a', warnbg:'#2e2412', accbg:'#152536', voltbg:'#241a33',
+  okbg:'#12291f', errbg:'#331a1a', warnbg:'#2e2412', accbg:'#16233a', voltbg:'#241a33',
   skin:'#e0b088', skinL:'#a97644'
 },
 /* ---------- 浅色（改深色之前那一份，留着好回退）---------- */
 light:{
-  bg:'#fafbfc', tx:'#242a31', tx2:'#6c7681', tx3:'#98a1ab',
+  bg:'#f7f5ec', tx:'#0a0a0a', tx2:'#6c7681', tx3:'#98a1ab',
   wire:'#39424d', wireL:'#8d97a2', cop:'#c07830', copD:'#8a5418',
   metal:'#aeb7c1', metalD:'#7c8590', metalL:'#d7dde3',
   L:'#d5342a', N:'#1e6fd0', PE:'#3f9b35', PE2:'#e0c020',
@@ -58,7 +58,7 @@ light:{
   cur:'#e0731a', ele:'#2a86d8', volt:'#8d4bd0',
   lamp:'#f0b429', lampOff:'#c8cdd3', glow:'#ffd76a',
   hot:'#e0402a',
-  box:'#eef1f5', boxLine:'#b9c2cc', card:'#ffffff',
+  box:'#efede2', boxLine:'#9d9b8f', card:'#f7f5ec',
   okbg:'#e7f6ec', errbg:'#fdecec', warnbg:'#fff3e0', accbg:'#e8f1fc', voltbg:'#f1e9fb',
   skin:'#f2c79c', skinL:'#a97644'
 }};

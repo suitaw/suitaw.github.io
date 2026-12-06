@@ -7,8 +7,8 @@
 <link rel="stylesheet" href="elec-page.css">
 <style>
 /* 这一页只有这一个自己的颜色，其余全部来自 elec-page.css 的两套 :root */
-:root, :root[data-theme="dark"]{ --hero:#121a24 }
-:root[data-theme="light"]{ --hero:#e9eef5 }
+:root, :root[data-theme="dark"]{ --hero:#181818 }
+:root[data-theme="light"]{ --hero:#ebebe6 }
 /* 首页自己的版式（2026-08-28 深色仪表台改版）
    —— 别的课页用不到，就不进 elec-page.css。
    色板全部走 elec-page.css 的 :root 变量，改一处两边一起变。
@@ -41,7 +41,12 @@ svg{display:block}
 .gauge{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
 .gauge .g{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 9px}
 .gauge .k{font-size:.66rem;color:var(--tx3);letter-spacing:.06em}
-.gauge .v{font-size:1.12rem;font-weight:700;color:var(--acc);line-height:1.35}
+.gauge .v{font-size:1.9rem;font-weight:700;color:var(--acc);line-height:1.2;margin-top:2px}
+/* 2026-12-06 照 Juice 首页稿 A：数字放大 + 底下一根细进度条 */
+.gauge .bar{height:4px;border-radius:2px;background:var(--line);margin-top:6px;overflow:hidden}
+.gauge .bar i{display:block;height:100%;background:currentColor;border-radius:2px}
+.gauge .g .bar{color:var(--acc)}
+.gauge .g.ok .bar{color:var(--ok)}
 .gauge .g.amb .v{color:var(--warn)}
 .gauge .g.ok .v{color:var(--ok)}
 .gauge .u{font-size:.7rem;color:var(--tx3);font-weight:400;margin-left:2px}
@@ -156,6 +161,38 @@ svg{display:block}
 @media (prefers-reduced-motion:reduce){
   .fade{animation:none}.item.now::after,.hd .kick::before{animation:none}
 }
+
+/* ==================================================================
+   2026-12-06 第八版「工程笔记」（照 Juice 首页稿 A）：纸张底、黑细线、方角、大数字。
+   母线图结构保留（它本身在教识图）。主操作用墨色实心块，不再用蓝色发光。
+   ================================================================== */
+:root, :root[data-theme="dark"]{ --hero:var(--bg) }
+:root[data-theme="light"]{ --hero:var(--bg) }
+.hd::before{display:none}
+.hd .kick{color:var(--tx2)}
+.hd .kick::before{border-radius:0;background:var(--tx);box-shadow:none;animation:none}
+.hd h1{font-size:1.6rem;letter-spacing:-.01em}
+.gauge{gap:0;border:1px solid var(--line)}
+.gauge .g{background:transparent;border:none;border-right:1px solid var(--line);border-radius:0;padding:10px 11px 12px}
+.gauge .g:last-child{border-right:none}
+.gauge .v,.gauge .g.ok .v,.gauge .g.amb .v{font-size:2.3rem;font-weight:400;color:var(--tx);line-height:1.15}
+.gauge .g .bar{color:var(--tx);border-radius:0;background:var(--line2)}
+.gauge .g.ok .bar{color:var(--ok)}
+.gauge .bar i{border-radius:0}
+.go{background:var(--tx);color:var(--bg);border:1px solid var(--tx);border-radius:0;box-shadow:none}
+.go .ic{background:transparent;color:var(--bg);border:1px solid currentColor;border-radius:0;opacity:.85}
+.go .k{color:var(--bg);opacity:.65}
+.go .arw{color:var(--bg)}
+.chap,.chap.live{border-radius:0;border-color:var(--line);box-shadow:none}
+.chap-t{background:transparent;border-bottom:1px solid var(--line2)}
+.chap-t .ic,.chap.off .chap-t .ic{border-radius:0;background:transparent;color:var(--tx);border-color:var(--line)}
+.item .ic,.row .ic{border-radius:0;background:transparent}
+.item .half{border-radius:0}
+.item.done::after{box-shadow:none}
+.item.now::after{box-shadow:none;animation:none}
+.tile,.tile .ic{border-radius:0}
+.tile{background:transparent}
+.honest{border-radius:0;border-color:var(--line)}
 </style>
 <!-- 主题要在解析 body 之前定下来，否则选了白天模式也会先闪一下深色 -->
 <script src="elec-theme.js"></script>
@@ -214,9 +251,11 @@ function seenMap(){
       '书内页码 + 14 = PDF 页码</div>'+
     '<div class="gauge">'+
       '<div class="g"><div class="k">读过</div>'+
-        '<div class="v mono">'+readCnt+'<span class="u">/ '+live.length+' 节</span></div></div>'+
+        '<div class="v mono">'+readCnt+'<span class="u">/ '+live.length+' 节</span></div>'+
+        '<div class="bar"><i style="width:'+Math.round(readCnt*100/live.length)+'%"></i></div></div>'+
       '<div class="g ok"><div class="k">练习做完</div>'+
-        '<div class="v mono">'+doneCnt+'<span class="u">/ '+live.length+' 节</span></div></div>'+
+        '<div class="v mono">'+doneCnt+'<span class="u">/ '+live.length+' 节</span></div>'+
+        '<div class="bar"><i style="width:'+Math.round(doneCnt*100/live.length)+'%"></i></div></div>'+
       '<div class="g amb"><div class="k">在学</div>'+
         '<div class="v mono">'+(NOW||'—')+'</div></div>'+
     '</div>'+

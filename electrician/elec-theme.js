@@ -16,8 +16,8 @@
 (function(global){
 'use strict';
 
-const KEY = 'elec_theme';
-const DEFAULT = 'dark';          /* 默认仍是夜间 —— 他一直在用的就是这个，别一升级就换脸 */
+const KEY = 'elec_theme8';      /* 2026-12-06 第八版换了默认主题，换个键让旧的偏好失效一次 */
+const DEFAULT = 'light';         /* 第八版「工程笔记」默认纸张底（他 12-06 要换风格）；之前是 dark */
 
 function read(){
   try{ const v = localStorage.getItem(KEY); return (v === 'light' || v === 'dark') ? v : DEFAULT; }

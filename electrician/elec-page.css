@@ -1,7 +1,7 @@
 /* 电工课 · 课页外壳样式（第 1 章各节共用，后面 28 课照用）
    —— 从 c1-1.html 抽出来的，改一处六个页面一起变。
    组件样式（公式拆解 / 先猜一下 / 练习题）在 elec-ui.js 里自带，不在这儿。 */
-:root{ --r:8px; --tap:44px; }
+:root{ --r:12px; --tap:44px; }
 /* 2026-09-05 视觉第六版：往「更专业/工业风」调 —— 圆角收紧、强调色换成更沉的
    仪表蓝、去掉按钮/滑块/下划线上的霓虹光晕，读数用等宽数字。
    真实材质色（元件/国标线色/画布面板底）一个没动，那是另一套语义规则，见 elec-parts.js。 */
@@ -11,13 +11,14 @@
    这里的 :root / 画布 EC.PAL / 元件 EP.THEMED / 符号 ESYM。
    **`--canvas` 必须和 EC.PAL.<同名>.bg 一模一样**，否则画布和它的卡片底之间会有一道边。 */
 :root, :root[data-theme="dark"]{
-  --bg:#0c1014; --card:#141a21; --card2:#1a222b; --line:#252f3a; --line2:#1d2530;
-  --tx:#e6edf5; --tx2:#9fadbd; --tx3:#71808f;
-  --acc:#2f90d6; --accbg:#132433; --accln:rgba(47,144,214,.36);
+  /* 2026-12-06 第七版（照 Juice 课页稿 B）：底色从偏蓝的深灰换成中性石墨，强调蓝提亮一档 */
+  --bg:#121212; --card:#1c1c1c; --card2:#232323; --line:#2e2e2e; --line2:#262626;
+  --tx:#f2f2f0; --tx2:#a3a39f; --tx3:#75756f;
+  --acc:#3b82f6; --accbg:#16233a; --accln:rgba(59,130,246,.36);
   --ok:#3ecf8e; --okbg:#12291f;
   --err:#ff6b6b; --errbg:#331a1a;
   --warn:#f0a020; --warnbg:#2e2412;
-  --canvas:#111820;                 /* = EC.PAL.dark.bg。比页面底亮一档，画布区才分得出来 */
+  --canvas:#161616;                 /* = EC.PAL.dark.bg。比页面底亮一档，画布区才分得出来 */
   --grid:rgba(255,255,255,.035);    /* 页面底的极淡蓝图网格，呼应「电气图纸」 */
   /* 滑杆是自定义样式，不吃 color-scheme —— 轨道和滑块得自己给两套 */
   --trk:#2b3742; --knob:#e9eff6;
@@ -27,13 +28,13 @@
   color-scheme: dark;
 }
 :root[data-theme="light"]{
-  --bg:#f5f7fa; --card:#ffffff; --card2:#f2f5f8; --line:#e3e8ee; --line2:#eef1f5;
-  --tx:#242a31; --tx2:#5d6773; --tx3:#98a1ab;
-  --acc:#0d5aa8; --accbg:#e6eef7; --accln:rgba(13,90,168,.32);
+  --bg:#f4f4f1; --card:#ffffff; --card2:#f1f1ed; --line:#e2e2dc; --line2:#ececE7;
+  --tx:#161616; --tx2:#5c5c58; --tx3:#8f8f88;
+  --acc:#2563eb; --accbg:#eaf0fd; --accln:rgba(37,99,235,.32);
   --ok:#1c8348; --okbg:#e7f6ec;
   --err:#c32f2f; --errbg:#fdecec;
   --warn:#b35a00; --warnbg:#fff3e0;
-  --canvas:#fafbfc;                 /* = EC.PAL.light.bg */
+  --canvas:#fbfbf9;                 /* = EC.PAL.light.bg */
   --grid:rgba(20,32,46,.045);
   --trk:#d5dde5; --knob:#ffffff;
   --knob-sh:0 1px 4px rgba(31,45,61,.28);
@@ -90,7 +91,7 @@ canvas{display:block;width:100%;background:var(--canvas);touch-action:pan-y}
 .btns+.btns{margin-top:8px}
 .btn{flex:1 1 auto;min-height:var(--tap);padding:8px 10px;
   font:inherit;font-size:.85rem;color:var(--tx);background:var(--card2);
-  border:1px solid var(--line);border-radius:6px;cursor:pointer}
+  border:1px solid var(--line);border-radius:8px;cursor:pointer}
 .btn:active{transform:translateY(1px)}
 .btn.on{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:600}
 .btn.big{font-size:.95rem;font-weight:600}
@@ -118,7 +119,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;
 /* ---------- 数字面板 ---------- */
 .nums{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
 .nums.three{grid-template-columns:1fr 1fr 1fr}
-.num{background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:7px 9px;
+.num{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;
   /* 标题长短不一时（「电流 I（处处相同）」会折成两行），三张卡的数值必须还在同一条基线上：
      grid 已经让卡等高，再把数值推到卡底就齐了。**只给 .num 用 flex，别给 .num .k 用**
      —— 卡片标题里的 <br> 会被 flex 打乱。 */
@@ -158,7 +159,7 @@ details[open] summary::before{content:"▾ "}
 /* ---------- 底部导航 ---------- */
 .pager{display:flex;gap:8px;margin-top:14px}
 .pager a,.pager span{flex:1;min-height:var(--tap);display:flex;align-items:center;
-  justify-content:center;gap:5px;border-radius:6px;font-size:.86rem;
+  justify-content:center;gap:5px;border-radius:10px;font-size:.86rem;
   text-decoration:none;border:1px solid var(--line);background:var(--card);color:var(--tx2)}
 .pager a.next{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:600}
 .pager span{opacity:.45}
@@ -281,3 +282,75 @@ stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'>\
   .scene.on,.scene.on>*,.num.bump{animation:none}
   .tabs::after{transition:none}
 }
+
+/* ==================================================================
+   2026-12-06 第七版（照 Juice 课页稿 B）
+   - 「先猜一猜」和小测的选项：没作答前是虚线框，答完才变实线 + 对错色
+   - 先猜卡去掉琥珀左条（橙/琥珀在画布上只给电流方向，页面别再到处用）
+   ================================================================== */
+:root, :root[data-theme="dark"]{ --dash:#4a4a4a }
+:root[data-theme="light"]{ --dash:#c2c2ba }
+.eu-bo:not([disabled]),.eu-qo:not([disabled]){border-style:dashed;border-color:var(--dash)}
+.bet{border-left:1px solid var(--line);border-radius:var(--r)}
+.eu-qi,.eu-f{border-radius:var(--r)}
+
+/* ==================================================================
+   2026-12-06 第八版「工程笔记」（照 Juice 首页稿 A）
+   他看了第七版说「没啥区别」，要换风格。默认改成米白纸张底 + 黑细线 + 方角 + 大数字；
+   夜间是同一套线框风格的暖黑版。
+   **只换外壳**：元件真实材质色、国标线色、教学语义色（红正极/蓝选中/橙电流方向/绿成功）一个没动。
+   选中/当前页签改用「墨色实心块」，不再占用蓝色，蓝只留给教学信息。
+   画布底：--canvas 必须 = EC.PAL.<主题>.bg（elec-canvas.js），改一边必须改另一边。
+   ================================================================== */
+:root, :root[data-theme="dark"]{
+  --r:0px;
+  --bg:#141412; --card:#1b1b18; --card2:#22221e; --line:#45453f; --line2:#2d2d28;
+  --tx:#f2f0e3; --tx2:#a9a79b; --tx3:#7c7b72;
+  --canvas:#181816; --grid:transparent; --dash:#5e5e56;
+  --trk:#2d2d28; --knob:#f2f0e3;
+}
+:root[data-theme="light"]{
+  --r:0px;
+  --bg:#f2f0e3; --card:#ebe9de; --card2:#e3e1d5; --line:#1c1c1a; --line2:#cfcdc1;
+  --tx:#0a0a0a; --tx2:#4d4c46; --tx3:#75746b;
+  --acc:#2257c9; --accbg:#dde3ea; --accln:rgba(34,87,201,.4);
+  --ok:#3f7f3b; --okbg:#dfe8d6;
+  --err:#c0392b; --errbg:#f1dcd5;
+  --warn:#9a5a00; --warnbg:#efe3c8;
+  --canvas:#f7f5ec; --grid:transparent; --dash:#8a887d;
+  --trk:#d9d7cc; --knob:#f7f5ec; --knob-sh:0 1px 3px rgba(0,0,0,.25);
+}
+/* 方角：所有面板、按钮、选项 */
+.card,.note,.lead,.num,.btn,.pager a,.pager span,details,.tip,.bet,
+.eu-bo,.eu-qo,.eu-qi,.eu-f,.eu-bre,.eu-qs,.et-btn{border-radius:0}
+.card{box-shadow:none}
+.stick,:root[data-theme="light"] .stick{box-shadow:none;border-bottom:1px solid var(--line)}
+.top{border-bottom:1px solid var(--line)}
+/* 页签：当前那格是墨色实心块（像分段开关），不要蓝色滑条 */
+.tabs::after{display:none}
+.tab{border-bottom:none !important;border-right:1px solid var(--line2)}
+.tab:last-child{border-right:none}
+.tab.on{background:var(--tx);color:var(--bg)}
+.tab.on .n{color:var(--bg);opacity:.7}
+/* 按钮选中 / 主操作：墨色实心 */
+.btn.on,.btn.go,.pager a.next{background:var(--tx);color:var(--bg);border-color:var(--tx);box-shadow:none}
+.btn{background:transparent;border-color:var(--line)}
+/* 引导卡：去掉蓝色左粗条和蓝圆徽标，改黑细框 + 墨色小方块 */
+.lead{border-left:1px solid var(--line)}
+.lead .h::before{border-radius:0;background-color:#0a0a0a}
+:root[data-theme="dark"] .lead .h::before{background-color:#4a4a43}
+/* 数字卡：大数字，去掉三颗彩点（第三颗是琥珀色，和「橙只给电流方向」冲突） */
+.num{background:transparent;border-color:var(--line)}
+.num .k::before{display:none}
+.num .v{font-size:1.4rem;font-weight:500;line-height:1.25}
+.num.hi{box-shadow:none;background:var(--tx)}
+.num.hi .k{color:var(--bg);opacity:.7}
+.num.hi .v{color:var(--bg)}
+/* 说明卡标题：左边色条改细 */
+.note .st::before{width:2px;border-radius:0}
+.note .key,.note .rd{border-radius:0}
+/* 先猜一猜：标签方角 */
+.eu-btag,.eu-qn{border-radius:0}
+.eu-qn{background:var(--tx);color:var(--bg)}
+.num.hi{border-color:var(--tx)}
+.et-btn.et-btn{border-radius:0}

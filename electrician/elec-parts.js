@@ -48,7 +48,7 @@ dark:{
 light:{
   ink:'#2b3038', inkL:'#5b6672', inkLL:'#8b949e',
   bakelite:'#23272c', bakeliteL:'#3a4048',
-  chipFill:'rgba(255,255,255,.94)', chipLine:'rgba(140,155,170,.55)',
+  chipFill:'rgba(247,245,236,.95)', chipLine:'rgba(140,155,170,.55)',
   leadLine:'rgba(110,125,140,.55)',
   wireBlack:'#23272c', wireRed:'#c0392b', wireBlue:'#1e5fa8', wireYellow:'#b8860b',
   /* 浅底上反过来：玻璃要**淡蓝灰半透明 + 深一点的描边**，
