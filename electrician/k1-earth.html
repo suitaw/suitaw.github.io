@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>接地电阻测试仪 · K1 实操</title>
+<style>
+:root{--bg:#20262b;--pn:#23262bf2;--ln:#3a3f46;--tx:#e8eaed;--mu:#aab1ba;--ok:#43b581;--bad:#f0645a;--warn:#f0a83a}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+#cv{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button{font:inherit;font-size:14px;color:var(--tx);background:#2c3036;border:1px solid #444a52;border-radius:10px;padding:7px 10px;white-space:nowrap}
+button:active{filter:brightness(1.3)}
+button.pri{background:#2f5d9e;border-color:#4a7cc4}
+#top{position:fixed;left:0;right:0;top:0;padding:max(6px,env(safe-area-inset-top)) 8px 4px;display:flex;gap:6px;align-items:center;pointer-events:none}
+#top>*{pointer-events:auto}
+#top h1{font-size:15px;margin:0;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#1f2328}
+#mode{font-size:12px;padding:2px 8px;border-radius:99px;background:#30343a;color:var(--mu)}
+#panel{position:fixed;left:6px;right:6px;bottom:max(6px,env(safe-area-inset-bottom));background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:7px 10px}
+#tip{margin:0 0 6px;min-height:22px;font-size:14px}
+#tip b{color:#fff}
+#stepno{color:var(--mu);font-size:12px;margin-right:4px}
+#bar{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+#bar button{padding:7px 0;min-width:0}
+.pulse{animation:pl 1s infinite;border-color:#f0a83a!important}
+@keyframes pl{50%{box-shadow:0 0 0 4px #f0a83a66}}
+#toast{position:fixed;left:50%;top:44px;transform:translateX(-50%);max-width:90%;background:#3a2a1c;border:1px solid var(--warn);color:#ffe2b8;border-radius:10px;padding:8px 12px;font-size:14px;display:none;z-index:9}
+#toast.good{background:#1c3a2a;border-color:var(--ok);color:#c8f5dc}
+.sheet{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;z-index:8}
+.sheet>div{background:#23262b;border-radius:16px 16px 0 0;width:100%;max-height:82%;overflow:auto;padding:14px 14px max(14px,env(safe-area-inset-bottom));box-sizing:border-box}
+.sheet h2{font-size:16px;margin:0 0 8px}
+.opt{display:block;width:100%;text-align:left;white-space:normal;margin:6px 0;padding:10px 12px;line-height:1.45}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.chips button{padding:6px 12px}
+.chips button.sel{background:#2f5d9e;border-color:#4a7cc4}
+.row{margin:6px 0 2px;color:var(--mu);font-size:13px}
+.in{width:100%;box-sizing:border-box;font:inherit;font-size:16px;color:var(--tx);background:#1b1d21;border:1px solid #444a52;border-radius:10px;padding:8px 10px}
+#start{position:fixed;inset:0;background:#1b1d21ea;display:flex;align-items:center;justify-content:center;z-index:7}
+#start>div{width:min(360px,calc(100% - 32px))}
+#start h2{margin:0 0 4px;font-size:20px}
+#start p{color:var(--mu);margin:0 0 12px;font-size:14px}
+#start .big{display:block;width:100%;text-align:left;white-space:normal;margin:8px 0;padding:12px 14px}
+#start .big small{display:block;color:var(--mu);font-size:13px}
+#res li{margin:4px 0}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+#err{position:fixed;left:8px;right:8px;top:60px;color:#ffb4a8;font-size:13px;white-space:pre-wrap;z-index:20}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="top"><button id="btnBack">‹ 返回</button><h1 id="ttl">接地电阻测试仪</h1><span id="mode">—</span><button id="btnSnd">🔊</button></div>
+<div id="toast"></div>
+<canvas id="leads" style="position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none"></canvas>
+<canvas id="dialPick" style="position:fixed;inset:0;width:100%;height:100%;z-index:6;display:none;pointer-events:none"></canvas>
+<div id="talk" style="position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:9;display:none;background:#1c3a2af2;border:1px solid #43b581;border-radius:16px;padding:14px 16px;width:min(300px,86%);box-sizing:border-box;text-align:center;font-size:15px"><div style="font-size:26px">🎤</div><div id="talkTxt" style="margin:4px 0 10px">正在录音…</div>
+  <div id="talkBtns" style="display:flex;gap:8px"><button id="talkDone" class="pri" style="flex:1;padding:10px 0">✓ 说完了</button><button id="talkType" style="padding:10px 8px">⌨ 打字</button><button id="talkCancel" style="padding:10px 8px">✕</button></div></div>
+<canvas id="lcdMag" width="384" height="204" style="position:fixed;right:8px;top:74px;width:150px;height:80px;border-radius:8px;border:3px solid #34373c;z-index:4;display:none;pointer-events:none;box-shadow:0 4px 14px #0006"></canvas>
+<div id="netbar" style="position:fixed;left:8px;top:44px;z-index:6;display:none;font-size:12px;background:#23262bdd;color:#e8eaed;border:1px solid #3a3f46;border-radius:99px;padding:2px 10px"></div>
+<div id="wait" style="position:fixed;inset:0;z-index:7;display:none;align-items:center;justify-content:center;background:#1b1d21ea"><div style="width:min(340px,calc(100% - 32px));text-align:center">
+  <div id="waitHead" style="color:var(--mu);font-size:14px">把房间号发给考官</div><div id="waitCode" style="font-size:44px;font-weight:800;letter-spacing:6px;margin:6px 0">------</div>
+  <div id="waitSt" style="color:var(--mu);font-size:14px;margin-bottom:12px">连接中…</div><button id="waitCopy" class="pri" style="width:100%;padding:10px">复制房间号和链接</button><button id="waitCancel" style="width:100%;padding:10px;margin-top:8px">退出联机</button></div></div>
+<div id="board" style="position:fixed;left:8px;right:8px;top:70px;overflow:hidden;z-index:5;display:none;pointer-events:none;background:#23262bcc;border:1px solid #3a3f46;border-radius:12px;padding:8px 10px;font-size:12.5px;line-height:1.45"></div>
+
+<div id="panel">
+  <div id="tip"><span id="stepno"></span><span id="tipt">加载中…</span></div>
+  <div id="bar" style="grid-template-columns:repeat(5,1fr)"><button id="btnRep">🗣 说</button><button id="btnRec">📝 记录</button><button id="btnView">视角</button><button id="btnSteps">步骤</button><button id="btnEnd">交卷</button></div>
+</div>
+<div class="sheet" id="shRep"><div><h2>你对考官说：</h2>
+  <textarea id="sayIn" class="in" rows="3" placeholder="把要说的话打进来（也可以点麦克风说）"></textarea>
+  <div style="display:flex;gap:8px;margin-top:8px"><button class="pri" id="sayOk" style="flex:1">说完了</button><button id="sayMic" style="display:none">🎤 语音</button><button data-close>取消</button></div></div></div>
+<div class="sheet" id="shRec"><div><h2>记录表 · 接地电阻测试仪</h2><div id="recBody"></div><button class="opt pri" id="recOk">填好了</button><button class="opt" data-close>取消</button></div></div>
+<div class="sheet" id="shSteps"><div><h2 id="stepsT">标准流程</h2><ol id="stepList" style="padding-left:20px;margin:0"></ol><button class="opt" data-close>关闭</button></div></div>
+<div class="sheet" id="shJoin"><div><h2>输入考生给你的房间号</h2><input id="joinCode" class="in" inputmode="numeric" maxlength="6" placeholder="6 位数字" style="font-size:24px;letter-spacing:6px;text-align:center">
+  <button class="opt pri" id="joinOk">连接</button><button class="opt" data-close>取消</button></div></div>
+<div class="sheet" id="shAssign"><div><h2>出题（照讲义和评分表）</h2>
+  <div class="row">模拟保护接地装置（讲义：接地状态 >4Ω 或 ≤4Ω 可调）</div><div class="chips" id="asDut"><button data-v="good" class="sel">≤4Ω 接地良好</button><button data-v="bad">>4Ω 接地不良</button></div>
+  <div class="row">或者考一整套（几块仪表连着考，最后算总分）</div><div class="chips" id="asSet"><button data-v="K11-01">K11-01</button><button data-v="K11-02">K11-02</button><button data-v="K11-03">K11-03</button><button data-v="K11-04">K11-04</button><button data-v="rand">🎲 抽签</button></div>
+  <button class="opt" id="asRand">🎲 换一题（随机）</button><button class="opt pri" id="asSend">发给考生，开始考试</button><button class="opt" data-close>取消</button></div></div>
+<div class="sheet" id="shBoard"><div><h2>实时评分表</h2><div id="boardFull" style="font-size:14px;line-height:1.55"></div><button class="opt" data-close>收起</button></div></div>
+<div class="sheet" id="shRes"><div><h2 id="resT">成绩单</h2><div id="resBody"></div><button class="opt pri" id="resAgain">再来一次</button><button class="opt" data-close>回到台上看看</button></div></div>
+<div id="start"><div>
+  <h2>接地电阻测试仪</h2>
+  <p>K11-04 第二块仪表：测模拟保护接地装置的接地电阻，记录并判断接地状态（≤4Ω 良好），15 分。测试仪照考场 UNI-T UT521；三根线拖到接地体、20 米、40 米。</p>
+  <button class="big" id="goPrac">✋ 练习<small>下一步会亮光圈，做错当场告诉你</small></button>
+  <button class="big" id="goExam">📝 考试<small>没有提示，做完交卷，照评分表扣分</small></button>
+  <button class="big" id="goKey">🔑 豆包 Key（AI 听口述）<small id="keySt">没设：按住「说」用手机自带识别，不行就打字</small></button>
+  <button class="big" id="goOnline">🌐 联机：让别人考我<small>生成房间号发给考官，他出题、实时看你操作、打分</small></button>
+  <button class="big" id="goExaminer">👀 我当考官（远程）<small>输入考生给你的房间号</small></button>
+</div></div>
+<div id="err"></div>
+<script>addEventListener('error', e => { document.getElementById('err').textContent = '出错：' + e.message + ' @' + e.lineno; });</script>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+const $ = id => document.getElementById(id);
+
+/* ============ 场景 ============
+   单位 mm。y 向上，桌面 y=0，考生站在 +z 一侧。
+   万用表照考场实物照片 VICTOR VC9205；测量台照讲义 p12 图 + 他拍的电阻箱。 */
+const cv = $('cv');
+const R = new THREE.WebGLRenderer({canvas:cv, antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio || 1, 2.5));
+R.toneMapping = THREE.NeutralToneMapping;
+R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+const S = new THREE.Scene(); S.background = new THREE.Color(0xe9eaec);
+const pm = new THREE.PMREMGenerator(R);
+S.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+S.environmentIntensity = 0.8;
+const cam = new THREE.PerspectiveCamera(32, 1, 10, 5000);
+const ctl = new OrbitControls(cam, cv);
+ctl.enableDamping = true; ctl.minDistance = 160; ctl.maxDistance = 3000;
+ctl.maxPolarAngle = Math.PI*0.47; ctl.minPolarAngle = Math.PI*0.06; ctl.dampingFactor = 0.12;
+ctl.touches = {ONE:THREE.TOUCH.ROTATE, TWO:THREE.TOUCH.DOLLY_PAN};      /* 照 K32 配电柜：单指转、双指缩放+平移 */
+const key = new THREE.DirectionalLight(0xfff4e8, 1.7);
+key.position.set(-260, 620, 420); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0003; key.shadow.radius = 4;
+Object.assign(key.shadow.camera, {left:-900, right:500, top:450, bottom:-450, near:50, far:2000});
+{ const fill = new THREE.DirectionalLight(0xffffff, 0.75); fill.position.set(60, 260, 900); S.add(fill); }   /* 正面补光：立着的万用表正对镜头 */
+S.add(key, new THREE.HemisphereLight(0xdfe6f0, 0x3a3530, 0.35));
+
+const P = (c, r, o={}) => new THREE.MeshPhysicalMaterial(Object.assign({color:c, roughness:r, metalness:0, clearcoat:0.15, clearcoatRoughness:0.6}, o));
+const noise = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  const d = g.createImageData(256, 256);
+  for (let i = 0; i < d.data.length; i += 4){ const v = 118 + Math.random()*22; d.data[i]=d.data[i+1]=d.data[i+2]=v; d.data[i+3]=255; }
+  g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 5); return t;
+})();
+const M = {
+  bake:  P(0x2a2320, 0.5, {bumpMap:noise, bumpScale:0.05, clearcoat:0.35}),   /* 胶木外壳 */
+  bake2: P(0x1d1816, 0.55, {bumpMap:noise, bumpScale:0.05}),
+  dark:  P(0x15161a, 0.7),
+  steel: new THREE.MeshStandardMaterial({color:0xc9ccd0, metalness:1, roughness:0.3}),
+  chrome:new THREE.MeshStandardMaterial({color:0xe8e8ea, metalness:1, roughness:0.12}),
+  brass: new THREE.MeshStandardMaterial({color:0xc9a54e, metalness:1, roughness:0.3}),
+  red:   P(0xc8241e, 0.45, {clearcoat:0.4}),
+  black: P(0x1a1a1c, 0.45, {clearcoat:0.4}),
+  white: P(0xeeeae0, 0.6),
+  glass: new THREE.MeshPhysicalMaterial({color:0xffffff, roughness:0.05, metalness:0, transparent:true, opacity:0.12, depthWrite:false, clearcoat:1}),
+  motor: P(0x5c7391, 0.5, {clearcoat:0.3, bumpMap:noise, bumpScale:0.03}),
+  motorD:P(0x4a5d77, 0.55),
+  block: P(0xd9d4c4, 0.7),
+  hit:   new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false}),
+};
+/* 桌面 */
+{
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+  g.fillStyle = '#a9b0b6'; g.fillRect(0,0,512,512);                                   /* 浅灰工作台面（照 K32 的浅色调） */
+  for (let i = 0; i < 2600; i++){ g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '90,96,102'},${0.04 + Math.random()*0.05})`; g.fillRect(Math.random()*512, Math.random()*512, 2, 2); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 4); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2400, 1800), new THREE.MeshStandardMaterial({map:t, roughness:0.9}));
+  m.rotation.x = -Math.PI/2; m.receiveShadow = true; S.add(m);
+}
+function mesh(geo, mat, parent){ const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
+function textTex(draw, w, h, k=8){
+  const c = document.createElement('canvas'); c.width = w*k; c.height = h*k; const g = c.getContext('2d');
+  g.scale(k, k); draw(g, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function decal(tex, w, h, parent, opt={}){
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+    new THREE.MeshStandardMaterial({map:tex, transparent:true, roughness:opt.r ?? 0.6, polygonOffset:true, polygonOffsetFactor:-2}));
+  parent.add(m); return m;
+}
+const FONT = '"PingFang SC","Noto Sans CJK SC",system-ui,sans-serif';
+const picks = [];                       /* 能点的东西，userData.tag 区分 */
+function pickable(m, tag){ m.userData.tag = tag; picks.push(m); return m; }
+
+
+/* ============ 接地电阻测试仪 UNI-T UT521（照考场实物照片） ============
+   黑色机身横放：上沿右边红条四个插孔 V（红）E（绿）P（黄）C（红）；左上液晶；左下 LIGHT/LOAD、HOLD/SAVE 两个圆键 + TEST 大白键；
+   右下档位旋钮 OFF / EARTH VOLTAGE / 20Ω / 200Ω / 2000Ω / OFF。本地坐标：面板朝 +y，宽沿 x，高沿 z（-z 是上沿）。尺寸按照片比例估的。 */
+M.orange = P(0x1e2023, 0.6, {clearcoat:0});
+M.copper = new THREE.MeshStandardMaterial({color:0xc8794a, metalness:1, roughness:0.32});
+M.panel  = P(0x17191c, 0.75, {clearcoat:0});
+M.yellow = P(0xe8c21a, 0.45, {clearcoat:0.3});
+M.green  = P(0x1f9a5a, 0.45, {clearcoat:0.3});
+let lcdText = '';
+const DW = 168, DL = 112, DH = 44, FY = DH + 2.6;
+const DPOS = [['OFF', 'off', -112], ['EARTH VOLTAGE', 'volt', -80], ['20Ω', 'r20', -48], ['200Ω', 'r200', -16], ['2000Ω', 'r2000', 16], ['OFF', 'off', 48]];
+const DANG = DPOS.map(d => d[2]*Math.PI/180);
+const DSTEP = 32*Math.PI/180;
+const KX = 50, KZ = 26, KR = 19;
+const PW = DW - 6, PL = DL - 6;
+const JZ = -PL/2 + 13, JACKX = {V:12, E:32, P:52, C:72};
+const BTN = {light:{x:-70, z:36, r:7.5}, hold:{x:-50, z:36, r:7.5}, test:{x:-22, z:34, r:12}};
+const RANGE = {r20:20, r200:200, r2000:2000};
+let panelSel = -1;
+function drawPanel(g, w, h){
+  const cx = w/2, cz = h/2;
+  g.fillStyle = '#17191c'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#b8332a'; g.beginPath(); g.roundRect(cx + 2, 3, 80, 21, 3); g.fill();                  /* 红条 */
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const [k, col] of [['V', '#ffffff'], ['E', '#7fe0a8'], ['P', '#ffe066'], ['C', '#ffb38a']]){ g.font = `800 4.6px ${FONT}`; g.fillStyle = col; g.fillText(k, cx + JACKX[k], 20.5); }
+  g.font = `600 2.4px ${FONT}`; g.fillStyle = '#ffd8cf'; g.fillText('MAX 30V', cx + JACKX.V, 5.4);
+  g.font = `700 3.4px ${FONT}`; g.fillStyle = '#e8eaed'; g.fillText('DIGITAL EARTH TESTER', cx + 42, 28);
+  g.fillStyle = '#d42a2a'; g.fillRect(6, 4, 34, 11); g.font = `800 7px ${FONT}`; g.fillStyle = '#fff'; g.fillText('UNI-T', 23, 9.8);
+  g.font = `italic 700 4.4px ${FONT}`; g.fillStyle = '#e8eaed'; g.fillText('UT521', 52, 9.8);
+  /* 档位字：沿旋钮外圈 */
+  DPOS.forEach(([t, k, a], i) => { const r = KR + 6, ar = a*Math.PI/180, x = cx + KX + Math.sin(ar)*r, z = cz + KZ - Math.cos(ar)*r, s = Math.sin(ar);
+    g.fillStyle = '#e8eaed'; g.beginPath(); g.arc(x, z, 0.7, 0, 7); g.fill();
+    g.textAlign = s < -0.2 ? 'right' : s > 0.2 ? 'left' : 'center';
+    const tx = x + (s < -0.2 ? -2 : s > 0.2 ? 2 : 0), tz = z - (Math.abs(s) <= 0.2 ? 3.4 : 0) + (Math.cos(ar) < -0.5 ? 2 : 0);
+    g.font = `${i === panelSel ? 800 : 700} ${t.length > 6 ? 2.7 : 3.5}px ${FONT}`;
+    const lines = t === 'EARTH VOLTAGE' ? ['EARTH', 'VOLTAGE'] : [t];
+    lines.forEach((ln, j) => { const yy = tz + (j - (lines.length - 1)/2)*3.2;
+      if (i === panelSel){ const tw = g.measureText(ln).width + 2, x0 = g.textAlign === 'right' ? tx - tw + 1 : g.textAlign === 'left' ? tx - 1 : tx - tw/2; g.fillStyle = '#ffd23a'; g.beginPath(); g.roundRect(x0, yy - 2.1, tw, 4.2, 1); g.fill(); g.fillStyle = '#111'; }
+      else g.fillStyle = '#e8eaed';
+      g.fillText(ln, tx, yy + 0.2); }); });
+  g.textAlign = 'center'; g.fillStyle = '#e8eaed'; g.font = `700 2.9px ${FONT}`;
+  g.fillText('LIGHT/LOAD', cx + BTN.light.x, cz + BTN.light.z - 11); g.fillText('HOLD/SAVE', cx + BTN.hold.x, cz + BTN.hold.z - 11);
+  g.font = `800 4.2px ${FONT}`; g.fillText('TEST', cx + BTN.test.x, cz + BTN.test.z - 15.5);
+  g.fillStyle = '#f2c21a'; { const x = cx + BTN.test.x + 17, z = cz + BTN.test.z + 6; g.beginPath(); g.moveTo(x, z - 3); g.lineTo(x + 3, z + 2.4); g.lineTo(x - 3, z + 2.4); g.closePath(); g.fill(); }
+}
+const panelTex = textTex(drawPanel, PW, PL, 10);
+function setPanelSel(i){ if (i === panelSel) return; panelSel = i; const x = panelTex.image.getContext('2d'); x.setTransform(10, 0, 0, 10, 0, 0); drawPanel(x, PW, PL); panelTex.needsUpdate = true; }
+function drawLcd(g, w, h){
+  g.fillStyle = '#a9b29a'; g.fillRect(0, 0, w, h);
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,.18)'); gr.addColorStop(1, 'rgba(0,0,0,.08)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  if (!lcdText) return; const [big, u, tl, sub] = lcdText.split('|');
+  g.fillStyle = '#16181a'; g.textAlign = 'right'; g.textBaseline = 'middle';
+  g.font = `600 ${big.length > 5 ? 13 : 17}px "DSEG7 Classic","Courier New",monospace`; g.fillText(big, w - 11, h/2 - 1);
+  if (u){ g.font = `700 6px ${FONT}`; g.fillText(u, w - 3, h/2 + 2); }
+  if (tl){ g.font = `700 4.6px ${FONT}`; g.textAlign = 'left'; g.fillText(tl, 3, 5); }
+  if (sub){ g.font = `600 4.4px ${FONT}`; g.textAlign = 'left'; g.fillText(sub, 3, h - 4.5); }
+}
+function certTex(kind){ return textTex((g, w, h) => { g.fillStyle = '#f4f1e6'; g.fillRect(0, 0, w, h); g.strokeStyle = '#2a7a3a'; g.lineWidth = 1; g.strokeRect(1, 1, w - 2, h - 2);
+  g.fillStyle = '#2a7a3a'; g.font = `800 6.5px ${FONT}`; g.textAlign = 'center'; g.fillText('合 格 证', w/2, 9);
+  g.fillStyle = '#333'; g.font = `500 3.6px ${FONT}`; g.fillText('检定日期 2026.06.18', w/2, 16); g.fillText('有效期至 2027.06.17', w/2, 21.5); }, 44, 26, 10); }
+function makeDMM(def){                                                       /* 沿用函数名：造 UT521 */
+  def = def || {}; const g = new THREE.Group(), o = {g, def};
+  mesh(new RoundedBoxGeometry(DW + 8, DH, DL + 8, 4, 8), M.orange, g).position.y = DH/2;
+  mesh(new RoundedBoxGeometry(DW - 4, 4, DL - 4, 3, 4), M.panel, g).position.y = DH + 0.5;
+  { const d = decal(panelTex, PW, PL, g, {r:0.5}); d.rotation.x = -Math.PI/2; d.position.y = FY + 0.05; }
+  const LCDX = -38, LCDZ = -6, LW = 64, LH = 30;
+  mesh(new RoundedBoxGeometry(LW + 10, 1.6, LH + 10, 2, 1.5), P(0x2a2c30, 0.4), g).position.set(LCDX, FY + 0.6, LCDZ);
+  o.lcdTex = textTex(drawLcd, 64, 30, 10); o.lcdText = '';
+  { const d = decal(o.lcdTex, LW, LH, g, {r:0.35}); d.rotation.x = -Math.PI/2; d.position.set(LCDX, FY + 1.45, LCDZ); }
+  o.setLcd = t => { if (t === o.lcdText) return; o.lcdText = t; lcdText = t; const c = o.lcdTex.image, x = c.getContext('2d'); x.setTransform(10, 0, 0, 10, 0, 0); drawLcd(x, 64, 30); o.lcdTex.needsUpdate = true; };
+  const KN = new THREE.Group(); KN.position.set(KX, FY, KZ); g.add(KN); o.KN = KN;
+  mesh(new THREE.CylinderGeometry(KR, KR + 0.8, 7, 48), P(0x141518, 0.5), KN).position.y = 3.5;
+  { const r = mesh(new RoundedBoxGeometry(8, 6, KR*2 - 2, 3, 3), P(0x26282c, 0.45), KN); r.position.y = 9.5; const dot = mesh(new THREE.CylinderGeometry(1.4, 1.4, 0.6, 14), M.white, KN); dot.position.set(0, 12.6, -KR + 5); }
+  o.btn = {};
+  for (const [k, b] of Object.entries(BTN)){ const bg = new THREE.Group(); bg.position.set(b.x, FY, b.z); g.add(bg);
+    mesh(new THREE.CylinderGeometry(b.r + 1.6, b.r + 1.6, 1.2, 32), P(0x0c0d0f, 0.6), bg).position.y = 0.6;
+    const cap = mesh(new THREE.CylinderGeometry(b.r, b.r, 4, 32), k === 'test' ? P(0xe4e6e8, 0.4) : P(0x0f1012, 0.45), bg); cap.position.y = 2.6;
+    const h = new THREE.Mesh(new THREE.CylinderGeometry(b.r + 5, b.r + 5, 12, 16), M.hit); h.position.y = 4; bg.add(h); h.userData.tag = 'btn:' + k;
+    o.btn[k] = {g:bg, cap, hit:h}; }
+  for (const [k, x] of Object.entries(JACKX)){
+    mesh(new THREE.CylinderGeometry(5.6, 6, 2.4, 24), P(0x1a1a1c, 0.4), g).position.set(x, FY + 0.8, JZ);
+    mesh(new THREE.CylinderGeometry(2.2, 2.2, 2.6, 16), M.brass, g).position.set(x, FY + 0.9, JZ); }
+  return o;
+}
+
+/* ============ 模拟保护接地装置（没有实拍，照讲义：接地体 + 20 米电位极 + 40 米电流极；接地状态 >4Ω 或 ≤4Ω 考官可调） ============ 正面朝 +z */
+M.box   = P(0xe9ebec, 0.6, {bumpMap:noise, bumpScale:0.02});
+const RISE = 0;
+const TB = new THREE.Group(); TB.position.set(115, RISE, -60); S.add(TB);
+const BW = 250, BH = 230, BD = 120, BZ = BD/2;
+mesh(new RoundedBoxGeometry(BW, BH, BD, 3, 4), M.box, TB).position.y = BH/2;
+const TJ = {};
+function jack(tag, x, y, col){                                               /* 彩色绝缘套 + 接线柱伸出来（表夹夹这里） */
+  const ring = mesh(new THREE.CylinderGeometry(7, 8, 5, 24), P(col, 0.35, {clearcoat:0.5}), TB); ring.rotation.x = Math.PI/2; ring.position.set(x, y, BZ + 2.5);
+  const st = mesh(new THREE.CylinderGeometry(2.6, 2.6, 12, 14), M.steel, TB); st.rotation.x = Math.PI/2; st.position.set(x, y, BZ + 8.5);
+  const h = pickable(new THREE.Mesh(new THREE.SphereGeometry(15, 10, 8), M.hit), tag); h.position.set(x, y, BZ + 6); TB.add(h);
+  TJ[tag] = {x, y, col};
+}
+jack('tE', -80, 70, 0x1f9a5a); jack('tP', 0, 70, 0xe8c21a); jack('tC', 80, 70, 0xc8241e);
+{ const t = textTex((g, w, h) => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#1f2328';
+    g.font = `800 12px ${FONT}`; g.fillText('模拟保护接地装置', w/2, 16);
+    g.font = `600 7.5px ${FONT}`; g.fillStyle = '#5a6068'; g.fillText('假定容量 ≥10kVA 电力系统的保护接地', w/2, 30);
+    /* 示意：地面线 + 接地体 + 两根辅助极，标距离 */
+    const gy = 92, xs = [w/2 - 80, w/2, w/2 + 80];
+    g.strokeStyle = '#6b4a2a'; g.lineWidth = 2; g.beginPath(); g.moveTo(14, gy); g.lineTo(w - 14, gy); g.stroke();
+    g.fillStyle = 'rgba(140,100,60,.18)'; g.fillRect(14, gy, w - 28, 40);
+    g.strokeStyle = '#444'; g.lineWidth = 3; xs.forEach((x, i) => { g.beginPath(); g.moveTo(x, gy - 8); g.lineTo(x, gy + (i ? 26 : 34)); g.stroke(); });
+    g.lineWidth = 0.8; g.setLineDash([3, 2]); g.strokeStyle = '#333';
+    g.beginPath(); g.moveTo(xs[0], gy - 18); g.lineTo(xs[1], gy - 18); g.stroke(); g.beginPath(); g.moveTo(xs[0], gy - 30); g.lineTo(xs[2], gy - 30); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#1f2328'; g.font = `700 8px ${FONT}`; g.fillText('20 m', (xs[0] + xs[1])/2, gy - 22); g.fillText('40 m', (xs[0] + xs[2])/2, gy - 34);
+    const tag = (s, s2, x, col) => { g.fillStyle = '#fbfbf8'; g.fillRect(x - 36, 178, 72, 28); g.strokeStyle = col; g.lineWidth = 2; g.strokeRect(x - 36, 178, 72, 28); g.fillStyle = '#1f2328'; g.font = `800 9px ${FONT}`; g.fillText(s, x, 187); g.font = `600 7px ${FONT}`; g.fillText(s2, x, 198); };
+    tag('E 接地体', '被测接地装置', xs[0], '#1f9a5a'); tag('P 电位极', '辅助极 20 米', xs[1], '#d8b010'); tag('C 电流极', '辅助极 40 米', xs[2], '#c8241e');
+    g.font = `600 7px ${FONT}`; g.fillStyle = '#5a6068'; g.textAlign = 'right'; g.fillText('接地状态调节（考官）→', w - 30, 220);
+  }, BW, BH, 6);
+  const d = decal(t, BW, BH, TB); d.position.set(0, BH/2, BZ + 0.3); }
+{ const g = new THREE.Group(); g.position.set(108, 11, BZ); TB.add(g);
+  const k = mesh(new THREE.CylinderGeometry(6, 7, 10, 20), P(0x161618, 0.5), g); k.rotation.x = Math.PI/2; k.position.z = 6; pickable(k, 'rknob'); }
+const TBV = {r:2.5, good:true};
+function newDut(kind){ const good = kind ? kind === 'good' : Math.random() < 0.55; TBV.good = good;
+  TBV.r = good ? +(0.6 + Math.random()*3.3).toFixed(2) : +(4.3 + Math.random()*9).toFixed(2); }
+
+/* ============ 表笔 ============ 局部 +y 从笔尖指向笔尾 */
+function makeProbe(mat, par){
+  const g = new THREE.Group();
+  for (const s of [-1, 1]){ const j = mesh(new THREE.BoxGeometry(7, 26, 2.2), M.steel, g); j.position.set(0, 13, s*2.6); j.rotation.x = s*0.1;
+    for (let k = 0; k < 5; k++){ const t = mesh(new THREE.BoxGeometry(6, 1.4, 1.4), M.steel, g); t.position.set(0, 3 + k*4.4, s*1.4); } }
+  mesh(new THREE.CylinderGeometry(5.2, 7, 40, 20), mat, g).position.y = 44;
+  mesh(new THREE.CylinderGeometry(3.2, 5.2, 14, 16), mat, g).position.y = 71;
+  mesh(new THREE.CylinderGeometry(2.6, 2.6, 30, 10), mat, g).position.y = 92;
+  const h = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 120, 8), M.hit); h.position.y = 55; g.add(h);
+  (par || S).add(g); return {g, hit:h};
+}
+/* 台上的万用表（选好的那块放上来）*/
+const BM = makeDMM({withLcd:true, cert:'ok'}); const DM = BM.g; const LEAN = 75*Math.PI/180;     /* 靠支架斜立：面板朝考生，往后仰 15° */
+/* 万用表「拿在手里」：单独一层（HS），正对屏幕固定在下半部，不受场景灯光和反光影响，转视角也不会变小、不会跑掉 */
+const HS = new THREE.Scene(), HC = new THREE.OrthographicCamera(0, 1, 1, 0, 1, 6000); HC.position.z = 3000; HC.updateMatrixWorld();   /* 镜头放在表的正前方，点击射线才打得到表面 */
+HS.add(new THREE.AmbientLight(0xffffff, 1.25)); { const l = new THREE.DirectionalLight(0xffffff, 0.9); l.position.set(-0.35, 0.55, 1); HS.add(l); }
+DM.rotation.x = Math.PI/2; HS.add(DM); DM.visible = false;
+let HUD = {h:0, top:0};
+function layoutHud(){ const W = innerWidth, H = innerHeight, ph = $('panel').getBoundingClientRect().height + 12;
+  const sc = Math.min(Math.min(H*0.47, (H - ph - 80)*0.55)/(DL + 10), (W - 70)/(DW + 12)), Hm = sc*(DL + 10); DM.scale.setScalar(sc); DM.position.set(W/2, ph + Hm/2 + 6, 0);
+  HC.left = 0; HC.right = W; HC.top = H; HC.bottom = 0; HC.updateProjectionMatrix(); DM.updateMatrixWorld(true); HUD = {h:Hm, top:ph + Hm + 12}; }
+const LC = document.getElementById('leads');
+const LCOL = {R:['#7a120d', '#d0261e'], B:['#7a6008', '#e8c21a'], G:['#0c4a2a', '#1f9a5a']};
+function drawLeads(){
+  const d = devicePixelRatio || 1, W = innerWidth, H = innerHeight; if (LC.width !== Math.round(W*d)){ LC.width = Math.round(W*d); LC.height = Math.round(H*d); }
+  const x = LC.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, W, H); if (!DM.visible) return;
+  for (const [k, p] of Object.entries(PR)){ const a = hudScreen(DM.localToWorld(new THREE.Vector3(JACKX[p.jack], FY + 14, JZ))), b = toScreen(p.g.localToWorld(new THREE.Vector3(0, 104, 0))), bd = toScreen(p.g.localToWorld(new THREE.Vector3(0, 175, 0)));
+    const top = hudScreen(DM.localToWorld(new THREE.Vector3(0, DH, -(DL/2 + 5)))).y;
+    x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(a.x, a.y); x.bezierCurveTo(a.x + ({R:16, B:4, G:-8})[k], top - 70, bd.x, bd.y, b.x, b.y);
+    x.strokeStyle = LCOL[k][0]; x.lineWidth = 6.5; x.stroke(); x.strokeStyle = LCOL[k][1]; x.lineWidth = 4; x.stroke(); }
+}
+function hudScreen(v){ const p = v.clone().project(HC); return {x:(p.x + 1)/2*innerWidth, y:(1 - p.y)/2*innerHeight}; }
+const KN = BM.KN; let dialIdx = 0, knobA = 0;
+const knobHit = new THREE.Mesh(new THREE.CylinderGeometry(KR + 14, KR + 14, 20, 24), M.hit); knobHit.position.y = 8; KN.add(knobHit); knobHit.userData.tag = 'knob';
+const meterHit = new THREE.Mesh(new THREE.BoxGeometry(DW + 14, DH + 8, DL + 14), M.hit); meterHit.position.y = DH/2; DM.add(meterHit); meterHit.userData.tag = 'meter';
+for (const p of picks) if (p.userData.tag === 'rsw') p.userData.tag = 'rsw';
+const PR = {
+  G:{...makeProbe(M.green),  jack:'E', mat:M.green,  at:'rest', rest:{p:[40, 6, 46], d:[-1, 0, 0.05]}},
+  B:{...makeProbe(M.yellow), jack:'P', mat:M.yellow, at:'rest', rest:{p:[110, 6, 52], d:[-1, 0, 0.02]}},
+  R:{...makeProbe(M.red),    jack:'C', mat:M.red,    at:'rest', rest:{p:[190, 6, 46], d:[1, 0, 0.05]}},
+};
+PR.R.hit.userData.tag = 'prR'; PR.B.hit.userData.tag = 'prB'; PR.G.hit.userData.tag = 'prG';
+const Yv = new THREE.Vector3(0, 1, 0);
+function jackWorld(tag){ const j = TJ[tag]; return TB.localToWorld(new THREE.Vector3(j.x, j.y, BZ + 3)); }
+function resetProbe(p){ p.tip = new THREE.Vector3(...p.rest.p); p.dir = new THREE.Vector3(...p.rest.d).normalize(); }
+resetProbe(PR.R); resetProbe(PR.B); resetProbe(PR.G);
+/* 笔的位置：jack＝插在测试台；short＝两笔尖相碰；rest/free＝按 tip/dir 放 */
+function placeProbe(p){
+  let tip = p.tip, dir = p.dir;
+  if (TJ[p.at]){ tip = jackWorld(p.at).add(new THREE.Vector3(0, 0, -6)); const s = TJ[p.at].x < 0 ? -1 : 1; dir = new THREE.Vector3(0.18*s, 0.3, 1).normalize(); }
+  p.g.position.copy(tip); p.g.quaternion.setFromUnitVectors(Yv, dir);
+}
+function meterJackTop(name){ return DM.localToWorld(new THREE.Vector3(JACKX[name], FY + 2, JZ)); }
+function rebuildLead(p){
+  p.g.updateMatrixWorld(true);
+  const a = meterJackTop(p.jack), b = p.g.localToWorld(new THREE.Vector3(0, 108, 0)), bd = p.g.localToWorld(new THREE.Vector3(0, 150, 0));
+  const mid = a.clone().lerp(bd, 0.5); mid.y = Math.min(a.y, bd.y) - 25; mid.z += 40;
+  const pts = [a, a.clone().add(new THREE.Vector3(0, 26, 6)), mid, bd, b]; for (const q of pts) q.y = Math.max(q.y, 3);
+  const cu = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  if (p.w) p.w.geometry.dispose(); else p.w = mesh(new THREE.BufferGeometry(), p.mat, S);
+  p.w.geometry = new THREE.TubeGeometry(cu, 60, 2.2, 8, false);
+}
+function updProbes(){ DM.updateMatrixWorld(true); for (const p of Object.values(PR)) placeProbe(p); }   /* 表线改在屏幕上画（drawLeads） */
+for (const p of Object.values(PR)) mesh(new THREE.CylinderGeometry(4, 4, 14, 16), p.mat, DM).position.set(JACKX[p.jack], FY + 7, JZ);
+picks.push(PR.R.hit, PR.B.hit, PR.G.hit);
+
+/* 货架不用了（不选表）：留几个空壳 */
+let SHELF = []; function updCands(){} function newShelf(){} function sendHome(){} const onMat = () => false; const DEFECTS = {};
+let rOn = true; function syncRsw(){}
+const ZONE = {};
+/* ============ 逻辑：UT521 测接地电阻（三根线接对 + 档位从大往小 + 按 TEST → 液晶） ============ */
+let dirty = true;
+function hl(){}
+let TASK = 'EARTH', res = null, runT = null, holdOn = false, lightOn = false;
+const ON = {G:'tE', B:'tP', R:'tC'};                                          /* 绿→接地体 E，黄→20 米 P，红→40 米 C */
+const PN = {R:'红线（C 电流极）', B:'黄线（P 电位极）', G:'绿线（E 接地体）'};
+const keyOf = p => Object.keys(PR).find(k => PR[k] === p);
+const allOn = () => Object.values(PR).every(p => TJ[p.at]);
+const probeOK = () => Object.entries(ON).every(([k, t]) => PR[k].at === t);
+const probeAny = () => Object.values(PR).some(p => TJ[p.at]);
+const isG = g => DPOS[dialIdx][1] === g;
+const fmtR = (g, r) => g === 'r20' ? (r >= 20 ? 'OL' : r.toFixed(2)) : g === 'r200' ? r.toFixed(1) : String(Math.round(r));
+function meterRead(){
+  if (mode === 'watch') return NET.snap && NET.snap.lcd || {t:''};
+  const g = DPOS[dialIdx][1];
+  if (g === 'off') return {t:''};
+  if (runT) return runT.disp;
+  if (g === 'volt') return {t:allOn() ? '0.2' : '0.0', u:'V', tl:'EARTH V', sub:'地电压'};
+  if (res && res.g === g) return {t:res.big, u:res.u, tl:res.tl || '', sub:res.sub || ''};
+  return {t:'----', u:'Ω', tl:DPOS[dialIdx][0], sub:'按 TEST 测量'};
+}
+function realStr(){ return F.final ? F.final + ' Ω' : ''; }
+const REPS = [{id:'chk', t:'接地电阻测试仪外观完好，档位无卡顿，数显清晰，有合格证，检测日期在有效期内'}, {id:'done', t:'操作完毕'}];
+let mode = null, F, iss;
+function reset(){
+  F = {sel:true, chk:false, chkMiss:[], first:null, tested:{}, final:null, rep:null, repTry:null, judgeRep:null, rec:null, offEnd:false, doneRep:false, back:false, over:false, stop:null};
+  iss = []; dialIdx = 0; res = null; runT = null; holdOn = false;
+  for (const p of Object.values(PR)){ p.at = 'rest'; resetProbe(p); }
+  knobA = 0; SHELF = []; DM.visible = true; autoV = null; updProbes(); newDut();
+}
+function issue(c, t){ if (!iss.some(i => i.t === t)){ iss.push({c, t}); netEv('⚠️ ' + t); } }
+let toastT;
+function toast(t, good){ const el = $('toast'); el.innerHTML = t; el.className = good ? 'good' : ''; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => el.style.display = 'none', good ? 1800 : 3600); }
+function warn(t){ if (mode === 'prac' || mode === 'demo') toast(t); }
+function stop(t){ if (mode === 'exam'){ F.stop = t; netEv('⛔ 终止：' + t); finish(); return true; } warn('⚠️ 考试里这样会<b>直接终止</b>：' + t); return false; }
+let snd = true;
+$('btnSnd').onclick = () => { snd = !snd; $('btnSnd').textContent = snd ? '🔊' : '🔇'; if (!snd) speechSynthesis.cancel(); };
+function speak(t){ return new Promise(res => { const done = () => res(); const tm = setTimeout(done, 1200 + t.length*230); if (!snd || !window.speechSynthesis) return;
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/……$/, '')); u.lang = 'zh-CN'; u.rate = 1.1; u.onend = () => { clearTimeout(tm); setTimeout(done, 250); }; speechSynthesis.speak(u); }); }
+let actx = null;
+function beep(){}
+function checkMeas(){
+  if (!F || F.over) return;
+  if (allOn() && !probeOK()) issue('meas', '表线接错：绿线（最短）接接地体 E，黄线接 20 米 P，红线（最长）接 40 米 C');
+  F.offEnd = isG('off') && !!F.used;
+}
+/* 按 TEST：测 1 秒多出数；同一档要再测就再按 */
+function pressTest(){
+  const g = DPOS[dialIdx][1]; tick(); netEv('按 TEST（' + DPOS[dialIdx][0] + '）');
+  if (g === 'off' || runT) return;
+  F.used = true;
+  if (g === 'volt'){ res = {g, big:allOn() ? '0.2' : '0.0', u:'V', tl:'EARTH V', sub:'地电压'}; return; }
+  if (!allOn()){ res = {g, big:'----', u:'Ω', tl:DPOS[dialIdx][0], sub:'检查接线'}; warn('三根线还没接好：绿接接地体 E，黄接 20 米 P，红接 40 米 C'); return; }
+  if (!probeOK()){ res = {g, big:'Err', u:'', tl:DPOS[dialIdx][0], sub:'接线错误'}; checkMeas(); warn('接线错了：绿→E（接地体）、黄→P（20 米）、红→C（40 米）'); return; }
+  if (!F.first){ F.first = g; if (g !== 'r2000') issue('meas', `没从最大档开始（先打 2000Ω，这次先用了 ${DPOS[dialIdx][0]}）`); }
+  if (g === 'r20' && !F.tested.r200) issue('meas', '没逐档往下降（2000Ω → 200Ω → 20Ω，读数小于下一档才降）');
+  if (g === 'r200' && !F.tested.r2000) issue('meas', '没从最大档 2000Ω 往下降');
+  runT = {disp:{t:'- - - -', u:'Ω', tl:DPOS[dialIdx][0], sub:'测试中…'}};
+  setTimeout(() => { runT = null; const big = fmtR(g, TBV.r); res = {g, big, u:'Ω', tl:DPOS[dialIdx][0], sub:''};
+    F.tested[g] = big; if (g === 'r20') F.final = big; netEv(`读数 ${big} Ω（${DPOS[dialIdx][0]}）`); dirty = true; }, 1300);
+}
+function pressHold(){ holdOn = !holdOn; tick(); }
+function pressLight(){ lightOn = !lightOn; tick(); }
+function report(id){ $('shRep').style.display = 'none'; if (id === 'done'){ F.doneRep = true; speak('操作完毕'); } }
+function readVal(v, unit, raw){
+  speak(raw);
+  if (!F.final){ const cur = res && RANGE[res.g] ? res : null; F.repTry = raw + (cur ? `（当时在 ${cur.tl} 档，读数 ${cur.big}）` : '（还没测出读数）'); netEv('⚠️ 报读数但还没在 20Ω 档测出来');
+    return warn(cur ? `读数 ${cur.big} 比下一档 ${cur.g === 'r2000' ? 200 : 20}Ω 小，要<b>降档</b>再测，降到 20Ω 档再报` : '还没测出读数：档位打到 2000Ω，按 TEST'); }
+  const ok = (unit === 'Ω') && Math.abs(parseFloat(v) - parseFloat(F.final)) < 0.005;
+  F.rep = {v:v + (unit ? ' ' + unit : ''), ok, real:F.final + ' Ω'};
+  if (mode === 'prac') ok ? toast('读数 ✓', true) : warn(!unit ? `要带单位：应报「${F.final} 欧」` : `读错了：液晶上是 ${F.final} Ω`);
+}
+const judgeOK = () => TBV.good;
+const REC = [['被测物', ['模拟保护接地装置', '电动机外壳']], ['接地类别', ['保护接地', '工作接地', '重复接地']], ['季节系数', null, []], ['测量值（含单位）', null, ['Ω', 'kΩ']], ['接地状态判断结论', ['□ 接地良好', '□ 接地不良']]];
+function recWant(){ return ['模拟保护接地装置', '保护接地', '1.0', F.final ? F.final + ' Ω' : '', judgeOK() ? '□ 接地良好' : '□ 接地不良']; }
+function openRec(){
+  $('recBody').innerHTML = REC.map(([n, o, un]) => `<div class="row">${n}</div>` + (o ? `<div class="chips">${o.map(x => `<button>${x}</button>`).join('')}</div>`
+    : `<input class="recIn in" inputmode="decimal" placeholder="${un.length ? '填数，单位点下面' : '填数'}" style="font-size:16px">` + (un.length ? `<div class="chips" style="margin:4px 0 8px"><span style="color:var(--mu);font-size:13px;align-self:center">点单位：</span>${un.map(u => `<button type="button" data-u="${u}">${u}</button>`).join('')}</div>` : ''))).join('');
+  $('recBody').querySelectorAll('.chips').forEach(c => { const inp = c.previousElementSibling && c.previousElementSibling.classList.contains('recIn') ? c.previousElementSibling : null;
+    c.querySelectorAll('button').forEach(b => b.onclick = () => { if (inp){ inp.value = (inp.value.replace(/\s*(kΩ|Ω|欧姆?|千欧)\s*$/i, '') + ' ' + b.dataset.u).trim(); return; } c.querySelectorAll('button').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); }); });
+  $('shRec').style.display = 'flex';
+}
+$('recOk').onclick = () => {
+  const nu = x => (x || '').replace(/\s/g, '').replace(/欧姆?/g, 'Ω');
+  const sels = [...$('recBody').querySelectorAll('.chips')].filter(c => !c.querySelector('[data-u]')).map(c => c.querySelector('.sel')?.textContent ?? null), ins = [...$('recBody').querySelectorAll('.recIn')].map(i => i.value);
+  const got = [sels[0], sels[1], ins[0], ins[1], sels[2]], wnt = recWant(), names = REC.map(x => x[0]), bad = [];
+  if (got[0] !== wnt[0]) bad.push(names[0]); if (got[1] !== wnt[1]) bad.push(names[1]);
+  if (!(Math.abs(parseFloat(got[2]) - 1) < 1e-6)) bad.push(names[2]);
+  { const m = nu(got[3]).match(/^(\d+(?:\.\d+)?)Ω$/); if (!F.final || !m || Math.abs(+m[1] - parseFloat(F.final)) >= 0.005) bad.push(names[3]); }
+  if (got[4] !== wnt[4]) bad.push(names[4]);
+  F.rec = {bad, wnt, names}; $('shRec').style.display = 'none'; netEv('📝 记录：' + got.map(x => x || '（空）').join(' ｜ '));
+  if (mode === 'prac') bad.length ? warn('记录表错了：' + bad.map(n => `${n} 应为 ${n === names[3] && !F.final ? '（先测出来）' : wnt[names.indexOf(n)]}`).join('；')) : toast('记录表 ✓', true);
+};
+function putBack(){ if (!F.doneRep && mode === 'prac') return warn('先说「操作完毕」'); F.back = true; finish(); }
+/* ============ 评分（检查 5、按规范测量 5、记录和判断 5） ============ */
+function finish(){
+  if (F.over) return; F.over = true;
+  const L = []; let score = 15, cats = [false, false, false];
+  if (F.stop){ score = 0; L.push(['bad', '终止考试：' + F.stop]); }
+  else {
+    const c1 = !F.chk ? ['没做检查仪器口述'] : F.chkMiss.length > 1 ? ['检查口述漏了：' + F.chkMiss.join('、')] : [];
+    const c2 = iss.filter(i => i.c === 'meas').map(i => i.t);
+    if (!F.final) c2.push('没在合适的档位（20Ω）测出读数');
+    if (!F.offEnd) c2.push('测量完毕没把开关转到 OFF 档');
+    const c3 = [];
+    if (!F.rep) c3.push(F.repTry ? `报了读数「${F.repTry}」，但还没降到 20Ω 档测出来` : '没报读数'); else if (!F.rep.ok) c3.push(`读数报错（液晶 ${F.rep.real}，你报 ${F.rep.v}）`);
+    if (!F.rec) c3.push('没填记录表'); else if (F.rec.bad.length) c3.push('记录表错：' + F.rec.bad.map(n => `${n} 应为 ${F.rec.wnt[F.rec.names.indexOf(n)] || '（没测出来）'}`).join('；'));
+    cats = [c1, c2, c3].map(a => !a.length);
+    for (const [nm, good, arr] of [['未检查仪器', '检查仪器', c1], ['未按规范测量', '按规范测量', c2], ['记录或判断错误', '记录和判断', c3]]){
+      if (arr.length){ score -= 5; L.push(['bad', `−5　${nm}`]); arr.forEach(t => L.push(['', '　· ' + t])); } else L.push(['ok', `✓　${good}`]); }
+    if (!F.doneRep) L.push(['', '提醒：最后要说「操作完毕」']);
+    if (!F.back) L.push(['', '提醒：测试仪摆放整齐、放回原处（整理场地另算分）']);
+  }
+  const what = `这个接地装置：${TBV.r.toFixed(2)} Ω → ${TBV.good ? '≤4Ω，接地良好' : '>4Ω，接地不良'}`;
+  $('resT').textContent = `成绩单　${score} / 15${F.stop ? '（终止）' : ''}`;
+  $('resBody').innerHTML = `<p style="margin:0 0 6px;color:var(--mu)">${what}</p><ul id="res" style="padding-left:18px;margin:0">` + L.map(([c, t]) => `<li class="${c}">${t}</li>`).join('') + '</ul>';
+  $('shRes').style.display = 'flex'; drawFinish(score, F.stop);
+  if (NET.role === 'cand'){ NET.prev = ''; NET.prevT = 0; netTick(performance.now() + 1e5); netSend({t:'result', score, cats, stop:F.stop || null}); netEv('交卷：' + score + ' 分' + (F.stop ? '（终止）' : '')); }
+}
+$('resAgain').onclick = () => { $('shRes').style.display = 'none'; if (DRAW && mode === 'exam' && F.over) return drawNext(); if (NET.role === 'cand'){ candWait(); return; } $('start').style.display = 'flex'; };
+function candWait(){ $('start').style.display = 'none'; $('wait').style.display = 'flex'; $('waitCode').textContent = NET.room; $('waitHead').textContent = '还在房间里'; $('waitSt').textContent = performance.now() - NET.lastPeer < 10000 ? '等考官出下一题…' : '等考官进入…'; }
+$('sayOk').onclick = () => { const t = $('sayIn').value.trim(); $('shRep').style.display = 'none'; if (t) sayText(t); };
+{ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR){ $('sayMic').style.display = ''; $('sayMic').onclick = () => { const r = new SR(); r.lang = 'zh-CN'; r.interimResults = false; $('sayMic').textContent = '🎤 在听…'; r.onresult = e => { $('sayIn').value += e.results[0][0].transcript; }; r.onend = () => $('sayMic').textContent = '🎤 语音'; r.start(); }; } }
+const norm = t => t.replace(/[\s，。,.、；;：:！!？?“”"'「」（）()]/g, '').replace(/零/g, '0');
+const CHK_PTS = [['外观', /外观/], ['档位/按钮无卡顿', /档位|按钮|按键|卡顿/], ['数显', /数显|显示/], ['合格证', /合格证/], ['有效期', /有效期/]];
+const CN = {零:0, 〇:0, 一:1, 二:2, 两:2, 三:3, 四:4, 五:5, 六:6, 七:7, 八:8, 九:9};
+function cnNum(t){ return t.replace(/[零〇一二两三四五六七八九十百]+(?:点[零〇一二三四五六七八九]+)?/g, w => { const [ip, fp] = w.split('点'); let n = 0, cur = 0;
+  if (/^[零〇一二两三四五六七八九]+$/.test(ip) && ip.length > 1) n = +[...ip].map(c => CN[c]).join('');
+  else { for (const c of ip){ if (c === '百'){ n += (cur || 1)*100; cur = 0; } else if (c === '十'){ n += (cur || 1)*10; cur = 0; } else cur = CN[c]; } n += cur; }
+  return fp ? n + '.' + [...fp].map(c => CN[c]).join('') : String(n); }); }
+function sayText(raw){ netEv('🗣 ' + raw); raw = cnNum(raw); const t = norm(raw);
+  if (/外观|合格证/.test(t)){ const miss = CHK_PTS.filter(([, re]) => !re.test(t)).map(x => x[0]); F.chk = true; F.chkMiss = miss;
+    if (miss.length) warn('检查口述漏了：' + miss.join('、') + '。<br>标准：「' + REPS[0].t + '」'); else toast('检查口述 ✓', true); return; }
+  if (/操作完毕/.test(t)) return report('done');
+  if (/良好|不良/.test(t) && !/\d/.test(t)){ const v = !/不良/.test(t); F.judgeRep = {v}; speak(raw);
+    if (mode === 'prac') v === judgeOK() ? toast('判断 ✓', true) : warn(`判断错了：${F.final || '?'} Ω，${judgeOK() ? '≤4Ω → 接地良好' : '>4Ω → 接地不良'}`); return; }
+  const m = raw.replace(/20\s*米|40\s*米/g, '').match(/(\d+(?:\.\d+)?)\s*(欧姆|欧|Ω|千欧|kΩ)?/);
+  if (m){ const u = !m[2] ? '' : /千|k/i.test(m[2]) ? 'kΩ' : 'Ω'; return readVal(m[1], u, raw); }
+  const exp = !F.chk ? REPS[0].t : !F.final ? '（先测出读数）' : !F.rep ? '测量值为 ' + F.final + ' 欧' : '操作完毕';
+  warn('没听出是哪一步要说的话。现在该说：「' + exp + '」');
+}
+/* ============ 每一步提示（练习） ============ */
+const JNAME = {tE:'接地体 E', tP:'20 米电位极 P', tC:'40 米电流极 C'};
+function nextStep0(){
+  const N = 12;
+  if (!F.chk) return {n:2, N, t:'点「🗣 说」<b>口述检查</b>：外观、档位无卡顿、数显清晰、合格证、检测日期在有效期内', hl:['rep']};
+  if (!F.final){
+    const wrong = Object.keys(ON).find(k => TJ[PR[k].at] && PR[k].at !== ON[k]);
+    if (wrong) return {n:3, N, t:`${PN[wrong]}接错了地方：<b>双击</b>它拿下来`, hl:['pen' + wrong]};
+    if (PR.G.at !== 'tE') return {n:3, N, t:'接表线：最短的<b>绿线</b>夹<b>接地体 E</b>（拖过去，或先点夹子再点接线柱）', hl:['penG', 'tE']};
+    if (PR.B.at !== 'tP') return {n:3, N, t:'中长的<b>黄线</b>夹 <b>20 米电位极 P</b>', hl:['penB', 'tP']};
+    if (PR.R.at !== 'tC') return {n:3, N, t:'最长的<b>红线</b>夹 <b>40 米电流极 C</b>', hl:['penR', 'tC']};
+    const g = DPOS[dialIdx][1], seq = ['r2000', 'r200', 'r20'], next = seq.find(x => !F.tested[x]);
+    if (next === 'r2000' && g !== 'r2000') return {n:4, N, t:'档位转到<b>最大档 2000Ω</b>', hl:['knob']};
+    if (g === next) return {n:5 + seq.indexOf(next), N, t:`按 <b>TEST</b> 测量（${DPOS[dialIdx][0]} 档）`, hl:['test']};
+    const prev = seq[seq.indexOf(next) - 1];
+    return {n:5 + seq.indexOf(next), N, t:`读数 <b>${F.tested[prev]}</b> 比下一档 ${RANGE[next]}Ω 小 → <b>降档</b>：转到 <b>${RANGE[next]}Ω</b>`, hl:['knob']};
+  }
+  if (!F.rep) return {n:8, N, t:`读液晶，点「🗣 说」：「测量值为 ${F.final} 欧」`, hl:['rep']};
+  if (!isG('off')) return {n:9, N, t:'测量完毕，开关转到 <b>OFF</b>', hl:['knob']};
+  if (!F.rec) return {n:10, N, t:'点「📝 记录」：被测物、接地类别、季节系数、测量值、判断（≤4Ω 良好）', hl:['rec']};
+  if (!F.doneRep) return {n:11, N, t:'点「🗣 说」：「操作完毕」', hl:['rep']};
+  if (!F.back) return {n:12, N, t:'<b>点一下测试仪</b>，摆放整齐放回原处', hl:['meter']};
+  return {n:N, N, t:'做完了', hl:[]};
+}
+function nextStep(){ const r = nextStep0(); return {...r, n:Math.max(1, r.n - 1)}; }
+function stepTxt(){ return ['口述检查：「接地电阻测试仪外观完好，档位无卡顿，数显清晰，有合格证，检测日期在有效期内」', '连接表线：最短（绿）接地，二长（黄）接 20 米，最长（红）接 40 米',
+  '档位转到最大档 2000Ω，按 TEST；读数小于下一档（200）就降档', '200Ω 档再测；读数小于 20 再降到 20Ω 档，直到读数大于下一档（这里 20Ω 已是最小档）', '报读数「测量值为 x.xx 欧」',
+  '测量完毕，开关转到 OFF，摆放整齐', '记录：模拟保护接地装置 / 保护接地 / 季节系数 1.0 / 测量值；≤4Ω 接地良好，>4Ω 接地不良', '「操作完毕」',
+  '（注：考场是 UT521，按一下 TEST 出读数；讲义图是 DY4100。TEST 按法和测试台接线柱以老师讲的为准）']; }
+/* ============ 动作 ============ */
+function tick(){ if (navigator.vibrate) navigator.vibrate(12); if (!snd) return;
+  try { actx = actx || new AudioContext(); const o = actx.createOscillator(), g = actx.createGain(); o.type = 'square'; o.frequency.value = 1900; g.gain.setValueAtTime(0.06, actx.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.03); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.035); } catch(e){} }
+function setDial(i){ if (i === dialIdx) return true; dialIdx = i; res = null; tick(); checkMeas(); dirty = true; netDial(); return true; }
+function tapRsw(){}
+function setProbe(p, at){
+  if (at === 'short') at = 'rest';
+  p.at = at; updProbes(); checkMeas(); dirty = true; netEv(PN[keyOf(p)] + ' → ' + (JNAME[at] ? '夹 ' + JNAME[at] : '拿下'));
+}
+function choose(){}
+
+/* ============ 视角 ============ */
+const VIEWS = {
+  shelf:{t:[-360, 20, 80],        el:58, az:0,  w:720},
+  bench:{t:[115, 115, 20],       el:14, az:0,  w:310},
+  meter:{t:[115, 110, 60],       el:6,  az:0,  w:170},
+  lcd:  {t:[115, 160, 50],       el:6,  az:0,  w:100},
+  box:  {t:[115, 110, 0],        el:6,  az:0,  w:270},
+};
+let camT = null;
+function camFor(name){
+  const v = VIEWS[name], T = new THREE.Vector3(...v.t);
+  const vf = cam.fov*Math.PI/180, hf = 2*Math.atan(Math.tan(vf/2)*cam.aspect);
+  const d = Math.max(v.w/2/Math.tan(hf/2), v.w*0.75/2/Math.tan(vf/2)) * 1.08;
+  const el = v.el*Math.PI/180, az = v.az*Math.PI/180;
+  return [T.clone().add(new THREE.Vector3(Math.sin(az)*Math.cos(el), Math.sin(el), Math.cos(az)*Math.cos(el)).multiplyScalar(d)), T];
+}
+function view(name, dur=0.7){ const [p, T] = camFor(name); camT = {p0:cam.position.clone(), t0:ctl.target.clone(), p, t:T, k:0, d:dur}; }
+ctl.maxDistance = 4000; ctl.minDistance = 80;
+
+/* ============ 光圈（练习：下一步点哪） ============ */
+function ringSprite(){ const t = textTex((g, w, h) => { g.strokeStyle = '#f0a83a'; g.lineWidth = 5; g.beginPath(); g.arc(w/2, h/2, w/2 - 6, 0, Math.PI*2); g.stroke();
+  g.strokeStyle = '#ffffffaa'; g.lineWidth = 1.5; g.beginPath(); g.arc(w/2, h/2, w/2 - 11, 0, Math.PI*2); g.stroke(); }, 64, 64, 4);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:t, depthTest:false, transparent:true})); sp.renderOrder = 99; sp.visible = false; S.add(sp); return sp; }
+const RINGS = [ringSprite(), ringSprite()];
+const FLASH = ringSprite(); FLASH.material.color.set(0xffd23a); let flashT = 0; S.remove(FLASH); HS.add(FLASH); FLASH.renderOrder = 99;
+const HR = ringSprite(); S.remove(HR); HS.add(HR);
+const SELR = ringSprite(); SELR.material.color.set(0x5ab0ff);
+const HLP = {knob:() => KN.localToWorld(new THREE.Vector3(0, 14, 0)), meter:() => DM.localToWorld(new THREE.Vector3(0, FY + 10, -40)),
+  penR:() => PR.R.g.localToWorld(new THREE.Vector3(0, 55, 0)), penB:() => PR.B.g.localToWorld(new THREE.Vector3(0, 55, 0)), rcdH:() => RCD.localToWorld(new THREE.Vector3(-8, 8, 30)), test:() => DM.localToWorld(new THREE.Vector3(BTN.test.x, FY + 6, BTN.test.z)), idn:() => DM.localToWorld(new THREE.Vector3(BTN.idn.x, FY + 6, BTN.idn.z))};
+HLP.penG = () => PR.G.g.localToWorld(new THREE.Vector3(0, 55, 0));
+for (const k of Object.keys(TJ)) HLP[k] = () => jackWorld(k);
+let hlNow = [];
+
+/* ============ 手势：按在东西上＝操作它；按在空处＝转视角（两指缩放） ============ */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const shown = o => { let p = o; for (; p.parent; p = p.parent) if (p.visible === false) return false; return p === S && p.visible !== false; };   /* 拿走的表不在场景里，点击区也不算 */
+function hitAt(cx, cy){ ndc.set(cx/innerWidth*2 - 1, -cy/innerHeight*2 + 1);
+  if (DM.visible){ ray.setFromCamera(ndc, HC); const hh = ray.intersectObjects([knobHit, meterHit, ...Object.values(BM.btn).map(b => b.hit)], false); if (hh.length) return hh.find(h => h.object.userData.tag !== 'meter') || hh[0]; }
+  ray.setFromCamera(ndc, cam);
+  const hs = ray.intersectObjects(picks, false).filter(h => shown(h.object));
+  return hs.find(h => h.object.userData.tag !== 'meter') || hs[0] || null; }
+function toScreen(v){ const p = v.clone().project(cam); return {x:(p.x + 1)/2*innerWidth, y:(1 - p.y)/2*innerHeight}; }
+function rayPlaneZ(cx, cy, z){ ndc.set(cx/innerWidth*2 - 1, -cy/innerHeight*2 + 1); ray.setFromCamera(ndc, cam); const t = (z - ray.ray.origin.z)/ray.ray.direction.z; if (!(t > 0)) return null; const v = ray.ray.origin.clone().addScaledVector(ray.ray.direction, t); v.y = Math.max(6, v.y); return v; }
+function rayPlaneY(cx, cy, y){ ndc.set(cx/innerWidth*2 - 1, -cy/innerHeight*2 + 1); ray.setFromCamera(ndc, cam); const t = (y - ray.ray.origin.y)/ray.ray.direction.y; return t > 0 ? ray.ray.origin.clone().addScaledVector(ray.ray.direction, t) : null; }
+/* ── 镜头：自己处理触摸（单指在空处＝转；两指：拧＝转、捏＝缩放、一起挪＝平移） ── */
+ctl.enabled = false;                                                         /* OrbitControls 只用来 lookAt，不再吃触摸 */
+const _off = new THREE.Vector3(), _sph = new THREE.Spherical();
+function orbitBy(dAz, dPol){ _off.subVectors(cam.position, ctl.target); _sph.setFromVector3(_off);
+  _sph.theta -= dAz; _sph.phi = Math.max(Math.PI*0.06, Math.min(Math.PI*0.47, _sph.phi - dPol)); _off.setFromSpherical(_sph); cam.position.copy(ctl.target).add(_off); cam.lookAt(ctl.target); }
+function zoomBy(k){ _off.subVectors(cam.position, ctl.target); const d = Math.max(80, Math.min(4000, _off.length()*k)); _off.setLength(d); cam.position.copy(ctl.target).add(_off); cam.lookAt(ctl.target); }
+function panBy(dx, dy){ const d = cam.position.distanceTo(ctl.target), wpp = 2*d*Math.tan(cam.fov*Math.PI/360)/innerHeight;
+  const mv = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion).multiplyScalar(-dx*wpp).add(new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion).multiplyScalar(dy*wpp));
+  ctl.target.add(mv); cam.position.add(mv); cam.lookAt(ctl.target); }
+function unlockAudio(){ try { actx = actx || new AudioContext(); if (actx.state === 'suspended') actx.resume(); } catch(e){} }
+addEventListener('pointerdown', unlockAudio, true); addEventListener('keydown', unlockAudio, true);
+cv.addEventListener('wheel', e => { e.preventDefault(); camT = null; zoomBy(e.deltaY > 0 ? 1.1 : 0.9); }, {passive:false});
+/* 旋钮外圈的档位字：点哪个字就转到哪一档 */
+function labelAt(sx, sy){
+  if (!DM.visible) return -1; let best = -1, bd = 1e9;
+  const c = hudScreen(KN.localToWorld(new THREE.Vector3(0, 8, 0))), kr = Math.hypot(...Object.values(hudScreen(KN.localToWorld(new THREE.Vector3(KR, 8, 0)))).map((v, k) => v - [c.x, c.y][k]));
+  if (Math.hypot(sx - c.x, sy - c.y) < kr*1.08) return -1;                 /* 点在旋钮上：照旧左右转一格 */
+  DPOS.forEach(([t], i) => { const a = DANG[i], r = KR + 7;
+    const q = hudScreen(DM.localToWorld(new THREE.Vector3(KX + Math.sin(a)*r - 6, FY, KZ - Math.cos(a)*r))), d = Math.hypot(q.x - sx, q.y - sy); if (d < bd){ bd = d; best = i; } });
+  return bd < Math.max(16, kr*0.5) ? best : -1;
+}
+let dialAnim = null;
+function dialTo(i){ clearInterval(dialAnim); tick();
+  { const a = DANG[i], r = KR + 7; FLASH.position.copy(DM.localToWorld(new THREE.Vector3(KX + Math.sin(a)*r, FY + 2, KZ - Math.cos(a)*r))); flashT = 0.5; }
+  dialAnim = setInterval(() => { if (dialIdx === i || F.over){ clearInterval(dialAnim); return; }   /* 旋钮两头有挡，不能转一整圈 */
+    if (!setDial(dialIdx + (i > dialIdx ? 1 : -1))) clearInterval(dialAnim); }, 70); }
+let G = null, lastTap = 0, selPen = null, lastEmptyTap = 0; const PTS = new Map();                         /* 按着的手指：编号 → 位置（在按钮上松手也能收到） */
+function twoInfo(){ const [a, b] = [...PTS.values()]; return {cx:(a.x + b.x)/2, cy:(a.y + b.y)/2, d:Math.hypot(a.x - b.x, a.y - b.y), ang:Math.atan2(b.y - a.y, b.x - a.x)}; }
+function dropPen(pen){ pen.tip = pen.g.position.clone(); pen.tip.y = 6; pen.tip.z = Math.min(70, Math.max(28, pen.tip.z)); pen.dir = new THREE.Vector3(1, 0, 0.05).normalize(); pen.at = 'rest'; updProbes(); checkMeas(); }
+cv.addEventListener('pointerdown', e => {
+  PTS.set(e.pointerId, {x:e.clientX, y:e.clientY}); try { cv.setPointerCapture(e.pointerId); } catch(_){}
+  camT = null;                                                               /* 一碰屏幕就停下自动调镜头 */
+  if (PTS.size === 2){ if (mode === 'watch' && NET.follow){ NET.follow = false; $('btnView').textContent = '自由视角'; } if (G && G.pen) dropPen(G.pen); if (G && G.cand !== undefined) SHELF[G.cand].lift = 0; G = {two:true, ...twoInfo()}; return; }
+  if (PTS.size > 2) return;
+  const sx = e.clientX, sy = e.clientY;
+  if (!mode || F.over || mode === 'watch'){ if (mode === 'watch' && NET.follow){ NET.follow = false; $('btnView').textContent = '自由视角'; } G = {orbit:true, lx:sx, ly:sy, sx, sy}; return; }
+  const li = labelAt(sx, sy); if (li >= 0){ G = {label:li, sx, sy, lx:sx, ly:sy, orbit:true}; return; }
+  const h = hitAt(sx, sy), tag = h?.object.userData.tag || '';
+  if (tag.startsWith('shelf:') && !F.sel){ const i = +tag.slice(6), it = SHELF[i]; const q = rayPlaneY(sx, sy, 0); G = {cand:i, sx, sy, moved:false, off:q ? it.o.g.position.clone().sub(q) : new THREE.Vector3()}; return; }
+  if (tag === 'knob' && DM.visible){ const c = hudScreen(KN.getWorldPosition(new THREE.Vector3()));
+    G = {knob:true, c, sx, sy, moved:false, last:Math.atan2(sx - c.x, -(sy - c.y)), acc:0, steps:0}; const g0 = G; g0.timer = setTimeout(() => { if (G === g0 && !g0.pick) openPick(g0); }, 160); return; }
+  if (/^pr[RBG]$/.test(tag) && DM.visible){ const pen = PR[tag[2]]; G = {pen, snap:null, sx, sy, moved:false}; return; }
+  G = {tap:tag, sx, sy, lx:sx, ly:sy, orbit:true};
+});
+cv.addEventListener('pointermove', e => {
+  if (!PTS.has(e.pointerId)) return; PTS.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (!G) return; const sx = e.clientX, sy = e.clientY;
+  if (G.two){ if (PTS.size !== 2) return; const n = twoInfo();
+    panBy(n.cx - G.cx, n.cy - G.cy); if (n.d > 10 && G.d > 10) zoomBy(G.d/n.d);
+
+    Object.assign(G, n); return; }
+  if (G.orbit){ if (Math.hypot(sx - G.sx, sy - G.sy) > 6) G.moved = true; G.lx = sx; G.ly = sy; return;   /* 测试台固定，单指不转视角 */ }
+  if (G.cand !== undefined){ const it = SHELF[G.cand]; if (Math.hypot(sx - G.sx, sy - G.sy) > 8) G.moved = true; if (!G.moved) return;
+    const q = rayPlaneY(sx, sy, 0); if (!q) return; it.lift = 30; const np = q.add(G.off); it.o.g.position.x = np.x; it.o.g.position.z = np.z;
+    const on = onMat(np); if (on !== G.on){ G.on = on; if (on) tick(); } return; }
+  if (G.knob){ if (Math.hypot(sx - G.sx, sy - G.sy) > 8){ G.moved = true; if (!G.pick) openPick(G); } if (G.pick) pickMove(sx, sy); return; }
+  if (G.pen){ const pen = G.pen, o = pen === PR.R ? PR.B : PR.R;
+    if (!G.moved){ if (Math.hypot(sx - G.sx, sy - G.sy) < 8) return; G.moved = true; selPen = null;   /* 真拖起来了才把笔拔出来 */
+      if (pen.at !== 'rest'){ const t0 = pen.g.position.clone(); setProbe(pen, 'rest'); pen.tip = t0; } }
+    const q = rayPlaneZ(sx, sy - 40, 30); if (!q) return;                                  /* 笔尖在手指上方一点，免得被手指挡住 */
+    let sn = null, tip = q;
+    for (const k of Object.keys(TJ)){ if (Object.values(PR).some(q => q !== pen && q.at === k)) continue; const js = toScreen(jackWorld(k)); if (Math.hypot(js.x - sx, js.y - (sy - 40)) < 34){ sn = k; tip = jackWorld(k).add(new THREE.Vector3(0, 0, -6)); } }
+    if (false){ const a0 = toScreen(o.g.position), a1 = toScreen(o.g.localToWorld(new THREE.Vector3(0, 110, 0))), vx = a1.x - a0.x, vy = a1.y - a0.y;
+      for (const [fx, fy] of [[sx, sy - 40], [sx, sy]]){                       /* 笔尖或手指碰到另一支笔身都算，范围放宽 */
+        const tt = Math.max(0, Math.min(1, ((fx - a0.x)*vx + (fy - a0.y)*vy)/(vx*vx + vy*vy || 1)));
+        if (Math.hypot(fx - a0.x - vx*tt, fy - a0.y - vy*tt) < 56){ sn = 'short'; tip = o.g.localToWorld(new THREE.Vector3(0, 110*tt, 0)).add(new THREE.Vector3(0, 2, 0)); break; } } }
+    if (sn !== G.snap){ G.snap = sn; if (sn) tick(); }
+    pen.tip = tip; pen.dir = sn && TJ[sn] ? new THREE.Vector3((TJ[sn].x < 0 ? -1 : 1)*0.18, 0.3, 1).normalize() : new THREE.Vector3(0.25, 0.85, 0.45).normalize();
+    pen.at = 'rest'; updProbes(); return; }
+});
+function endPtr(e){
+  if (!PTS.has(e.pointerId)) return; PTS.delete(e.pointerId);
+  if (G && G.two){ if (PTS.size === 1){ const r = [...PTS.values()][0]; G = {orbit:true, moved:true, lx:r.x, ly:r.y, sx:r.x, sy:r.y}; } else if (!PTS.size) G = null; return; }
+  if (PTS.size > 0) return; const g = G; G = null;
+  if (!g || !mode) return; const sx = e.clientX, sy = e.clientY;
+  if (g.label !== undefined){ if (!g.moved && !F.over) dialTo(g.label); return; }
+  if (g.knob){ clearTimeout(g.timer); if (g.pick){ closePick(); return; } if (!g.moved && !F.over) setDial(Math.max(0, Math.min(DPOS.length - 1, dialIdx + (sx >= g.c.x ? 1 : -1)))); return; }
+  if (g.cand !== undefined){ const it = SHELF[g.cand];
+    if (!g.moved){ const now = performance.now(); if (now - it.lastTap < 340){ it.flipTo = it.flipTo ? 0 : 1; it.lastTap = 0; tick(); F.flipped = true; } else it.lastTap = now; return; }
+    it.lift = 0; if (onMat(it.o.g.position)){ it.flipTo = 0; choose(g.cand); } else tick();
+    return; }
+  if (g.pen){ const pen = g.pen;
+    if (!g.moved) return penTap(pen);
+    if (g.snap) setProbe(pen, g.snap);
+    else { const q = rayPlaneY(sx, sy - 40, 6); pen.tip = q ? new THREE.Vector3(Math.max(-60, Math.min(260, q.x)), 6, Math.max(28, Math.min(70, q.z))) : new THREE.Vector3(...pen.rest.p);
+      pen.dir = new THREE.Vector3(1, 0, 0.05).normalize(); pen.at = 'rest'; updProbes(); checkMeas(); }
+    return; }
+  if (g.tap !== undefined && !g.moved && Math.hypot(sx - g.sx, sy - g.sy) < 10){
+    const t = g.tap;
+    if (TJ[t] && selPen){ const p = selPen; selPen = null; if (Object.values(PR).some(q => q !== p && q.at === t)) return warn('一个接线柱只夹一根线'); setProbe(p, t); tick(); return; }
+    if (!t){ selPen = null; const now = performance.now(); if (now - lastEmptyTap < 340){ lastEmptyTap = 0; view('bench'); toast('回到正前方', true); } else lastEmptyTap = now; return; }   /* 双击空白＝视角复位 */
+    if (t.startsWith('btn:')){ const k = t.slice(4); pressAnim(k); if (F.over) return; return k === 'test' ? pressTest() : k === 'hold' ? pressHold() : pressLight(); }
+    if (t === 'rcdH') return F.over ? null : tapRcd();
+    if (t === 'rcdT'){ if (F.over) return; if (rcdOn){ rcdOn = false; syncRcd(); clack(); netEv('按漏保试验钮 T → 跳闸'); toast('漏保自带的试验按钮：一按就跳，说明机构能动。考试测的是用测试仪测', true); } else toast('漏保没合闸，按 T 没反应'); return; }
+    if (t === 'rknob') return toast('接地状态调节：考官用来设定接地电阻（>4Ω 或 ≤4Ω），考生不用动', true);
+    if (t === 'meter' && F.doneRep) return putBack();
+  }
+}
+addEventListener('pointerup', endPtr, true); addEventListener('pointercancel', endPtr, true);
+function pressAnim(k){ const c = BM.btn[k].cap; c.position.y = 1.2; setTimeout(() => c.position.y = 2.6, 140); }
+function penTap(pen){
+  const now = performance.now(), o = pen === PR.R ? PR.B : PR.R;
+  if (now - (pen.lastTap || 0) < 320){ pen.lastTap = 0; selPen = null; resetProbe(pen); setProbe(pen, 'rest'); tick(); return; }   /* 双击＝放回原位 */
+  pen.lastTap = now;
+  if (false){ const a = selPen; selPen = null; setProbe(a, 'short'); tick(); return; }   /* 选中一支再点另一支＝两笔短接 */
+  selPen = selPen === pen ? null : pen; if (selPen){ tick(); toast(`选中${PN[keyOf(pen)]}：点接线柱夹上，双击＝放回`, true); }
+}
+/* 放大档位圈 */
+const PK = $('dialPick'); let pickC = null;
+function openPick(g){ if (F.over) return; g.pick = true; const W = innerWidth, H = innerHeight; const R = Math.min(168, W/2 - 32); pickC = {x:W/2, y:Math.min(H - R - 150, Math.max(R + 70, g.c.y)), R}; drawPick(-2); PK.style.display = 'block'; if (navigator.vibrate) navigator.vibrate(15); }
+function closePick(){ PK.style.display = 'none'; pickC = null; }
+const PANG = DPOS.map((d, i) => (-150 + i*60)*Math.PI/180);
+function pickIdx(sx, sy){ const dx = sx - pickC.x, dy = sy - pickC.y; if (Math.hypot(dx, dy) < 30) return -1; const a = Math.atan2(dx, -dy); let b = -1, bd = 9; PANG.forEach((p, i) => { const d = Math.abs(Math.atan2(Math.sin(a - p), Math.cos(a - p))); if (d < bd){ bd = d; b = i; } }); return bd < 0.6 ? b : -1; }
+function pickMove(sx, sy){ const i = pickIdx(sx, sy); if (i < 0 || F.over) return drawPick(-1);
+  for (let k = 0; k < DPOS.length && dialIdx !== i; k++) if (!setDial(dialIdx + (i > dialIdx ? 1 : -1))) break; drawPick(i); }
+function drawPick(hov){
+  const d = devicePixelRatio || 1, W = innerWidth, H = innerHeight; if (hov === -2 || PK.width !== Math.round(W*d)){ PK.width = Math.round(W*d); PK.height = Math.round(H*d); }
+  const x = PK.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, W, H); const {x:cx, y:cy, R} = pickC;
+  x.fillStyle = 'rgba(15,17,20,.86)'; x.beginPath(); x.arc(cx, cy, R + 30, 0, 7); x.fill();
+  const a = PANG[dialIdx]; x.strokeStyle = '#ffd23a'; x.lineWidth = 4; x.lineCap = 'round'; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.sin(a)*(R - 66), cy - Math.cos(a)*(R - 66)); x.stroke();
+  x.fillStyle = '#26282c'; x.beginPath(); x.arc(cx, cy, 26, 0, 7); x.fill();
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  DPOS.forEach(([t, k], i) => { const aa = PANG[i], rr = R - 8, px = cx + Math.sin(aa)*rr, py = cy - Math.cos(aa)*rr, on = i === dialIdx;   /* 挨着的两个字一个外圈一个内圈，不重叠 */
+    x.font = `${on ? 800 : 700} ${t.length > 4 ? 12 : 13.5}px ${FONT}`; const tw = x.measureText(t).width + 10;
+    if (on){ x.fillStyle = '#ffd23a'; x.beginPath(); x.roundRect(px - tw/2, py - 11, tw, 22, 6); x.fill(); }
+    x.fillStyle = on ? '#111' : '#f2f3f5'; x.fillText(t, px, py); });
+  x.font = `800 14px ${FONT}`; { const nm = dialName(), tw = x.measureText(nm).width + 16; x.fillStyle = '#ffd23a'; x.beginPath(); x.roundRect(cx - tw/2, cy + 36, tw, 24, 7); x.fill(); x.fillStyle = '#111'; x.fillText(nm, cx, cy + 48); }   /* 档位名写在圈中间，不压别的字 */
+}
+
+/* ============ 主循环 ============ */
+let lastT = performance.now(), tipT = 0, lcdT = 0, kRot = 0, autoV = null;
+function frame(now){
+  const dt = Math.min(0.1, (now - lastT)/1000); lastT = now;
+  let da = -DANG[dialIdx] - kRot; da = Math.atan2(Math.sin(da), Math.cos(da)); kRot += da*Math.min(1, dt*18); KN.rotation.y = kRot;
+  lcdT -= dt;
+  if (lcdT <= 0 && F){ lcdT = 0.35; const m = mode && F.sel ? meterRead() : {t:''}; BM.setLcd(m.t ? m.t + '|' + (m.u || '') + '|' + (m.tl || '') + '|' + (m.sub || '') : '');
+    { const on = !!mode && !F.over && !!m.t && (TJ[PR.R.at] || TJ[PR.B.at] || PR.R.at === 'short'), c = $('lcdMag');   /* 表笔接上时浮出放大液晶（凑近看表） */
+      c.style.display = 'none'; c.style.top = NET.role === 'exam' ? '150px' : '74px'; if (on) c.getContext('2d').drawImage(BM.lcdTex.image, 0, 0, 384, 204); } beep(!!m.beep && !!mode && !F.over); }
+  updCands(dt); netTick(now);
+  if (mode === 'watch' && NET.follow && followCam){ cam.position.lerp(followCam.p, Math.min(1, dt*6)); ctl.target.lerp(followCam.t, Math.min(1, dt*6)); }
+  if (camT){ camT.k = Math.min(1, camT.k + dt/camT.d); const e = 1 - Math.pow(1 - camT.k, 3); cam.position.lerpVectors(camT.p0, camT.p, e); ctl.target.lerpVectors(camT.t0, camT.t, e); if (camT.k >= 1) camT = null; }
+  ctl.update();
+  tipT -= dt;
+  if (tipT <= 0 && F){ tipT = 0.15; let st = '', tt = '', h = [];
+    if (mode === 'prac' && !F.over){ const s = nextStep(); st = `${s.n}/${s.N}`; tt = s.t; h = s.hl; }
+    else if (mode === 'exam' && !F.over){ st = '考试'; tt = '自己做：拖表线、转档位、按 TEST、「说」和「记录」，做完交卷'; }
+    else if (mode === 'watch') tt = !NET.snap ? '点「出题」发题给考生' : F.over ? '考生已交卷：点「评分表」可以改判，再确认成绩' : '考生正在做：顶上是评分摘要，点「评分表」看全部';
+    else tt = F.over ? '看成绩单' : '选一个模式开始';
+    if ($('tipt').dataset.t !== tt){ $('tipt').dataset.t = tt; $('tipt').innerHTML = tt; $('stepno').textContent = st; resize(); }
+    $('btnRep').classList.toggle('pulse', h.includes('rep')); $('btnRec').classList.toggle('pulse', h.includes('rec')); hlNow = h;
+    /* 练习：镜头跟着步骤走（转旋钮拉近到表，插测试台退到全景） */
+    if (mode && mode !== 'watch' && !F.over && !G){ const s2 = nextStep0(), hh = s2.hl || [];
+      const atBox = TJ[PR.R.at] || TJ[PR.B.at];
+      const reading = atBox && !F.meas && hh.includes('rep');                       /* 读数那一步拉近看液晶 */
+      const want = 'bench';
+      if (want !== autoV){ autoV = want; view(want, 0.9); } } }
+  { const HK = ['knob', 'test', 'meter'], hk = HK.find(k => hlNow.includes(k)), on = mode === 'prac' && F && !F.over && DM.visible && !!hk; HR.visible = on;
+    if (on){ HR.position.copy(hk === 'knob' ? KN.localToWorld(new THREE.Vector3(0, 14, 0)) : hk === 'meter' ? DM.localToWorld(new THREE.Vector3(0, FY + 10, 0)) : HLP[hk]()); const sc = (hk === 'meter' ? 120 : hk === 'knob' ? 70 : 40 + Math.sin(now/180)*6)*DM.scale.x; HR.scale.set(sc, sc, 1); } }
+  const pos = mode === 'prac' && F && !F.over && DM.visible ? hlNow.filter(k => HLP[k] && !['knob', 'meter', 'test'].includes(k)).map(k => HLP[k]()) : [];
+  setPanelSel(dialIdx);
+  const snapPen = G && G.pen && G.snap === 'short' ? (G.pen === PR.R ? PR.B : PR.R) : null, ringPen = snapPen || selPen;   /* 拖着碰上另一支笔：那支亮圈 */
+  SELR.visible = !!ringPen; if (ringPen){ SELR.position.copy(ringPen.g.localToWorld(new THREE.Vector3(0, 55, 0))); const sc = 44 + Math.sin(now/150)*5; SELR.scale.set(sc, sc, 1); }
+  FLASH.visible = flashT > 0; if (flashT > 0){ flashT -= dt; const sc = (14 + (0.5 - flashT)*30)*DM.scale.x; FLASH.scale.set(sc, sc, 1); FLASH.material.opacity = Math.min(1, flashT*3); }
+  if (mode === 'watch') smoothPens(dt);
+  RINGS.forEach((r, i) => { r.visible = !!pos[i]; if (pos[i]){ r.position.copy(pos[i]); const sc = 40 + Math.sin(now/180)*5; r.scale.set(sc, sc, 1); } });
+  R.render(S, cam); R.autoClear = false; R.clearDepth(); R.render(HS, HC); R.autoClear = true; drawLeads();
+  requestAnimationFrame(frame);
+}
+function resize(){ R.setSize(innerWidth, innerHeight, false); cam.fov = 34; layoutHud();
+  const ph = HUD.top + 10, sh = Math.round((ph - 56)/2);                    /* 场景让到手里的表上面 */
+  cam.aspect = innerWidth/(innerHeight + sh*2); cam.setViewOffset(innerWidth, innerHeight + sh*2, 0, sh*2, innerWidth, innerHeight); cam.updateProjectionMatrix(); }
+
+
+/* ============ 联机：考生 ↔ 考官（经 EMQX 免费公共 MQTT 服务器中转；只传操作和状态，不传画面） ============ */
+/* 极简 MQTT 3.1.1 客户端（WebSocket，QoS 0）：连接、订阅、发布、心跳。浏览器和 Node 22+ 都能用 */
+function MqttLite(url, clientId, onMsg, onState){
+  const te = new TextEncoder(), td = new TextDecoder();
+  const str = s => { const b = te.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+  const pkt = (type, body) => { const out = [type]; let n = body.length; do { let d = n % 128; n = Math.floor(n/128); if (n) d |= 128; out.push(d); } while (n); return new Uint8Array([...out, ...body]); };
+  let ws = null, ping = null, pid = 1, subs = [], closed = false, buf = new Uint8Array(0), retry = 1000;
+  const api = {connected:false, publish, subscribe, close};
+  function open(){
+    ws = new WebSocket(url, ['mqtt']); ws.binaryType = 'arraybuffer';
+    ws.onopen = () => { ws.send(pkt(0x10, [...str('MQTT'), 4, 0x02, 0, 60, ...str(clientId)])); };
+    ws.onmessage = ev => { const a = new Uint8Array(ev.data), m = new Uint8Array(buf.length + a.length); m.set(buf); m.set(a, buf.length); buf = m; parse(); };
+    ws.onclose = () => { api.connected = false; clearInterval(ping); onState && onState('closed'); if (!closed){ setTimeout(open, retry); retry = Math.min(retry*2, 15000); } };
+    ws.onerror = () => { onState && onState('error'); };
+  }
+  function parse(){
+    while (buf.length >= 2){
+      let mul = 1, len = 0, i = 1, d;
+      do { if (i >= buf.length) return; d = buf[i++]; len += (d & 127)*mul; mul *= 128; } while (d & 128);
+      if (buf.length < i + len) return;
+      const type = buf[0] >> 4, body = buf.slice(i, i + len); buf = buf.slice(i + len);
+      if (type === 2){ if (body[1] === 0){ api.connected = true; retry = 1000; onState && onState('ok'); for (const t of subs) sendSub(t); ping = setInterval(() => ws.readyState === 1 && ws.send(new Uint8Array([0xC0, 0])), 30000); } else onState && onState('refused'); }
+      else if (type === 3){ const tl = (body[0] << 8) | body[1], topic = td.decode(body.slice(2, 2 + tl)), qos = (buf[0] >> 1) & 3;
+        onMsg && onMsg(topic, td.decode(body.slice(2 + tl))); }
+    }
+  }
+  function sendSub(t){ const id = pid++ & 0xffff || 1; ws.send(pkt(0x82, [id >> 8, id & 255, ...str(t), 0])); }
+  function subscribe(t){ subs.push(t); if (api.connected) sendSub(t); }
+  function publish(t, s){ if (!api.connected) return false; ws.send(pkt(0x30, [...str(t), ...te.encode(s)])); return true; }
+  function close(){ closed = true; clearInterval(ping); try { ws.send(new Uint8Array([0xE0, 0])); ws.close(); } catch(e){} }
+  open(); return api;
+}
+
+const BROKER = 'wss://broker.emqx.io:8084/mqtt';
+const NET = {role:null, room:'', cli:null, lastPeer:0, lat:null, pingT:0, follow:true, prev:'', prevT:0, evs:[], snap:null, result:null, cats:null, hiT:0};
+const ntopic = s => `suitaw-k1/${NET.room}/${s}`;
+const r1 = v => Math.round(v*10)/10, r3 = v => Math.round(v*1000)/1000;
+function netOn(){ return NET.cli && NET.cli.connected; }
+function netSend(o){ if (!netOn()) return; NET.cli.publish(ntopic(NET.role === 'cand' ? 'c' : 'e'), JSON.stringify(o)); }
+function netEv(s){ if (NET.role !== 'cand' || !mode) return; netSend({t:'ev', e:{ts:Date.now(), s}}); }
+const dialName = () => DPOS[dialIdx][0];
+let dialT = null; function netDial(){ clearTimeout(dialT); dialT = setTimeout(() => netEv('旋钮 → ' + dialName()), 450); }
+function netStatus(t){ const el = $('netbar'); el.style.display = NET.role ? 'block' : 'none';
+  const peer = performance.now() - NET.lastPeer < 10000, who = NET.role === 'cand' ? '考官' : '考生';
+  const lt = peer && NET.lat !== null ? ` · 延迟 <span style="color:${NET.lat < 300 ? '#7ee2a8' : NET.lat < 600 ? '#f0d36a' : '#f0948a'}">${(NET.lat/1000).toFixed(2)} 秒</span>` : '';   /* 单程延迟＝来回时间的一半 */
+  el.innerHTML = `🌐 房间 ${NET.room} · ${netOn() ? '<span style="color:#7ee2a8">已连接</span>' : '<span style="color:#f0a83a">连接中…</span>'} · ${peer ? who + '在线' : who + '未进入'}` + lt + (t ? ' · ' + t : ''); }
+function netConnect(role, room){
+  NET.role = role; NET.room = room; NET.lastPeer = 0;
+  try { history.replaceState(null, '', location.pathname + location.search + '#r=' + room + '&as=' + role); } catch(e){}   /* 刷新后自动回到这个房间 */
+  if (NET.cli) NET.cli.close();
+  NET.cli = MqttLite(BROKER, 'k1' + role[0] + Math.random().toString(36).slice(2, 9), onNet, st => { netStatus(); if (st === 'ok') netSend({t:'hi', role}); });
+  NET.cli.subscribe(ntopic(role === 'cand' ? 'e' : 'c'));
+  netStatus();
+}
+function onNet(topic, msg){
+  let m; try { m = JSON.parse(msg); } catch(e){ return; }
+  NET.lastPeer = performance.now();
+  if (m.t === 'ping'){ netSend({t:'pong', ts:m.ts}); return; }
+  if (m.t === 'pong'){ const rtt = performance.now() - m.ts; if (rtt >= 0 && rtt < 20000) NET.lat = NET.lat === null ? rtt/2 : NET.lat*0.6 + rtt/2*0.4; netStatus(); return; }
+  if (NET.role === 'cand'){
+    if (m.t === 'hi'){ if ($('wait').style.display !== 'none') $('waitSt').textContent = '考官在线，等他出题…'; }
+    else if (m.t === 'set'){ location.href = drawUrl(m.set, 0, 'cand'); }
+    else if (m.t === 'assign'){ $('wait').style.display = 'none'; document.querySelectorAll('.sheet').forEach(x => x.style.display = 'none'); TASK = m.task; begin('exam', m); netEv('考官出题：' + asgText(m)); toast('考官出了新题：' + asgText(m), true); }
+    else if (m.t === 'end'){ if (mode && !F.over){ toast('考官结束了考试', true); finish(); } }
+    else if (m.t === 'final'){ if (DRAW) drawSave(m.score, m.stop); $('resT').textContent = `成绩单　考官确认：${m.score} / 15${m.stop ? '（终止）' : ''}`; toast('考官确认成绩：<b>' + m.score + ' 分</b>', true); $('shRes').style.display = 'flex'; }
+  } else {
+    if (m.t === 'hi'){ netSend({t:'hi', role:'exam'}); }
+    else if (m.t === 'snap'){ applySnap(m.d); }
+    else if (m.t === 'pos'){ if (NET.snap) applyPos(m.d); }
+    else if (m.t === 'ev'){ NET.evs.push(m.e); if (NET.evs.length > 60) NET.evs.shift(); if (/^🗣 /.test(m.e.s)) speak(m.e.s.slice(2)); renderBoard(); }
+    else if (m.t === 'goto'){ if (m.d) localStorage.setItem('k1_draw', JSON.stringify(m.d)); location.href = m.i < 0 ? 'k1.html#draw' : drawUrl(m.set, m.i, 'exam'); }
+    else if (m.t === 'result'){ NET.result = m; NET.cats = m.cats.slice(); renderBoard(); toast('考生交卷了', true); $('shBoard').style.display = 'flex'; }
+  }
+  netStatus();
+}
+const DUTN = {good:'≤4Ω 接地良好', bad:'>4Ω 接地不良'};
+const asgText = a => '测接地电阻（' + (DUTN[a.dut] || '?') + '）';
+const dutOf = t => t.good ? 'good' : 'bad';
+/* —— 考生：状态快照（变了就发，最多每秒 8 次；3 秒没变也发一次当心跳） —— */
+function snapshot(){
+  const pp = p => ({at:p.at, tip:p.tip.toArray().map(r1), dir:p.dir.toArray().map(r3)});
+  return {task:TASK, dial:dialIdx, lcd:meterRead(), tbv:{...TBV}, pr:{R:pp(PR.R), B:pp(PR.B), G:pp(PR.G)}, iss,
+    F:{chk:F.chk, chkMiss:F.chkMiss || [], first:F.first, tested:F.tested, final:F.final, rep:F.rep, repTry:F.repTry || null, judgeRep:F.judgeRep, rec:F.rec ? {bad:F.rec.bad, wnt:F.rec.wnt, names:F.rec.names} : null,
+       offEnd:F.offEnd, doneRep:F.doneRep, back:F.back, over:F.over, stop:F.stop || null},
+    cam:{p:cam.position.toArray().map(r1), t:ctl.target.toArray().map(r1)}};
+}
+function netTick(now){
+  if (!NET.role) return;
+  if (now - NET.hiT > 4000){ NET.hiT = now; netSend({t:'hi', role:NET.role}); netStatus(); }
+  if (now - NET.pingT > 3000){ NET.pingT = now; netSend({t:'ping', ts:now}); }
+  if (NET.role !== 'cand' || !mode || !netOn() || now - NET.prevT < 40) return;
+  const sn = snapshot(), pos = JSON.stringify({pr:sn.pr, cam:sn.cam}); delete sn.cam; const rest = JSON.stringify({...sn, pr:{R:sn.pr.R.at, B:sn.pr.B.at, G:sn.pr.G.at}});
+  if (rest !== NET.prev || now - NET.prevT > 3000){ NET.prev = rest; NET.prevPos = pos; NET.prevT = now; sn.cam = JSON.parse(pos).cam; NET.cli.publish(ntopic('c'), '{"t":"snap","d":' + JSON.stringify(sn) + '}'); return; }
+  if (pos !== NET.prevPos){ NET.prevPos = pos; NET.prevT = now; NET.cli.publish(ntopic('c'), '{"t":"pos","d":' + pos + '}'); }
+}
+/* —— 考官：把考生的状态摆到自己的场景里 —— */
+let followCam = null, boardOn = true;
+function applySnap(d){
+  const fb = NET.snap ? (dialIdx !== d.dial || ['R', 'B', 'G'].some(k => PR[k].at !== d.pr[k].at && d.pr[k].at !== 'rest')) : false;
+  NET.snap = d; TASK = d.task; Object.assign(TBV, d.tbv); dialIdx = d.dial;
+  if (fb) tick();                                                           /* 考官那边也听到咔哒、手机也震 */
+  for (const k of ['R', 'B', 'G']){ const q = d.pr[k], p = PR[k]; if (p.at !== q.at && TJ[p.at]) p.tip.copy(p.g.position);   /* 从插孔拔出来：从插孔的位置开始滑 */
+    p.at = q.at; p.tTip = new THREE.Vector3(...q.tip); p.tDir = new THREE.Vector3(...q.dir); }
+  updProbes(); F = Object.assign(F || {}, d.F, {sel:true}); iss = d.iss || [];
+  if (NET.follow && d.cam) followCam = {p:new THREE.Vector3(...d.cam.p), t:new THREE.Vector3(...d.cam.t)};
+  if (mode !== 'watch'){ mode = 'watch'; $('start').style.display = 'none'; }
+  $('ttl').textContent = '考官 · 接地电阻测试仪';
+  renderBoard();
+}
+function applyPos(d){ for (const k of ['R', 'B', 'G']){ const q = d.pr[k], p = PR[k]; if (q.at !== p.at) continue; p.tTip = new THREE.Vector3(...q.tip); p.tDir = new THREE.Vector3(...q.dir); }
+  if (NET.follow && d.cam) followCam = {p:new THREE.Vector3(...d.cam.p), t:new THREE.Vector3(...d.cam.t)}; }
+function smoothPens(dt){ let moved = false; const k = Math.min(1, dt*14);
+  for (const p of Object.values(PR)){ if (!p.tTip) continue; if (p.tip.distanceTo(p.tTip) > 0.15 || p.dir.angleTo(p.tDir) > 0.002){ p.tip.lerp(p.tTip, k); p.dir.lerp(p.tDir, k).normalize(); moved = true; } }
+  if (moved) updProbes(); }
+/* 实时评分表：照交卷时的三项（检查 5、测量 5、记录 5）逐项看 */
+function liveItems(F, iss, task){
+  const L = [], add = (cat, n, st, why) => L.push({cat, n, st, why:why || ''});
+  add(0, '检查仪器口述', !F.chk ? 'wait' : (F.chkMiss || []).length > 1 ? 'bad' : 'ok', (F.chkMiss || []).length ? '漏了：' + F.chkMiss.join('、') : '');
+  const ri = (iss || []).filter(i => i.c === 'meas'), t = F.tested || {};
+  add(1, '表线绿 E、黄 20 米、红 40 米；从 2000Ω 逐档往下降', ri.length ? 'bad' : F.final ? 'ok' : 'wait', ri.map(i => i.t).join('；'));
+  add(1, '各档读数', Object.keys(t).length ? 'ok' : 'wait', ['r2000', 'r200', 'r20'].filter(k => t[k]).map(k => `${RANGE[k]}Ω 档 ${t[k]}`).join(' → '));
+  add(1, '测完转到 OFF', F.offEnd ? 'ok' : 'wait');
+  add(2, '报读数', !F.rep ? (F.repTry ? 'bad' : 'wait') : F.rep.ok ? 'ok' : 'bad', F.rep ? (F.rep.ok ? F.rep.v : `液晶 ${F.rep.real}，报了 ${F.rep.v}`) : F.repTry ? '没降到 20Ω 就报了：' + F.repTry : '');
+  add(2, '记录表与判断', !F.rec ? 'wait' : F.rec.bad.length ? 'bad' : 'ok', F.rec && F.rec.bad.length ? F.rec.bad.map(n => `${n} 应为 ${F.rec.wnt[F.rec.names.indexOf(n)] || '（没测出来）'}`).join('；') : '');
+  if (F.over) for (const x of L) if (x.st === 'wait'){ x.st = 'bad'; x.why = x.why || '没做'; }
+  return L;
+}
+function renderBoard(){
+  if (NET.role !== 'exam') return; const b = $('boardFull'); $('board').style.display = boardOn ? 'block' : 'none'; const d = NET.snap;
+  let h = '';
+  if (!d){ h = '<b>等考生…</b><br>点下面「出题」发题后考生开考'; b.innerHTML = h; $('board').innerHTML = '等考生 · 点「出题」发题'; return; }
+  const ic = {info:'<span style="color:#7fb6ff">•</span>', ok:'<span class="ok">✓</span>', bad:'<span class="bad">✗</span>', wait:'<span style="color:#8b9097">○</span>'};
+  if (d.F.stop) h += `<div class="bad" style="font-weight:700;margin-bottom:4px">⛔ 终止考试：${d.F.stop}</div>`;
+  const items = liveItems(d.F, d.iss, d.task).map(x => x.st === 'info' ? {...x, st:x.why.endsWith(d.tbv.good ? '完好' : '损坏') ? 'ok' : 'bad', why:x.why + `（这台实际${d.tbv.good ? '完好' : '损坏'}）`} : x), catBad = [0, 1, 2].map(c => items.some(x => x.cat === c && x.st === 'bad'));
+  const cats = NET.cats || catBad.map(x => !x), sc = d.F.stop ? 0 : 15 - 5*cats.filter(x => !x).length;
+  h += `<div style="font-weight:700;margin-bottom:2px">${asgText({dut:dutOf(d.tbv)})}</div>`;
+  h += `<div style="margin-bottom:4px">${NET.result ? '交卷：' : '目前：'}<b>${sc}</b> / 15 <span style="color:#8b9097">${NET.result ? '' : '（没做的还没扣）'}</span></div>`;
+  ['检查 5', '按规范测量 5', '记录 5'].forEach((cn, c) => {
+    h += `<div style="margin-top:4px;color:#aab1ba">${cn}` + (NET.result && !d.F.stop ? ` <button data-cat="${c}" style="padding:0 6px;font-size:12px;pointer-events:auto">${cats[c] ? '✓ 改成扣分' : '✗ 改成不扣'}</button>` : '') + '</div>';
+    for (const x of items.filter(x => x.cat === c)) h += `<div>${ic[x.st]} ${x.n}${x.why ? `<div style="color:${x.st === 'bad' ? '#f0948a' : '#8b9097'};margin-left:16px">${x.why}</div>` : ''}</div>`;
+  });
+  if (NET.result) h += `<button id="finalOk" class="pri" style="width:100%;margin-top:6px;pointer-events:auto">确认成绩 ${sc} 分，发给考生</button>`;
+  h += '<div style="margin-top:6px;color:#aab1ba">过程</div>' + NET.evs.slice(-8).reverse().map(e => { const t = new Date(e.ts); return `<div><span style="color:#8b9097">${String(t.getMinutes()).padStart(2, '0')}:${String(t.getSeconds()).padStart(2, '0')}</span> ${e.s}</div>`; }).join('');
+  b.innerHTML = h;
+  { const lastBad = items.filter(x => x.st === 'bad').pop();
+    $('board').innerHTML = `<b>${asgText({dut:dutOf(d.tbv)})}</b> · ${NET.result ? '交卷' : '目前'} <b>${sc}</b>/15`
+      + (d.F.stop ? `<br><span class="bad">⛔ 终止：${d.F.stop}</span>` : lastBad ? `<br><span class="bad">✗ ${lastBad.n}${lastBad.why ? '：' + lastBad.why : ''}</span>` : '') + `<span style="color:#8b9097"> · 点「评分表」看全部</span>`; }
+  b.querySelectorAll('[data-cat]').forEach(x => x.onclick = () => { const c = +x.dataset.cat; NET.cats = NET.cats || cats.slice(); NET.cats[c] = !NET.cats[c]; renderBoard(); });
+  const fo = $('finalOk'); if (fo) fo.onclick = () => { netSend({t:'final', score:sc, stop:d.F.stop}); $('shBoard').style.display = 'none'; toast('已发给考生。点「出题」出下一题', true); };
+}
+/* —— 入口 —— */
+$('goOnline').onclick = () => {
+  const room = String(Math.floor(100000 + Math.random()*900000)); $('start').style.display = 'none'; $('wait').style.display = 'flex'; $('waitCode').textContent = room; $('waitSt').textContent = '连接服务器…';
+  netConnect('cand', room); const iv = setInterval(() => { if (NET.role !== 'cand'){ clearInterval(iv); return; } if (netOn() && $('waitSt').textContent === '连接服务器…') $('waitSt').textContent = '已连接，等考官进入…'; }, 400);
+};
+$('waitCopy').onclick = () => { const u = location.href.split('#')[0] + '#k=' + NET.room, t = `K1 接地电阻测试仪联机考试：房间号 ${NET.room}\n打开 ${u} ，点「我当考官」`;
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('已复制，发给考官', true)).catch(() => prompt('复制下面这段发给考官', t)); };
+$('waitCancel').onclick = () => { if (NET.cli) NET.cli.close(); NET.cli = null; NET.role = null; netStatus(); try { history.replaceState(null, '', location.pathname + location.search); } catch(e){} $('wait').style.display = 'none'; $('start').style.display = 'flex'; };
+$('goExaminer').onclick = () => { $('shJoin').style.display = 'flex'; setTimeout(() => $('joinCode').focus(), 50); };
+$('joinOk').onclick = () => { const c = $('joinCode').value.replace(/\D/g, ''); if (c.length !== 6) return toast('房间号是 6 位数字'); $('shJoin').style.display = 'none'; examinerStart(c); };
+function examinerStart(code){
+  netConnect('exam', code); $('start').style.display = 'none'; mode = 'watch'; reset(); mode = 'watch'; F.over = false;
+  $('ttl').textContent = '考官 · 接地电阻测试仪'; $('mode').textContent = '考官';
+  $('btnRep').textContent = '出题'; $('btnRec').textContent = '评分表'; $('btnView').textContent = '跟随中'; $('btnEnd').textContent = '结束考试';
+  renderBoard(); view('bench');
+}
+if (/^#k=\d{6}$/.test(location.hash)) setTimeout(() => { $('joinCode').value = location.hash.slice(3); }, 0);
+{ const m = location.hash.match(/^#r=(\d{6})&as=(cand|exam)$/);                 /* 刷新：自动回到原来的房间 */
+  if (m) setTimeout(() => { if (m[2] === 'exam') examinerStart(m[1]); else { netConnect('cand', m[1]); $('waitHead').textContent = '回到房间'; $('start').style.display = 'none'; $('wait').style.display = 'flex'; $('waitCode').textContent = m[1]; $('waitSt').textContent = '连接服务器…'; } }, 0); }
+/* —— 出题面板（照讲义：电压 0~36V 直流或交流，电阻 0~100kΩ） —— */
+let asg = {dut:'good'};
+function randAsg(){ asg.dut = Math.random() < 0.5 ? 'good' : 'bad'; asgUI(); }
+function asgUI(){ $('asDut').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.v === asg.dut)); }
+$('asDut').querySelectorAll('button').forEach(b => b.onclick = () => { asg.dut = b.dataset.v; asgUI(); });
+$('asRand').onclick = () => randAsg();
+$('asSend').onclick = () => {
+  if (!netOn()) return toast('还没连上服务器，稍等一两秒再发');
+  if (performance.now() - NET.lastPeer > 10000) return toast('考生还没进房间（顶上显示「考生在线」再发）');
+  const m = {t:'assign', task:'EARTH', dut:asg.dut}; netSend(m);
+  NET.evs = [{ts:Date.now(), s:'出题：' + asgText(m)}]; NET.snap = null; NET.result = null; NET.cats = null; $('shAssign').style.display = 'none'; renderBoard(); toast('已发题', true);
+};
+
+/* ============ 按钮 / 开局 ============ */
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('.sheet').style.display = 'none');
+
+/* ============ AI 听口述：豆包大模型录音文件识别（极速）→ 原话；配了方舟就再让豆包写一句老师点评（判分仍按规则）
+   Key 只存在这台手机（localStorage），不写进网页：仓库是公开的，写进去会被扫走。
+   12-09 实测：密钥放网址参数 api_key（放 X-Api-Key 请求头浏览器会被跨域拦），资源 volc.seedasr.auc，12 秒录音约 1 秒出字 */
+const ASR_URL = 'https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash', ARK_URL = 'https://ark.cn-beijing.volces.com/api/v3/chat/completions';
+const LS = k => localStorage.getItem(k) || '';
+const qkey = () => LS('k1_db_asr');
+function keyUI(){ const k = qkey(); $('keySt').textContent = k ? `已设置（…${k.slice(-4)}）${LS('k1_ark_key') && LS('k1_ark_model') ? '＋AI 老师点评' : ''}：点「说」开始说` : '没设：点「说」用手机自带识别，不支持就打字'; }
+$('goKey').onclick = () => {
+  const a = prompt('① 豆包语音的 API Key（控制台「豆包语音」里那串）。只存在这台手机上；清空再确定＝删除', qkey()); if (a === null) return;
+  a.trim() ? localStorage.setItem('k1_db_asr', a.trim()) : localStorage.removeItem('k1_db_asr');
+  const b = prompt('② 选填：火山方舟 API Key（填了才有 AI 老师点评；不填直接确定）', LS('k1_ark_key')); if (b !== null) b.trim() ? localStorage.setItem('k1_ark_key', b.trim()) : localStorage.removeItem('k1_ark_key');
+  if (LS('k1_ark_key')){ const c = prompt('③ 方舟模型名或接入点 ID（ep- 开头那串）', LS('k1_ark_model')); if (c !== null) c.trim() ? localStorage.setItem('k1_ark_model', c.trim()) : localStorage.removeItem('k1_ark_model'); }
+  keyUI(); };
+keyUI();
+let recR = null, recChunks = [], recStream = null;
+async function recStart(){ recStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}}); recChunks = [];
+  recR = new MediaRecorder(recStream); recR.ondataavailable = e => e.data.size && recChunks.push(e.data); recR.start(); }
+function recStop(){ return new Promise(res => { if (!recR) return res(null); recR.onstop = () => { recStream.getTracks().forEach(t => t.stop()); res(new Blob(recChunks, {type:recR.mimeType || 'audio/webm'})); recR = null; }; recR.stop(); }); }
+/* 录音 → 16kHz 单声道 WAV → Base64（千问支持 WAV；手机录出来的 webm 它不一定认） */
+async function toWavB64(blob){
+  const ac = new AudioContext(), buf = await ac.decodeAudioData(await blob.arrayBuffer()); ac.close();
+  const sr = 16000, oc = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration*sr)), sr), src = oc.createBufferSource(); src.buffer = buf; src.connect(oc.destination); src.start();
+  const pcm = (await oc.startRendering()).getChannelData(0), dv = new DataView(new ArrayBuffer(44 + pcm.length*2)), ws = (o, t) => [...t].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0)));
+  ws(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length*2, true); ws(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, sr, true); dv.setUint32(28, sr*2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); ws(36, 'data'); dv.setUint32(40, pcm.length*2, true);
+  for (let i = 0; i < pcm.length; i++) dv.setInt16(44 + i*2, Math.max(-1, Math.min(1, pcm[i]))*32767, true);
+  const u8 = new Uint8Array(dv.buffer); let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  let ss = 0; for (let i = 0; i < pcm.length; i += 4) ss += pcm[i]*pcm[i];
+  return {b64:btoa(bin), dur:buf.duration, rms:Math.sqrt(ss/Math.max(1, pcm.length/4))};
+}
+function aiContext(){
+  const st = nextStep0(), strip = h => h.replace(/<[^>]+>/g, ''), m = meterRead(), nm = k => JNAME[PR[k].at] ? '夹在' + JNAME[PR[k].at] : '在桌上';
+  return `考题：用接地电阻测试仪（UNI-T UT521）测模拟保护接地装置的接地电阻，记录并判断（≤4Ω 接地良好，>4Ω 接地不良）。\n` +
+    `现在这一步（标准流程）：${strip(st.t)}\n当前状态：档位「${dialName()}」；绿线${nm('G')}，黄线${nm('B')}，红线${nm('R')}；液晶「${m.t || '黑屏'} ${m.u || ''}」。\n` +
+    `这题考生要说的话：检查口述「${REPS[0].t}」；测出后报「测量值为 x.xx 欧」；最后说「操作完毕」。`;
+}
+async function asrDoubao(b64){
+  const r = await fetch(ASR_URL + '?api_key=' + encodeURIComponent(qkey()), {method:'POST', headers:{'Content-Type':'application/json', 'X-Api-Resource-Id':'volc.seedasr.auc', 'X-Api-Request-Id':crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(), 'X-Api-Sequence':'-1'},
+    body:JSON.stringify({user:{uid:'k1'}, audio:{data:b64}, request:{model_name:'bigmodel'}})});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.header && j.header.message) || r.headers.get('X-Api-Message') || ('HTTP ' + r.status));
+  return (j.result && j.result.text || '').trim();
+}
+async function teacherComment(heard){
+  if (!LS('k1_ark_key') || !LS('k1_ark_model')) return '';
+  const r = await fetch(ARK_URL, {method:'POST', headers:{'Authorization':'Bearer ' + LS('k1_ark_key'), 'Content-Type':'application/json'},
+    body:JSON.stringify({model:LS('k1_ark_model'), messages:[{role:'system', content:'你是低压电工实操考试（K1 仪器仪表）的考评员，正在现场听考生边操作边说话。用一句 30 字以内的中文点评：说得对不对、漏了哪几点、这时候说合不合适。只输出这一句。'},
+      {role:'user', content:aiContext() + '\n考生刚才说：「' + heard + '」'}]})});
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
+  return ((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '').trim();
+}
+async function aiTalkEnd(){
+  const blob = await recStop(); if (talkDiscard){ $('talk').style.display = 'none'; return; } if (!blob || blob.size < 800){ $('talk').style.display = 'none'; return toast('太短了，按住多说一会儿'); }
+  $('talkTxt').textContent = '豆包在听写…'; 
+  try { const {b64, dur, rms} = await toWavB64(blob); if (dur < 0.4){ $('talk').style.display = 'none'; return toast('太短了，按住多说一会儿'); }
+    if (rms < 0.002){ $('talk').style.display = 'none'; return toast('没录到声音：麦克风可能被通话占着。点一下「说」，用输入法的语音键说'); }
+    const heard = await asrDoubao(b64); $('talk').style.display = 'none';
+    if (!heard) return toast('没听清，再按住说一次');
+    toast(`听到：「${heard}」`, true); const ctx0 = aiContext(); sayText(heard);
+    teacherComment(heard).then(c => { if (!c) return; netEv('🤖 ' + c); if (mode === 'prac') toast(`听到：「${heard}」<br>🤖 ${c}`, true); }).catch(e => { if (mode === 'prac') toast('AI 老师点评出错：' + e.message); });
+  } catch(e){ $('talk').style.display = 'none'; toast('豆包识别出错：' + e.message + '。先点一下「说」打字'); }
+}
+
+let talkT = null, talking = null, talkHeld = false, aiRec = false;
+let talkOn = false, talkDiscard = false;   /* 12-09 他说按住老被误判成松手 → 改成点一下开始、点「说完了」结束 */
+const endTalk = () => { talkOn = false; $('talkBtns').style.display = 'none'; clearTimeout(talkT); if (aiRec){ aiRec = false; aiTalkEnd(); return; } if (talking){ const r = talking; try { r.stop(); } catch(e){}
+  setTimeout(() => { if (talking === r){ try { r.abort(); } catch(e){} talking = null; if (!talkDiscard) openTyping('这个浏览器的语音识别没反应（Brave 等不支持；打电话时麦克风也会被占），请打字（可以用输入法的语音键）'); else $('talk').style.display = 'none'; } }, 2000); } };
+$('talkDone').onclick = () => endTalk();
+$('talkCancel').onclick = () => { talkDiscard = true; endTalk(); };
+$('talkType').onclick = () => { talkDiscard = true; endTalk(); setTimeout(() => { $('talk').style.display = 'none'; $('sayIn').value = ''; $('shRep').style.display = 'flex'; setTimeout(() => $('sayIn').focus(), 50); }, 60); };
+setInterval(() => { if (talkOn && performance.now() - talkOn > 40000) endTalk(); }, 1000);   /* 最多录 40 秒 */
+function openTyping(msg){ $('talk').style.display = 'none'; talkOn = false; if (msg) toast(msg); $('sayIn').value = ''; $('shRep').style.display = 'flex'; setTimeout(() => $('sayIn').focus(), 50); }
+function startTalk(){ talkDiscard = false;
+  if (qkey() && navigator.mediaDevices && window.MediaRecorder){ aiRec = true; talkOn = performance.now(); $('talkBtns').style.display = 'flex'; $('talk').style.display = 'block'; $('talkTxt').textContent = '正在录音…说完点「说完了」'; if (navigator.vibrate) navigator.vibrate(20);
+    recStart().catch(e => { aiRec = false; $('talk').style.display = 'none'; toast('打不开麦克风：' + e.message); }); return; }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR){ talkHeld = false; return toast('这个浏览器不支持语音识别，点一下「说」打字'); }
+  const r = new SR(); r.lang = 'zh-CN'; r.interimResults = true; r.continuous = true; let txt = ''; talking = r; talkOn = performance.now(); $('talkBtns').style.display = 'flex'; $('talk').style.display = 'block'; $('talkTxt').textContent = '正在听…说完点「说完了」'; if (navigator.vibrate) navigator.vibrate(20);
+  r.onresult = e => { txt = [...e.results].map(x => x[0].transcript).join(''); $('talkTxt').textContent = txt || '正在听…'; };
+  let srErr = '';
+  r.onerror = e => { srErr = e.error || 'error'; };
+  r.onend = () => { talking = null; $('talk').style.display = 'none'; talkOn = false; if (talkDiscard) return;
+    if (srErr && !txt.trim()) return openTyping('这个浏览器的语音识别用不了（' + srErr + '），请打字（可以用输入法的语音键）');
+    if (txt.trim()){ toast('听到：「' + txt + '」', true); sayText(txt.trim()); } else toast('没听清，再点「说」说一次'); };
+  try { r.start(); } catch(e){ talking = null; openTyping('这个浏览器的语音识别用不了，请打字（可以用输入法的语音键）'); }
+}
+$('btnRep').onclick = () => { if (NET.role === 'exam'){ asgUI(); randAsg(); $('shAssign').style.display = 'flex'; return; } if (!mode || F.over) return;
+  if (talkOn) return endTalk();                                              /* 录音时再点一下「说」＝说完了 */
+  if ((qkey() && navigator.mediaDevices && window.MediaRecorder) || window.SpeechRecognition || window.webkitSpeechRecognition) return startTalk(); $('sayIn').value = ''; $('shRep').style.display = 'flex'; setTimeout(() => $('sayIn').focus(), 50); };
+$('btnRec').onclick = () => { if (NET.role === 'exam'){ renderBoard(); $('shBoard').style.display = 'flex'; return; } if (mode && !F.over && F.sel) openRec(); };
+const VSEQ = ['bench', 'meter', 'lcd', 'box', 'shelf']; let vi = 0;
+$('btnView').onclick = () => { if (NET.role === 'exam'){ NET.follow = !NET.follow; $('btnView').textContent = NET.follow ? '跟随中' : '自由视角'; toast(NET.follow ? '跟随考生的视角' : '自己转视角', true); return; } autoV = 'manual'; vi = (vi + 1) % VSEQ.length; view(VSEQ[vi]); toast(['工作台', '万用表', '液晶特写', '测试台', '待选的表'][vi], true); };
+$('btnSteps').onclick = () => { $('stepsT').textContent = '标准流程 · 接地电阻测试仪（讲义 p29~30）'; $('stepList').innerHTML = stepTxt().map(s => `<li>${s}</li>`).join(''); $('shSteps').style.display = 'flex'; };
+$('btnEnd').onclick = () => { if (NET.role === 'exam'){ if (NET.snap && !NET.snap.F.over){ netSend({t:'end'}); toast('已让考生交卷', true); } return; } if (mode && !F.over) finish(); };
+$('btnBack').onclick = () => { location.href = 'k1.html'; };
+function begin(m, a){
+  mode = m; reset();
+  if (a) newDut(a.dut); $('start').style.display = 'none';
+  $('mode').textContent = {prac:'练习', exam:'考试'}[m];
+  $('ttl').textContent = '接地电阻测试仪';
+  view('bench');
+  setTimeout(() => toast('考官：请测量这个<b>模拟保护接地装置</b>的接地电阻，并判断接地状态', true), 300);
+}
+$('goPrac').onclick = () => begin('prac'); $('goExam').onclick = () => begin('exam');
+addEventListener('resize', resize); resize();
+{ const [p, T] = camFor('bench'); cam.position.copy(p); ctl.target.copy(T); }
+reset(); requestAnimationFrame(frame);
+
+/* ============ 抽签：一整套 K11-0x 连着考（几块仪表一页接一页，最后在 K1 首页看总分；联机时考官跟着换页） ============ */
+const SETS = {
+  'K11-01':[['k1-dmm.html', 'V', '数字式万用表 测电压'], ['k1-rcd.html', '', '漏电保护测试仪']],
+  'K11-02':[['k1-dmm.html', 'R', '数字式万用表 测电阻'], ['k1-clamp.html', '', '数字式钳形电流表']],
+  'K11-03':[['k1-analog.html', 'I', '指针式万用表 测直流电流'], ['k1-megger.html', '', '兆欧表']],
+  'K11-04':[['k1-analog.html', 'V', '指针式万用表 测电压'], ['k1-earth.html', '', '接地电阻测试仪']]};
+const BUILT = ['k1-dmm.html', 'k1-rcd.html', 'k1-clamp.html', 'k1-analog.html', 'k1-megger.html', 'k1-earth.html'];
+const setReady = s => SETS[s].every(it => BUILT.includes(it[0]));
+const DRAW = (() => { const q = new URLSearchParams(location.search), s = q.get('set'); return SETS[s] ? {set:s, i:Math.max(0, Math.min(SETS[s].length - 1, +q.get('i') || 0))} : null; })();
+function drawUrl(set, i, role){ return SETS[set][i][0] + '?set=' + set + '&i=' + i + (NET.room && role ? '#r=' + NET.room + '&as=' + role : ''); }
+function drawRec(){ try { return JSON.parse(localStorage.getItem('k1_draw') || '{}'); } catch(e){ return {}; } }
+function drawSave(score, stop){ if (!DRAW) return; let d = drawRec(); if (d.set !== DRAW.set || DRAW.i === 0 || !d.sc) d = {set:DRAW.set, sc:[], ts:Date.now()};
+  d.sc[DRAW.i] = {score, stop:stop || null, name:SETS[DRAW.set][DRAW.i][2]}; d.n = SETS[DRAW.set].length; localStorage.setItem('k1_draw', JSON.stringify(d)); }
+function drawNext(){ const n = DRAW.i + 1, d = drawRec();
+  if (NET.role === 'cand') netSend({t:'goto', set:DRAW.set, i:n < SETS[DRAW.set].length ? n : -1, d});
+  setTimeout(() => location.href = n < SETS[DRAW.set].length ? drawUrl(DRAW.set, n, NET.role) : 'k1.html#draw', NET.role ? 400 : 0); }
+function drawFinish(score, stop){ if (!DRAW || mode !== 'exam') return; drawSave(score, stop);
+  const n = DRAW.i + 1; $('resAgain').textContent = n < SETS[DRAW.set].length ? '下一项：' + SETS[DRAW.set][n][2] + ' →' : '看这套总分 →'; }
+if (DRAW){ const it = SETS[DRAW.set][DRAW.i];
+  document.title = DRAW.set + ' 第 ' + (DRAW.i + 1) + ' 项 · ' + it[2];
+  const hm = location.hash.match(/^#r=(\d{6})&as=(cand|exam)$/);
+  if (!hm || hm[2] === 'cand') setTimeout(() => { if (it[1]) TASK = it[1]; $('wait').style.display = 'none'; begin('exam');
+    setTimeout(() => toast(`抽签 ${DRAW.set} · 第 ${DRAW.i + 1}/${SETS[DRAW.set].length} 项：${it[2]}`, true), 1500); }, 700); }
+{ const box = $('asSet'); if (box) box.querySelectorAll('button').forEach(b => b.onclick = () => {
+    if (!netOn()) return toast('还没连上服务器，稍等一两秒');
+    if (performance.now() - NET.lastPeer > 10000) return toast('考生还没进房间（顶上显示「考生在线」再发）');
+    const ok = Object.keys(SETS).filter(setReady), s = b.dataset.v === 'rand' ? ok[Math.floor(Math.random()*ok.length)] : b.dataset.v;
+    if (!setReady(s)) return toast(s + ' 里还有仪表没做好，先考别的套');
+    netSend({t:'set', set:s}); $('shAssign').style.display = 'none'; toast('抽到 <b>' + s + '</b>，考生那边开考，你这边跟着换页', true);
+    setTimeout(() => location.href = drawUrl(s, 0, 'exam'), 900); }); }
+window.__dbgHits = (cx, cy) => { ndc.set(cx/innerWidth*2 - 1, -cy/innerHeight*2 + 1); ray.setFromCamera(ndc, cam); return ray.intersectObjects(picks, false).slice(0, 4).map(h => h.object.userData.tag + ':' + shown(h.object) + ':' + Math.round(h.distance)); };
+window.__G = () => ({G:G ? Object.keys(G) : null, PT:[...PTS.keys()], en:ctl.enabled, cam:cam.position.toArray().map(Math.round), tgt:ctl.target.toArray().map(Math.round)});
+window.__T = {pressTest:() => pressTest(), res:() => res, newDut, F:() => F, PR, TBV, SHELF:() => SHELF, choose, onMat, setDial, setProbe, tapRsw, sayText, report, readVal, meterRead, realStr, recWant, finish, begin, nextStep, iss:() => iss, view,
+  setTask:t => TASK = t, dialIdx:() => dialIdx, idxOf:(g, r) => DPOS.findIndex(d => d[1] === g && (r === undefined || d[2] === r)), BTN, DANG, pressTest, toScreen, hudScreen, KN, jackWorld, pickC:() => pickC, labelAt, dialTo, hitTag:(x, y) => hitAt(x, y)?.object.userData.tag};
+</script>
+</body>
+</html>
