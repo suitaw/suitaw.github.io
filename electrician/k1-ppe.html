@@ -199,7 +199,7 @@ const TASKS = {
     chk:'外观完好无破损，与系统电压等级相符或高一等级，无斑痕、凹凸不平或裂痕，有合格证，在有效期内，可以正常使用', pts:[['外观', /外观/], ['电压等级相符', /等级/], ['无斑痕凹凸裂痕', /斑痕|凹凸|裂痕/], ['合格证', /合格证/], ['有效期', /有效期/]],
     use:'使用时应无尖锐硬物，地面应平整；铺设时接缝应平整不曲',
     intro:'K11-04：选合格的绝缘垫（讲义只考选对，选错终止；这里练检查口述和铺设）'},
-  ground:{name:'携带型低压短路接地线', set:'K11-02', full:0, view:{t:[0, 220, -40], el:12, w:620},
+  ground:{name:'携带型低压短路接地线', set:'K11-02', full:0, view:{t:[0, 520, 120], el:14, w:1150},
     chk:'外观完好无破损，无断股现象，接地卡扣连接牢固，接地棒连接牢靠，附件齐全，有合格证，在有效期内，可以正常使用', pts:[['外观', /外观/], ['无断股', /断股/], ['卡扣牢固', /卡扣/], ['接地棒牢靠', /接地棒/], ['附件齐全', /附件/], ['合格证', /合格证/], ['有效期', /有效期/]],
     use:'使用时先接接地端，再接导体端；拆线先拆导体端，再拆接地端',
     intro:'K11-02：选合格的携带型低压短路接地线（讲义只考选对；这里练检查口述和挂拆顺序）'},
@@ -243,11 +243,20 @@ function label(txt, w, h, par, pos, o={}){ const t = textTex((g, W, H) => { g.fi
   /* 验电笔：螺丝刀式氖管笔，平放桌上 */
   const PN = new THREE.Group(); g.add(PN); o.pen = PN;
   { const b = new THREE.Group(); PN.add(b);                                  /* 局部 +y 从笔尖指向笔尾 */
-    mesh(new THREE.CylinderGeometry(1.4, 1.4, 34, 10), M.steel, b).position.y = 17;
-    mesh(new THREE.CylinderGeometry(5.5, 4.2, 70, 18), new THREE.MeshPhysicalMaterial({color:0xffffff, roughness:0.1, transparent:true, opacity:0.45, depthWrite:false}), b).position.y = 70;
-    o.neon = mesh(new THREE.CylinderGeometry(2.2, 2.2, 22, 10), new THREE.MeshStandardMaterial({color:0x6a3a2a, emissive:0x000000}), b); o.neon.position.y = 70;
-    mesh(new THREE.CylinderGeometry(5.6, 5.6, 14, 18), M.steel, b).position.y = 112;   /* 笔尾金属（手指要按住） */
-    mesh(new THREE.BoxGeometry(2, 22, 6), M.steel, b).position.set(0, 102, 6);
+    /* 照实操相册 IMG_20261201_142218：全透明笔身分三段（细杆→粗腰→尾段）、透明笔夹、里面绿色电阻 + 氖管、尾部金属帽带弹簧、一字刀口 */
+    const clr = new THREE.MeshPhysicalMaterial({color:0xf4f8fa, roughness:0.08, transparent:true, opacity:0.38, depthWrite:false, clearcoat:1});
+    mesh(new THREE.BoxGeometry(5, 10, 1.2), M.steel, b).position.y = 3;                                   /* 一字刀口 */
+    mesh(new THREE.CylinderGeometry(1.5, 1.5, 34, 10), M.steel, b).position.y = 22;
+    mesh(new THREE.CylinderGeometry(3.4, 2.6, 36, 16), clr, b).position.y = 46;
+    mesh(new THREE.CylinderGeometry(5.6, 4.4, 34, 18), clr, b).position.y = 80;
+    mesh(new THREE.SphereGeometry(6.4, 18, 12), clr, b).position.y = 100;
+    mesh(new THREE.CylinderGeometry(5.8, 5.8, 22, 18), clr, b).position.y = 116;
+    mesh(new THREE.CylinderGeometry(2.4, 2.4, 14, 10), P(0x1f8a52, 0.5), b).position.y = 76;            /* 绿色电阻 */
+    o.neon = mesh(new THREE.CylinderGeometry(2.2, 2.2, 14, 10), new THREE.MeshStandardMaterial({color:0x8a5a40, emissive:0x000000}), b); o.neon.position.y = 96;
+    mesh(new THREE.TorusGeometry(2.6, 0.5, 6, 12), M.steel, b).position.y = 114; b.children.at(-1).rotation.x = Math.PI/2;   /* 弹簧 */
+    mesh(new THREE.TorusGeometry(2.6, 0.5, 6, 12), M.steel, b).position.y = 118; b.children.at(-1).rotation.x = Math.PI/2;
+    mesh(new THREE.CylinderGeometry(5.9, 5.9, 4, 18), M.steel, b).position.y = 128;                      /* 笔尾金属帽（手指按住） */
+    mesh(new THREE.BoxGeometry(2.4, 50, 5), clr, b).position.set(0, 106, 7);                             /* 透明笔夹 */
     const h = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 130, 8), M.hit); h.position.y = 65; b.add(h); pickable(h, 'pen:pen'); }
   o.st0 = () => ({at:'rest', held:false, seen:[], first:null});
   o.place = () => { const s = ST, T = o.holes[s.at];
@@ -400,41 +409,85 @@ function makeGlove(mat){
     {n:'使用口述', pts:0, ok:!!F.use, why:F.use ? '' : '没说'}]; };
   o.stepTxt = ['口述检查：「外观完好无破损，与系统电压等级相符或高一等级，无斑痕、凹凸不平或裂痕，有合格证，在有效期内，可以正常使用」', '铺设前清理地面：无尖锐硬物、平整', '在配电柜前铺开绝缘垫，接缝平整不曲', '使用口述：「' + TASKS.mat.use + '」', '「操作完毕」'];
 }
-/* —— 携带型低压短路接地线：墙上 A B C N 四根线 + 下面接地端；先接接地端再挂导体端，拆时反过来 —— */
-{ const g = grp(), o = PRO.ground = {g};
-  const W = new THREE.Group(); W.position.set(0, 0, -90); g.add(W);
-  mesh(new RoundedBoxGeometry(560, 460, 20, 3, 4), P(0xe2e5e8, 0.65), W).position.y = 230;
-  label('已停电、验明无电的低压线路', 200, 20, W, [0, 440, 10.4], {fs:10, bg:'#e2e5e8'});
-  const PH = {A:[0xe8c21a, 360], B:[0x2f8f4e, 320], C:[0xc8241e, 280], N:[0x2b62b8, 240]};
+/* —— 携带型低压短路接地线：照实操相册 IMG_20261129_145213（考场实物）：长黄色绝缘操作棒 + 黑握把，铝合金螺旋压紧夹（C 形 + 丝杆），
+       透明护套粗软铜线，接地端也是螺旋夹 + 线鼻子；挂在柜子下口 A B C 母排 + 零排，接地端夹柜底接地排（同 K32-01 配电柜考场）；
+       先接接地端再挂导体端，拆时反过来。单位 mm，母排挂点离地约 80cm —— */
+{ const g = grp(), o = PRO.ground = {g}, Y0 = 470;
+  const W = new THREE.Group(); W.position.set(0, Y0, -90); g.add(W);
+  const STEEL = P(0x9aa0a6, 0.3, {metalness:0.85}), CU = P(0xc98a52, 0.3, {metalness:0.9}), AL = P(0xc4c8cc, 0.35, {metalness:0.8});
+  mesh(new RoundedBoxGeometry(560, 560, 16, 3, 4), P(0xcfd3d6, 0.6), W).position.y = 250;                       /* 柜内背板 */
+  for (const x of [-282, 282]) mesh(new THREE.BoxGeometry(16, 560 + Y0, 60), P(0xb9bec3, 0.55), W).position.set(x, 250 - Y0/2, 22);
+  mesh(new THREE.BoxGeometry(580, 20, 70), P(0x9aa0a6, 0.5), W).position.set(0, -10, 20);                       /* 下口底梁 */
+  mesh(new THREE.BoxGeometry(564, Y0 - 20, 16), P(0xa9aeb3, 0.6), W).position.set(0, -20 - (Y0 - 20)/2, 0);       /* 下面柜体 */
+  label('进线柜下口（已停电、验明无电）', 300, 28, W, [0, 505, 8.4], {fs:14, bg:'#cfd3d6'});
+  const PH = {A:[0xe8c21a, -120], B:[0x2f8f4e, 0], C:[0xc8241e, 120]};
   o.cond = {};
-  for (const [k, [c, y]] of Object.entries(PH)){ const b = mesh(new THREE.CylinderGeometry(6, 6, 480, 14), P(c, 0.4, {clearcoat:0.4}), W); b.rotation.z = Math.PI/2; b.position.set(0, y, 30);
-    for (const x of [-250, 250]) mesh(new THREE.CylinderGeometry(8, 10, 30, 12), P(0xf2f2ee, 0.5), W).position.set(x, y, 16) && W.children.at(-1).rotation.set(Math.PI/2, 0, 0);
-    label(k, 14, 14, W, [-262, y, 10.5], {fs:10, bg:'#e2e5e8'});
-    o.cond[k] = () => W.localToWorld(new THREE.Vector3(40 + 30*'ABCN'.indexOf(k), y, 30)); pickable(hitBox(480, 34, 50, 'gd:' + k, W, [0, y, 34]), 'gd:' + k); }
-  const EB = mesh(new THREE.BoxGeometry(120, 14, 14), M.yg, W); EB.position.set(-160, 70, 20);
-  for (let i = 0; i < 5; i++) mesh(new THREE.CylinderGeometry(4, 4, 18, 8), M.steel, W).position.set(-200 + i*20, 70, 30) && W.children.at(-1).rotation.set(Math.PI/2, 0, 0);
-  label('⏚ 接地端', 60, 16, W, [-160, 98, 10.4], {fs:9, bg:'#e2e5e8'});
-  o.earth = () => W.localToWorld(new THREE.Vector3(-160, 70, 36)); pickable(hitBox(140, 50, 50, 'gd:earth', W, [-160, 70, 34]), 'gd:earth');
-  /* 接地线：桌上一盘；挂上后画透明护套软铜线 */
-  const SET = new THREE.Group(); SET.position.set(150, 0, 80); g.add(SET); o.SET = SET;
-  mesh(new THREE.TorusGeometry(40, 8, 10, 30), new THREE.MeshPhysicalMaterial({color:0xd99a5b, roughness:0.35, transmission:0, clearcoat:0.6}), SET).rotation.x = Math.PI/2; SET.children.at(-1).position.y = 8;
-  for (let i = 0; i < 4; i++){ const st = mesh(new THREE.CylinderGeometry(6, 6, 120, 10), P(0xe0701e, 0.5), SET); st.rotation.z = Math.PI/2; st.position.set(0, 8 + i*14, -70 - i*4); }
-  label('16mm² · 合格证', 60, 12, SET, [0, 70, -60], {fs:7, bg:'#fff6e6', flat:true});
-  pickable(hitBox(160, 80, 200, 'gd:set', SET, [0, 30, -30]), 'gd:set');
-  const clampM = P(0x8f949a, 0.3, {metalness:0.8});
-  o.clamps = {}; for (const k of ['earth', 'A', 'B', 'C', 'N']){ const c = new THREE.Group(); mesh(new THREE.BoxGeometry(22, 26, 18), clampM, c); if (k !== 'earth'){ const s = mesh(new THREE.CylinderGeometry(5, 5, 90, 10), P(0xe0701e, 0.5), c); s.position.y = -56; } g.add(c); o.clamps[k] = c; }
-  o.wire = new THREE.Group(); g.add(o.wire); const wm = new THREE.MeshStandardMaterial({color:0xc87a3a, roughness:0.35, metalness:0.4});
+  for (const [k, [c, x]] of Object.entries(PH)){                                                                 /* 竖母排：上段套色、下段裸铜（夹接地线处） */
+    mesh(new THREE.BoxGeometry(50, 150, 10), P(c, 0.45, {clearcoat:0.3}), W).position.set(x, 400, 30);
+    mesh(new THREE.BoxGeometry(50, 100, 10), CU, W).position.set(x, 275, 30);
+    for (const y of [460, 240]) mesh(new THREE.CylinderGeometry(8, 8, 14, 6), STEEL, W).position.set(x, y, 37) && W.children.at(-1).rotation.set(Math.PI/2, 0, 0);
+    label(k, 28, 22, W, [x, 345, 35.5], {fs:14, bg:'#ffffff'});
+    o.cond[k] = () => W.localToWorld(new THREE.Vector3(x, 285, 36)); pickable(hitBox(100, 180, 80, 'gd:' + k, W, [x, 300, 50]), 'gd:' + k); }
+  /* 零排（蓝）、接地排（黄绿） */
+  mesh(new THREE.BoxGeometry(340, 28, 10), CU, W).position.set(0, 165, 30); mesh(new THREE.BoxGeometry(340, 7, 10.4), P(0x2b62b8, 0.5), W).position.set(0, 182, 30);
+  for (let i = 0; i < 7; i++) mesh(new THREE.CylinderGeometry(6, 6, 14, 6), STEEL, W).position.set(-135 + i*45, 165, 36) && W.children.at(-1).rotation.set(Math.PI/2, 0, 0);
+  label('N 零排', 70, 20, W, [-220, 165, 8.4], {fs:12, bg:'#cfd3d6'});
+  o.cond.N = () => W.localToWorld(new THREE.Vector3(150, 165, 36)); pickable(hitBox(360, 60, 80, 'gd:N', W, [0, 168, 50]), 'gd:N');
+  mesh(new THREE.BoxGeometry(340, 28, 10), M.yg, W).position.set(0, 60, 30);
+  for (let i = 0; i < 7; i++) mesh(new THREE.CylinderGeometry(6, 6, 14, 6), STEEL, W).position.set(-135 + i*45, 60, 36) && W.children.at(-1).rotation.set(Math.PI/2, 0, 0);
+  label('⏚ 接地排', 76, 20, W, [-222, 60, 8.4], {fs:12, bg:'#cfd3d6'});
+  o.earth = () => W.localToWorld(new THREE.Vector3(-110, 60, 36)); pickable(hitBox(360, 60, 80, 'gd:earth', W, [0, 62, 50]), 'gd:earth');
+  /* 螺旋压紧夹：前后两块夹板 + 侧边 C 形脊 + 丝杆（沿 +z），侧下方线鼻子接软铜线 */
+  function cclamp(tee){ const r = new THREE.Group();
+    mesh(new RoundedBoxGeometry(46, 52, 8, 2, 3), AL, r).position.z = 9; mesh(new RoundedBoxGeometry(46, 52, 8, 2, 3), AL, r).position.z = -14;
+    mesh(new RoundedBoxGeometry(12, 52, 32, 2, 3), AL, r).position.set(-27, 0, -2);
+    for (let k = 0; k < 6; k++) mesh(new THREE.BoxGeometry(40, 2, 1), P(0x8d9297, 0.5, {metalness:0.7}), r).position.set(2, -20 + k*8, 13.4);   /* 夹板压纹 */
+    mesh(new THREE.CylinderGeometry(5, 5, 44, 10), STEEL, r).rotation.x = Math.PI/2; r.children.at(-1).position.z = 34;                       /* 丝杆 */
+    if (tee){ mesh(new THREE.CylinderGeometry(4, 4, 50, 10), STEEL, r).rotation.z = Math.PI/2; r.children.at(-1).position.z = 56; }          /* 接地夹：T 形手柄 */
+    mesh(new THREE.BoxGeometry(14, 30, 6), CU, r).position.set(-27, -38, 0); mesh(new THREE.CylinderGeometry(7, 7, 22, 10), CU, r).position.set(-27, -60, 0);   /* 线鼻子 */
+    r.userData.lug = new THREE.Vector3(-27, -70, 0); return r; }
+  /* 操作棒：长黄杆 + 黑握把，前端拧在夹子丝杆上（照片里一米多） */
+  const rodM = P(0xf2cf1d, 0.35, {clearcoat:0.4}), blk = P(0x1a1a1a, 0.7);
+  function opRod(L){ const r = new THREE.Group();                                     /* 局部 +y：从夹子丝杆往握把 */
+    mesh(new THREE.CylinderGeometry(9, 9, 30, 12), AL, r).position.y = 15;
+    mesh(new THREE.CylinderGeometry(13, 13, L - 180, 18), rodM, r).position.y = 30 + (L - 180)/2;
+    mesh(new THREE.CylinderGeometry(16, 15, 150, 18), blk, r).position.y = L - 75; return r; }
+  const RL = 960;
+  o.clamps = {earth:cclamp(true)}; o.rods = {};
+  for (const k of 'ABCN'){ o.clamps[k] = cclamp(false); o.rods[k] = opRod(RL); g.add(o.rods[k]); }
+  for (const c of Object.values(o.clamps)) g.add(c);
+  const CABLE = new THREE.MeshPhysicalMaterial({color:0xc58a5a, metalness:0.55, roughness:0.3, clearcoat:1});
+  /* 没挂时：一整副放在柜前地上（软铜线盘成几圈、夹子摆着、四根操作棒并排） */
+  const SET = new THREE.Group(); SET.position.set(-40, 0, 300); g.add(SET); o.SET = SET;
+  [[0, 0, 150, 0.1], [40, 20, 120, -0.15], [-50, -10, 110, 0.2], [20, -40, 90, 0]].forEach(([x, z, R, tl], i) => {
+    const t = mesh(new THREE.TorusGeometry(R, 6, 8, 56), CABLE, SET); t.rotation.set(Math.PI/2 + tl, 0, i*0.7); t.position.set(x, 8 + i*7, z); });
+  [[-150, -60], [-60, 130], [90, 110], [160, -20]].forEach(([x, z], i) => { const c = cclamp(i === 0); c.rotation.set(-Math.PI/2, 0, i*1.3); c.position.set(x, 18, z); SET.add(c); });
+  const LEAN = new THREE.Group(); g.add(LEAN); o.LEAN = LEAN;                       /* 四根操作棒靠在柜子右侧立着 */
+  for (let i = 0; i < 4; i++){ const r = opRod(RL); r.position.set(340 + i*34, 16 + RL*0.02, 40 + i*22); r.rotation.set(0.06, 0, 0.1 + i*0.03); r.rotation.order = 'YXZ'; r.rotateX(Math.PI); r.position.y += RL; LEAN.add(r); }
+  label('25mm² · 合格证', 90, 20, SET, [-30, 40, 170], {fs:10, bg:'#fff6e6', flat:true});
+  pickable(hitBox(520, 120, 420, 'gd:set', SET, [80, 40, 0]), 'gd:set');
+  o.wire = new THREE.Group(); g.add(o.wire);
+  const Y = new THREE.Vector3(0, 1, 0);
   o.st0 = () => ({e:false, on:{A:false, B:false, C:false, N:false}, hung:false, done:false});
   o.sync = () => { const s = ST, ons = Object.keys(s.on).filter(k => s.on[k]);
-    SET.visible = !s.e && !ons.length;
-    o.clamps.earth.visible = s.e; if (s.e) o.clamps.earth.position.copy(o.earth()).add(new THREE.Vector3(0, 0, 6));
-    for (const k of 'ABCN'){ const c = o.clamps[k]; c.visible = s.on[k]; if (s.on[k]) c.position.copy(o.cond[k]()).add(new THREE.Vector3(0, -6, 10)); }
+    SET.visible = LEAN.visible = !s.e && !ons.length;
+    o.clamps.earth.visible = s.e; if (s.e) o.clamps.earth.position.copy(o.earth()).add(new THREE.Vector3(0, 0, 4));
+    for (const k of 'ABCN'){ const c = o.clamps[k], r = o.rods[k]; c.visible = r.visible = s.on[k]; if (!s.on[k]) continue;
+      c.position.copy(o.cond[k]()).add(new THREE.Vector3(0, 0, 4));
+      const tip = c.position.clone().add(new THREE.Vector3(0, 0, 56));                                  /* 操作棒拧在丝杆上，斜着拄到地 */
+      const foot = new THREE.Vector3(c.position.x * 1.25 + (k === 'N' ? 80 : 0), 16, 0), dy = tip.y - 16;
+      foot.z = tip.z + Math.sqrt(Math.max(RL*RL - dy*dy, 0));
+      r.position.copy(tip); r.quaternion.setFromUnitVectors(Y, foot.sub(tip).normalize()); }
     o.wire.clear();
-    if (s.e || ons.length){ const J = W.localToWorld(new THREE.Vector3(-20, 170, 60)), E = s.e ? o.earth().add(new THREE.Vector3(0, -6, 12)) : SET.position.clone().add(new THREE.Vector3(0, 20, 0));
-      const tube = (a, b, sag) => { const m = a.clone().lerp(b, 0.5); m.y -= sag; m.z += 20; const t = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, m, b]), 20, 3.2, 8), wm); o.wire.add(t); };
-      tube(E, J, 40); for (const k of ons) tube(J, o.cond[k]().add(new THREE.Vector3(0, -70, 12)), 20); } };
+    if (s.e || ons.length){                                                       /* 各相软铜线先汇到一起，再一根拉到接地夹（线鼻子到线鼻子） */
+      const lug = c => c.localToWorld(c.userData.lug.clone());
+      const E = s.e ? lug(o.clamps.earth) : SET.position.clone().add(new THREE.Vector3(0, 20, 0));
+      const J = new THREE.Vector3(-120, 40, 150);
+      const tube = (pts, r) => o.wire.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, r, 8), CABLE));
+      for (const k of ons){ const a = lug(o.clamps[k]); tube([a, a.clone().add(new THREE.Vector3(0, -80, 30)), a.clone().lerp(J, 0.6).setY(Math.max(30, J.y + 20)), J], 6); }
+      tube([J, J.clone().add(new THREE.Vector3(-30, -20, -40)), E.clone().add(new THREE.Vector3(0, -40, 60)), E.clone().add(new THREE.Vector3(0, -15, 10)), E], 6); } };
   o.tap = t => { const s = ST, k = t.slice(3);
-    if (t === 'gd:set') return toast('点墙下的<b>接地端</b>先接接地夹', true);
+    if (t === 'gd:set') return toast('先把接地端夹子夹到柜底<b>接地排</b>上', true);
     if (k === 'earth'){
       if (!s.e){ s.e = true; tick(); netEv('接地线：接上接地端'); if (mode === 'prac') toast('接地端接好了（先接接地端 ✓）。再依次挂 A、B、C、N 导体端', true); return; }
       if (Object.values(s.on).some(x => x)){ issue('order', '导体端还没拆完就拆了接地端（应先拆导体端，再拆接地端）'); }
@@ -446,7 +499,7 @@ function makeGlove(mat){
     s.on[k] = false; tick(); netEv('接地线：拆 ' + k + ' 相'); };
   o.hlp = {earth:() => o.earth(), A:() => o.cond.A(), B:() => o.cond.B(), C:() => o.cond.C(), N:() => o.cond.N()};
   o.steps = N => { const s = ST, left = 'ABCN'.split('').filter(k => !s.on[k]), on = 'ABCN'.split('').filter(k => s.on[k]);
-    if (!s.hung && !s.e) return {n:3, N, t:'挂接地线：<b>先接接地端</b>（点墙下接地端）', hl:['earth']};
+    if (!s.hung && !s.e) return {n:3, N, t:'挂接地线：<b>先接接地端</b>（点柜底的接地排）', hl:['earth']};
     if (!s.hung) return {n:4, N, t:`再挂导体端：<b>${left.join('、')}</b>`, hl:[left[0]]};
     if (on.length) return {n:5, N, t:`工作完毕，拆除：<b>先拆导体端</b>（${on.join('、')}）`, hl:[on[0]]};
     if (s.e) return {n:6, N, t:'<b>最后拆接地端</b>', hl:['earth']};
@@ -493,6 +546,83 @@ function makeGlove(mat){
     return null; };
   o.items = () => { const s = ST; return [{n:'打开梯子，限位拉带拉紧', pts:0, ok:s.open && s.strap, why:!s.open ? '没打开' : s.strap ? '' : '限位拉带没拉紧'}]; };
   o.stepTxt = ['口述检查：「' + TASKS.ladder.chk + '」', '打开人字梯，四脚放平着地', '拉紧限位拉带', '「操作完毕」'];
+}
+/* —— 登高板：电杆 + 地上的登高板（防滑木板、棕绳、心形环、金属挂钩）；挂上杆 → 点杆上刻度定离地高度（20~30cm）→ 钩口朝上 → 双脚踏上试验 —— */
+TASKS.board = {name:'登高板', set:'K11-01', full:5, view:{t:[0, 600, 0], el:8, w:1100},
+  chk:'外观完好无破损，踏板无裂痕，无变形，防滑纹路清晰，金属钩无裂痕，无变形，无锈蚀，表面光洁平滑，心形环完整，绳索无断股，无霉变，绳扣与踏板之间套接紧密，有合格证，在有效期内，可以正常使用',
+  pts:[['外观', /外观/], ['踏板无裂痕变形', /踏板/], ['防滑纹路', /防滑/], ['金属钩', /钩/], ['心形环', /心形环|心型环/], ['绳索无断股霉变', /绳索|断股|霉变/], ['绳扣套接紧密', /绳扣|套接/], ['合格证', /合格证/], ['有效期', /有效期/]],
+  intro:'K11-01：选合格的登高板，按规范试验（5 分）：挂钩口方向向上，离地 20~30cm，双脚踏上试验'};
+if (new URLSearchParams(location.search).get('task') === 'board') TASK = 'board';
+{ const g = grp(), o = PRO.board = {g};
+  const PR = 110, PX = 0, PZ = -80;
+  const pole = mesh(new THREE.CylinderGeometry(PR - 12, PR, 1700, 40), P(0xb9b6ae, 0.85, {bumpMap:noise, bumpScale:0.05}), g); pole.position.set(PX, 850, PZ);
+  /* 杆上刻度尺：0~100cm */
+  { const t = textTex((x, W, H) => { x.fillStyle = '#fbfbf8'; x.fillRect(0, 0, W, H); x.fillStyle = '#c8241e'; x.fillRect(0, H - 300*H/1000, W, 100*H/1000);   /* 20~30cm 标红 */
+      x.fillStyle = '#1f2328'; x.textAlign = 'left'; x.textBaseline = 'middle';
+      for (let cm = 0; cm <= 100; cm += 5){ const y = H - cm*H/100; x.fillRect(0, y - 0.6, cm % 10 ? 10 : 18, 1.2); if (cm % 10 === 0){ x.font = `700 11px ${FONT}`; x.fillText(String(cm), 21, y); } }
+      x.font = `700 10px ${FONT}`; x.fillText('cm', 21, 8); }, 50, 1000, 4);
+    const d = decal(t, 50, 1000, g); d.position.set(PX - 40, 500, PZ + PR - 6); d.rotation.y = -0.36; }
+  pickable(hitBox(240, 1100, 60, 'bd:pole', g, [PX, 560, PZ + PR + 10]), 'bd:pole');
+  /* 登高板 */
+  const BD = new THREE.Group(); g.add(BD); o.BD = BD;
+  /* 照实操相册 IMG_20261130_103327：原木色木板，面上刻菱形防滑槽，两端套黄色护套，白色编织绳绕两端，钢钩经心形环挂在绳圈里（环下缠绿胶带） */
+  const wood = P(0xb8955e, 0.7, {bumpMap:noise, bumpScale:0.08});
+  mesh(new RoundedBoxGeometry(630, 30, 80, 3, 6), wood, BD);
+  { const t = textTex((x, W, H) => { x.fillStyle = '#b8955e'; x.fillRect(0, 0, W, H); x.strokeStyle = 'rgba(90,60,25,.75)'; x.lineWidth = 2;
+      for (let i = -4; i < 14; i++){ x.beginPath(); x.moveTo(i*W/10, 0); x.lineTo(i*W/10 + H*1.6, H); x.stroke(); x.beginPath(); x.moveTo(i*W/10 + H*1.6, 0); x.lineTo(i*W/10, H); x.stroke(); }
+      x.strokeStyle = 'rgba(120,85,40,.25)'; x.lineWidth = 1; for (let y = 3; y < H; y += 5){ x.beginPath(); x.moveTo(0, y); x.bezierCurveTo(W*0.3, y + 3, W*0.6, y - 3, W, y); x.stroke(); } }, 520, 80, 2);
+    const d = decal(t, 520, 76, BD); d.rotation.x = -Math.PI/2; d.position.y = 15.3; }
+  for (const sx of [-1, 1]){ mesh(new RoundedBoxGeometry(80, 36, 86, 3, 8), P(0xf2c81a, 0.45, {clearcoat:0.3}), BD).position.set(sx*268, 0, 0); }   /* 两端黄色护套 */
+  label('合格证 · 承重 ≤300kg', 120, 18, BD, [-120, 18.6, 26], {fs:8, bg:'#fff6e6', flat:true});
+  const rope = P(0xf1efe8, 0.95, {bumpMap:noise, bumpScale:0.3}), ropeG = new THREE.Group(); g.add(ropeG); o.ropeG = ropeG;
+  const HK = new THREE.Group(); g.add(HK); o.HK = HK;
+  { const steel = M.chrome, hk = new THREE.Group(); HK.add(hk); o.hk = hk;
+    const arc = mesh(new THREE.TorusGeometry(34, 8, 12, 30, Math.PI*1.1), steel, hk); arc.rotation.z = Math.PI*0.95;   /* J 形钩，钩口方向由 hk.rotation.z 决定 */
+    mesh(new THREE.CylinderGeometry(8, 8, 90, 12), steel, hk).position.set(34, -46, 0); mesh(new THREE.ConeGeometry(8, 16, 12), steel, hk).position.set(-34, -8, 0); hk.children.at(-1).rotation.z = Math.PI; }
+  const HR = new THREE.Group(); g.add(HR); o.HR = HR;                                        /* 心形环（套管鸡心环）+ 下面缠的绿胶带 */
+  { const r = mesh(new THREE.TorusGeometry(24, 6, 10, 28), M.steel, HR); r.scale.set(0.75, 1.3, 1); mesh(new THREE.CylinderGeometry(12, 12, 20, 14), P(0x2f9a4a, 0.5), HR).position.y = -42; }
+  pickable(hitBox(660, 90, 140, 'bd:board', BD, [0, 20, 0]), 'bd:board');
+  pickable(hitBox(120, 120, 120, 'bd:hook', HK, [0, 0, 0]), 'bd:hook');
+  /* 双脚（绝缘鞋） */
+  const FEET = new THREE.Group(); g.add(FEET); o.FEET = FEET;
+  for (const s of [-1, 1]){ const f = mesh(new RoundedBoxGeometry(110, 60, 270, 3, 18), P(0x2a2c30, 0.6), FEET); f.position.set(s*90, 30, 0);
+    const l = mesh(new THREE.CylinderGeometry(48, 52, 400, 20), M.blue, FEET); l.position.set(s*90, 260, -50); }
+  o.st0 = () => ({hung:false, h:600, hookUp:false, stepped:false, tried:null});
+  function tube(pts, r){ ropeG.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, r, 8), rope)); }
+  o.sync = () => { const s = ST; ropeG.clear();
+    if (!s.hung){ BD.position.set(260, 16, 260); BD.rotation.set(0, 0.25, 0); FEET.visible = false;
+      HK.position.set(420, 12, 330); o.hk.rotation.set(Math.PI/2, 0, 0); HR.position.set(340, 6, 320); HR.rotation.set(Math.PI/2, 0, 0);
+      const L = BD.localToWorld(new THREE.Vector3(-300, 0, 0)), R = BD.localToWorld(new THREE.Vector3(300, 0, 0));
+      tube([L, new THREE.Vector3(200, 10, 380), new THREE.Vector3(360, 10, 340), HK.position.clone()], 7); tube([R, new THREE.Vector3(560, 10, 300), HK.position.clone()], 7); return; }
+    const y = s.h + 15, hy = y + 560, fz = PZ + PR + 70;
+    BD.position.set(PX, y + (s.stepped ? -12 : 0), fz); BD.rotation.set(0, 0, 0);
+    const L = new THREE.Vector3(PX - 300, y, fz), R = new THREE.Vector3(PX + 300, y, fz), T = new THREE.Vector3(PX, hy, PZ + PR + 20);
+    tube([L, new THREE.Vector3(PX - 160, (y + hy)/2, fz - 10), T], 7); tube([R, new THREE.Vector3(PX + 160, (y + hy)/2, fz - 10), T], 7);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(PR + 8, 7, 8, 40), rope); ring.rotation.x = Math.PI/2; ring.position.set(PX, hy, PZ); ropeG.add(ring);   /* 绳子绕杆一圈 */
+    HK.position.set(PX + 40, hy + 30, PZ + PR + 32); o.hk.rotation.set(0, 0, s.hookUp ? 0 : Math.PI);
+    HR.position.set(PX - 30, hy - 20, PZ + PR + 30); HR.rotation.set(0, 0, 0);
+    FEET.visible = s.stepped; FEET.position.set(PX, y + 18, fz + 60); };
+  o.tap = (t, pt) => { const s = ST;
+    if (t === 'bd:board'){
+      if (!s.hung){ s.hung = true; tick(); netEv('登高板挂上电杆（离地 ' + Math.round(s.h/10) + 'cm）'); if (mode === 'prac') toast('挂上了，但离地 60cm 太高、钩口朝下：点杆上<b>刻度 20~30cm</b> 那段把板放低，再点挂钩把<b>钩口翻向上</b>', false); return; }
+      if (s.stepped){ s.stepped = false; tick(); netEv('双脚下来'); return; }
+      const cm = Math.round(s.h/10), why = []; if (!s.hookUp) why.push('钩口朝下'); if (cm < 20 || cm > 30) why.push('离地 ' + cm + 'cm（要 20~30cm）');
+      s.stepped = true; if (!s.tried) s.tried = {ok:!why.length, why:why.join('；'), cm, up:s.hookUp}; tick(); netEv(`双脚踏上试验（离地 ${cm}cm，钩口${s.hookUp ? '向上' : '向下'}）${why.length ? ' ✗ ' + why.join('；') : ' ✓'}`);
+      if (mode !== 'prac') toast('双脚踏上试验', true); else toast(why.length ? '这样试验不规范：' + why.join('；') : '双脚踏上，登高板受力不滑不断，挂钩可靠 → 登高板合格 ✓', !why.length); return; }
+    if (t === 'bd:hook'){ if (!s.hung) return warn('先把登高板挂到杆上'); if (s.stepped) return warn('先下来再翻挂钩'); s.hookUp = !s.hookUp; tick(); netEv('挂钩口 → ' + (s.hookUp ? '向上' : '向下')); if (s.hookUp && mode === 'prac') toast('钩口朝上 ✓', true); return; }
+    if (t === 'bd:pole'){ if (!s.hung) return warn('先点地上的登高板，挂到杆上'); if (s.stepped) return warn('先下来再调高度'); if (!pt) return;
+      s.h = Math.max(50, Math.min(1000, Math.round(pt.y/10)*10)); tick(); netEv('登高板离地 → ' + Math.round(s.h/10) + 'cm');
+      const cm = Math.round(s.h/10); if (mode === 'prac') toast(`离地 ${cm}cm` + (cm >= 20 && cm <= 30 ? ' ✓' : '（要 20~30cm）'), cm >= 20 && cm <= 30); } };
+  o.hlp = {board:() => BD.position.clone().add(new THREE.Vector3(0, 40, 0)), hook:() => HK.position.clone(), pole:() => new THREE.Vector3(PX - 40, 250, PZ + PR)};
+  o.steps = N => { const s = ST, cm = Math.round(s.h/10);
+    if (!s.hung) return {n:3, N, t:'<b>点地上的登高板</b>，把它挂到电杆上', hl:['board']};
+    if (!s.tried && (cm < 20 || cm > 30)) return {n:4, N, t:`现在离地 ${cm}cm：点杆上刻度<b>红色那段（20~30cm）</b>把板放低`, hl:['pole']};
+    if (!s.tried && !s.hookUp) return {n:5, N, t:'点<b>挂钩</b>，钩口翻向上', hl:['hook']};
+    if (!s.tried) return {n:6, N, t:'<b>点踏板</b>，双脚踏上试验', hl:['board']};
+    return null; };
+  o.items = () => { const s = ST, tr = s.tried;
+    return [{n:'按规范试验（钩口向上、离地 20~30cm、双脚踏上）', pts:5, ok:!!tr && tr.ok, why:!tr ? '没做双脚踏上试验' : tr.why}]; };
+  o.stepTxt = ['口述检查：「' + TASKS.board.chk + '」', '把登高板挂到电杆上，挂钩口方向向上', '踏板离地 20~30cm', '双脚踏上试验（受力不滑、不断、钩子可靠）', '「操作完毕」'];
 }
 /* ============ 逻辑：口述检查 → 这一样的操作 →（验电笔填记录）→「操作完毕」 ============ */
 let dirty = true, ST = {}, mode = null, F, iss = [];
@@ -560,6 +690,7 @@ function nextStep0(){ const N = 8, o = PRO[TASK];
 function nextStep(){ const r = nextStep0(); return {...r, n:Math.max(1, r.n - 1)}; }
 function stepTxt(){ return PRO[TASK].stepTxt.concat(['（注：考场实物没有照片，外观照常见款画的；操作细节以老师讲的为准）']); }
 
+cam.far = 20000; cam.updateProjectionMatrix();   /* 竖屏看大场景（接地线、登高板）相机会退得很远 */
 /* ============ 视角 ============ */
 let camT = null;
 function camFor(name){
@@ -596,7 +727,7 @@ cv.addEventListener('pointerdown', e => {
   PTS.set(e.pointerId, {x:e.clientX, y:e.clientY}); try { cv.setPointerCapture(e.pointerId); } catch(_){}
   camT = null; if (mode === 'watch' && NET.follow){ NET.follow = false; $('btnView').textContent = '自由视角'; }
   if (PTS.size === 2){ G = {two:true, ...twoInfo()}; return; } if (PTS.size > 2) return;
-  const h = hitAt(e.clientX, e.clientY); G = {tap:h?.object.userData.tag || '', sx:e.clientX, sy:e.clientY, lx:e.clientX, ly:e.clientY, moved:false};
+  const h = hitAt(e.clientX, e.clientY); G = {tap:h?.object.userData.tag || '', pt:h ? h.point.clone() : null, sx:e.clientX, sy:e.clientY, lx:e.clientX, ly:e.clientY, moved:false};
 });
 cv.addEventListener('pointermove', e => {
   if (!PTS.has(e.pointerId)) return; PTS.set(e.pointerId, {x:e.clientX, y:e.clientY}); if (!G) return;
@@ -611,7 +742,7 @@ function endPtr(e){
   const t = g.tap;
   if (!t){ const now = performance.now(); if (now - lastEmptyTap < 340){ lastEmptyTap = 0; view('bench'); toast('回到正前方', true); } else lastEmptyTap = now; return; }
   if (!mode || mode === 'watch' || F.over) return;
-  PRO[TASK].tap(t);
+  PRO[TASK].tap(t, g.pt);
 }
 addEventListener('pointerup', endPtr, true); addEventListener('pointercancel', endPtr, true);
 /* ============ 主循环 ============ */
@@ -896,7 +1027,7 @@ requestAnimationFrame(frame);
 
 /* ============ 抽签：一整套 K11-0x 连着考（几块仪表一页接一页，最后在 K1 首页看总分；联机时考官跟着换页） ============ */
 const SETS = {
-  'K11-01':[['k1-ppe.html', 'pen', '低压验电笔', 5], ['k1-dmm.html', 'V', '数字式万用表 测电压', 15], ['k1-rcd.html', '', '漏电保护测试仪', 15]],
+  'K11-01':[['k1-ppe.html', 'pen', '低压验电笔', 5], ['k1-ppe.html', 'board', '登高板', 5], ['k1-dmm.html', 'V', '数字式万用表 测电压', 15], ['k1-rcd.html', '', '漏电保护测试仪', 15]],
   'K11-02':[['k1-ppe.html', 'glove', '00 级绝缘手套', 10], ['k1-ppe.html', 'ground', '短路接地线', 0], ['k1-dmm.html', 'R', '数字式万用表 测电阻', 15], ['k1-clamp.html', '', '数字式钳形电流表', 15]],
   'K11-03':[['k1-ppe.html', 'glove', '00 级绝缘手套', 10], ['k1-ppe.html', 'ladder', '绝缘梯', 0], ['k1-analog.html', 'I', '指针式万用表 测直流电流', 15], ['k1-megger.html', '', '兆欧表', 15]],
   'K11-04':[['k1-ppe.html', 'goggles', '防护眼镜', 10], ['k1-ppe.html', 'mat', '绝缘垫', 0], ['k1-analog.html', 'V', '指针式万用表 测电压', 15], ['k1-earth.html', '', '接地电阻测试仪', 15]]};
