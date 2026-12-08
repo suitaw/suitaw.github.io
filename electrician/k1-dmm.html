@@ -119,6 +119,7 @@ const key = new THREE.DirectionalLight(0xfff4e8, 1.7);
 key.position.set(-260, 620, 420); key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0003; key.shadow.radius = 4;
 Object.assign(key.shadow.camera, {left:-900, right:500, top:450, bottom:-450, near:50, far:2000});
+{ const fill = new THREE.DirectionalLight(0xffffff, 0.75); fill.position.set(60, 260, 900); S.add(fill); }   /* 正面补光：立着的万用表正对镜头 */
 S.add(key, new THREE.HemisphereLight(0xdfe6f0, 0x3a3530, 0.35));
 
 const P = (c, r, o={}) => new THREE.MeshPhysicalMaterial(Object.assign({color:c, roughness:r, metalness:0, clearcoat:0.15, clearcoatRoughness:0.6}, o));
@@ -299,7 +300,9 @@ function makeDMM(def){
    电压箱没有实拍，布局是照讲义图排的。正面朝 +z。 */
 M.box   = P(0xe9ebec, 0.6, {bumpMap:noise, bumpScale:0.02});
 M.boxD  = P(0xd5d8da, 0.65);
-const TB = new THREE.Group(); TB.position.set(115, 0, -60); S.add(TB);
+const RISE = 200;                                                         /* 测试台垫高，万用表立在它前面，一个画面都看得到 */
+const TB = new THREE.Group(); TB.position.set(115, RISE, -60); S.add(TB);
+mesh(new THREE.BoxGeometry(250, RISE, 120), P(0xb7bcc1, 0.7), S).position.set(115, RISE/2, -60);
 const BW = 250, BH = 230, BD = 120, BZ = BD/2;                                                        /* 箱子前面在 z=BZ（局部） */
 mesh(new RoundedBoxGeometry(BW, BH, BD, 3, 4), M.box, TB).position.y = BH/2;
 const TJ = {};                                                                                        /* 插孔：tag → {x, y, col} */
@@ -354,14 +357,15 @@ function makeProbe(mat, par){
   (par || S).add(g); return {g, hit:h};
 }
 /* 台上的万用表（选好的那块放上来）*/
-const BM = makeDMM({withLcd:true, cert:'ok'}); const DM = BM.g; DM.position.set(-130, 0, 20); S.add(DM); DM.visible = false;
+const BM = makeDMM({withLcd:true, cert:'ok'}); const DM = BM.g; const LEAN = 75*Math.PI/180;     /* 靠支架斜立：面板朝考生，往后仰 15° */
+DM.rotation.x = LEAN; DM.position.set(115, (DL/2 + 5)*Math.sin(LEAN) + 1, 40); S.add(DM); DM.visible = false;
 const KN = BM.KN; let dialIdx = 0, knobA = 0;
 const knobHit = new THREE.Mesh(new THREE.CylinderGeometry(KR + 14, KR + 14, 20, 24), M.hit); knobHit.position.y = 8; KN.add(knobHit); knobHit.userData.tag = 'knob';
 const meterHit = new THREE.Mesh(new THREE.BoxGeometry(DW + 14, DH + 8, DL + 14), M.hit); meterHit.position.y = DH/2; DM.add(meterHit); meterHit.userData.tag = 'meter';
 for (const p of picks) if (p.userData.tag === 'rsw') p.userData.tag = 'rsw';
 const PR = {
-  R:{...makeProbe(M.red),   jack:'VO',  mat:M.red,   at:'rest', rest:{p:[-58, 6, -34], d:[0.05, 0, 1]}},
-  B:{...makeProbe(M.black), jack:'COM', mat:M.black, at:'rest', rest:{p:[-36, 6, -24], d:[0.05, 0, 1]}},
+  R:{...makeProbe(M.red),   jack:'VO',  mat:M.red,   at:'rest', rest:{p:[40, 6, 150], d:[1, 0, 0.06]}},
+  B:{...makeProbe(M.black), jack:'COM', mat:M.black, at:'rest', rest:{p:[56, 6, 178], d:[1, 0, -0.04]}},
 };
 PR.R.hit.userData.tag = 'prR'; PR.B.hit.userData.tag = 'prB';
 const Yv = new THREE.Vector3(0, 1, 0);
@@ -407,7 +411,7 @@ function newShelf(){
 }
 /* 工作位：测试台前的黑色胶垫，表拖到这上面＝选这块 */
 const WMAT = {x:-130, z:20, w:150, d:260};
-{ const m = mesh(new RoundedBoxGeometry(WMAT.w, 3, WMAT.d, 2, 4), P(0x2a2d31, 0.85), S); m.position.set(WMAT.x, 1.5, WMAT.z);
+if (false){ const m = mesh(new RoundedBoxGeometry(WMAT.w, 3, WMAT.d, 2, 4), P(0x2a2d31, 0.85), S); m.position.set(WMAT.x, 1.5, WMAT.z);
   const t = textTex((g, w, h) => { g.strokeStyle = '#8b9097'; g.setLineDash([4, 3]); g.lineWidth = 1.5; g.strokeRect(3, 3, w - 6, h - 6); g.fillStyle = '#9aa0a8'; g.font = `700 13px ${FONT}`; g.textAlign = 'center'; g.fillText('工 作 位', w/2, h - 12); }, WMAT.w, WMAT.d, 4);
   const d = decal(t, WMAT.w, WMAT.d, S); d.rotation.x = -Math.PI/2; d.position.set(WMAT.x, 3.1, WMAT.z); }
 const onMat = v => Math.abs(v.x - WMAT.x) < WMAT.w/2 + 30 && Math.abs(v.z - WMAT.z) < WMAT.d/2 + 30;
@@ -522,8 +526,10 @@ function report(id){
   const t = REPS.find(r => r.id === id).t;
   if (id !== 'meas' && id !== 'chk') speak(t);
   if (id === 'chk'){ if (!F.sel) return warn('先选表'); F.chk = true; return; }
-  if (id === 'ok'){ if (F.buzz && PR.R.at === 'short' && isG('buzz')){ F.okRep = true; toast('自检 ✓', true); } else warn('要在蜂鸣档、两笔短接响了以后才能报「万用表正常」'); return; }
-  if (id === 'zero'){ if (F.zeroSeen && PR.R.at === 'short' && onWant()){ F.zero = true; toast('短接调零 ✓', true); } else warn('要在 200kΩ 档两笔短接、显示 0 时报'); return; }
+  if (id === 'ok'){ if (F.buzz && PR.R.at === 'short' && isG('buzz')){ F.okRep = true; toast('自检 ✓', true); }
+    else { F.okWrong = !isG('buzz') ? `当时旋钮在 ${DPOS[dialIdx][0]}，不在蜂鸣档` : '当时两笔没有短接'; netEv('⚠️ 说「万用表正常」但' + F.okWrong); warn('要在蜂鸣档、两笔短接响了以后才能报「万用表正常」'); } return; }
+  if (id === 'zero'){ if (F.zeroSeen && PR.R.at === 'short' && onWant()){ F.zero = true; toast('短接调零 ✓', true); }
+    else { F.zeroWrong = !onWant() ? `当时旋钮在 ${DPOS[dialIdx][0]}，不在 200kΩ` : '当时两笔没有短接'; netEv('⚠️ 说「短接阻值为 0」但' + F.zeroWrong); warn('要在 200kΩ 档两笔短接、显示 0 时报'); } return; }
   if (id === 'meas'){
     return warn('直接说读数，带单位');
   }
@@ -565,10 +571,10 @@ function finish(){
   else {
     const c1 = !F.chk ? ['没做检查仪表口述'] : F.chkMiss && F.chkMiss.length > 1 ? ['检查口述漏了：' + F.chkMiss.join('、')] : [];
     const c2 = iss.filter(i => i.c === 'meas').map(i => i.t);
-    if (!F.okRep) c2.push('没做蜂鸣档两笔短接自检（「万用表正常」）');
+    if (!F.okRep) c2.push(F.okWrong ? '说了「万用表正常」，但' + F.okWrong : F.buzz ? '蜂鸣档短接了，但没说「万用表正常」' : '没做蜂鸣档两笔短接自检（「万用表正常」）');
     if (F.measBeforeTest) c2.push('自检要在接电路之前做');
-    if (TASK === 'R' && !F.zero) c2.push('没在 200kΩ 档两笔短接看阻值为 0');
-    if (!F.meas) c2.push('没测出读数');
+    if (TASK === 'R' && !F.zero) c2.push(F.zeroWrong ? '说了「短接阻值为 0」，但' + F.zeroWrong : F.zeroSeen ? '200kΩ 档短接了，但没说「短接阻值为 0，万用表良好」' : '没在 200kΩ 档两笔短接看阻值为 0');
+    if (!F.meas) c2.push(F.measTry ? `报了读数「${F.measTry.v}」，但${F.measTry.why}` : '没报读数（表笔接好后点「说」报测量值）');
     if (TASK === 'R' && !F.off) c2.push('测量完毕没把转换开关转到 OFF 档');
     const c3 = [];
     if (F.meas && !F.meas.ok) c3.push(`报的读数不对（液晶 ${F.meas.real}，你报 ${F.meas.v}）`);
@@ -596,7 +602,12 @@ $('sayOk').onclick = () => { const t = $('sayIn').value.trim(); $('shRep').style
 /* 打字/语音说的话 → 判断是哪一步。去掉标点空格再比 */
 const norm = t => t.replace(/[\s，。,.、；;：:！!？?“”"'「」（）()]/g, '').replace(/零/g, '0');
 const CHK_PTS = [['外观', /外观/], ['表盘', /表盘|显示|数显/], ['档位', /档位|挡位|旋钮/], ['表线', /表线|表笔/], ['合格证', /合格证/], ['有效期', /有效期/]];
-function sayText(raw){ netEv('🗣 ' + raw);
+const CN = {零:0, 〇:0, 一:1, 二:2, 两:2, 三:3, 四:4, 五:5, 六:6, 七:7, 八:8, 九:9};
+function cnNum(t){ return t.replace(/[零〇一二两三四五六七八九十百]+(?:点[零〇一二三四五六七八九]+)?/g, w => { const [ip, fp] = w.split('点'); let n = 0, cur = 0;
+  if (/^[零〇一二两三四五六七八九]+$/.test(ip) && ip.length > 1) n = +[...ip].map(c => CN[c]).join('');
+  else { for (const c of ip){ if (c === '百'){ n += (cur || 1)*100; cur = 0; } else if (c === '十'){ n += (cur || 1)*10; cur = 0; } else cur = CN[c]; } n += cur; }
+  return fp ? n + '.' + [...fp].map(c => CN[c]).join('') : String(n); }); }
+function sayText(raw){ netEv('🗣 ' + raw); raw = cnNum(raw);
   const t = norm(raw);
   if (/外观|合格证/.test(t)){
     const miss = CHK_PTS.filter(([, re]) => !re.test(t)).map(x => x[0]);
@@ -609,7 +620,7 @@ function sayText(raw){ netEv('🗣 ' + raw);
   if (/短接/.test(t) && /0/.test(t)) return report('zero');
   if (/万用表正常|表正常/.test(t)) return report('ok');
   const m = raw.match(/(-?\d+(?:\.\d+)?)\s*(千欧|kΩ|kω|k|K|欧姆|欧|Ω|伏特|伏|V|v|毫伏|mV)?/);
-  if (m){ const c = probeCircuit(); if (c.k !== wantPair()) return warn('表笔还没接到被测' + (TASK === 'V' ? '电压' : '电阻') + '两端，先接好再报数');
+  if (m){ const c = probeCircuit(); if (c.k !== wantPair()){ const why = !c.k ? '当时表笔没有接在被测' + (TASK === 'V' ? '电压' : '电阻') + '两端' : '当时表笔接在别的测量组上'; F.measTry = {v:raw, why}; netEv('⚠️ 报读数但' + why); return warn('表笔还没接到被测' + (TASK === 'V' ? '电压' : '电阻') + '两端，先接好再报数'); }
     const u = !m[2] ? '' : /千|k/i.test(m[2]) ? 'kΩ' : /毫|mV/.test(m[2]) ? 'mV' : /伏|V|v/.test(m[2]) ? 'V' : 'Ω';
     return readVal(m[1] + (u ? ' ' + u : ''), raw); }
   warn('没对上哪一步。这一步考官要听的是：' + (nextStep().t.match(/「[^」]+」/) || ['（看上面的提示）'])[0]);
@@ -691,10 +702,10 @@ function choose(i){
 /* ============ 视角 ============ */
 const VIEWS = {
   shelf:{t:[-360, 20, 80],        el:58, az:0,  w:720},
-  bench:{t:[-10, 60, 10],        el:46, az:0,  w:450},
-  meter:{t:[-130, 30, 40],       el:68, az:0,  w:250},
-  lcd:  {t:[-130, 36, -20],      el:70, az:0,  w:120},
-  box:  {t:[115, 120, 0],        el:12, az:0,  w:300},
+  bench:{t:[115, 205, 40],       el:8,  az:0,  w:300},
+  meter:{t:[115, 110, 60],       el:6,  az:0,  w:170},
+  lcd:  {t:[115, 160, 50],       el:6,  az:0,  w:100},
+  box:  {t:[115, 310, 0],        el:5,  az:0,  w:280},
 };
 let camT = null;
 function camFor(name){
@@ -725,6 +736,7 @@ function hitAt(cx, cy){ ndc.set(cx/innerWidth*2 - 1, -cy/innerHeight*2 + 1); ray
   const hs = ray.intersectObjects(picks, false).filter(h => shown(h.object));
   return hs.find(h => h.object.userData.tag !== 'meter') || hs[0] || null; }
 function toScreen(v){ const p = v.clone().project(cam); return {x:(p.x + 1)/2*innerWidth, y:(1 - p.y)/2*innerHeight}; }
+function rayPlaneZ(cx, cy, z){ ndc.set(cx/innerWidth*2 - 1, -cy/innerHeight*2 + 1); ray.setFromCamera(ndc, cam); const t = (z - ray.ray.origin.z)/ray.ray.direction.z; if (!(t > 0)) return null; const v = ray.ray.origin.clone().addScaledVector(ray.ray.direction, t); v.y = Math.max(6, v.y); return v; }
 function rayPlaneY(cx, cy, y){ ndc.set(cx/innerWidth*2 - 1, -cy/innerHeight*2 + 1); ray.setFromCamera(ndc, cam); const t = (y - ray.ray.origin.y)/ray.ray.direction.y; return t > 0 ? ray.ray.origin.clone().addScaledVector(ray.ray.direction, t) : null; }
 /* ── 镜头：自己处理触摸（单指在空处＝转；两指：拧＝转、捏＝缩放、一起挪＝平移） ── */
 ctl.enabled = false;                                                         /* OrbitControls 只用来 lookAt，不再吃触摸 */
@@ -735,6 +747,8 @@ function zoomBy(k){ _off.subVectors(cam.position, ctl.target); const d = Math.ma
 function panBy(dx, dy){ const d = cam.position.distanceTo(ctl.target), wpp = 2*d*Math.tan(cam.fov*Math.PI/360)/innerHeight;
   const mv = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion).multiplyScalar(-dx*wpp).add(new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion).multiplyScalar(dy*wpp));
   ctl.target.add(mv); cam.position.add(mv); cam.lookAt(ctl.target); }
+function unlockAudio(){ try { actx = actx || new AudioContext(); if (actx.state === 'suspended') actx.resume(); } catch(e){} }
+addEventListener('pointerdown', unlockAudio, true); addEventListener('keydown', unlockAudio, true);
 cv.addEventListener('wheel', e => { e.preventDefault(); camT = null; zoomBy(e.deltaY > 0 ? 1.1 : 0.9); }, {passive:false});
 /* 旋钮外圈的档位字：点哪个字就转到哪一档 */
 function labelAt(sx, sy){
@@ -752,7 +766,7 @@ function dialTo(i){ clearInterval(dialAnim); const N = DPOS.length; tick();
     const st = ((i - dialIdx + N) % N) <= N/2 ? 1 : -1; if (!setDial((dialIdx + st + N) % N)) clearInterval(dialAnim); }, 70); }
 let G = null, lastTap = 0; const PTS = new Map();                         /* 按着的手指：编号 → 位置（在按钮上松手也能收到） */
 function twoInfo(){ const [a, b] = [...PTS.values()]; return {cx:(a.x + b.x)/2, cy:(a.y + b.y)/2, d:Math.hypot(a.x - b.x, a.y - b.y), ang:Math.atan2(b.y - a.y, b.x - a.x)}; }
-function dropPen(pen){ pen.tip = pen.g.position.clone(); pen.tip.y = 6; pen.dir = new THREE.Vector3(0.05, 0, 1).normalize(); pen.at = 'rest'; updProbes(); checkMeas(); }
+function dropPen(pen){ pen.tip = pen.g.position.clone(); pen.tip.y = 6; pen.tip.z = Math.max(115, pen.tip.z); pen.dir = new THREE.Vector3(1, 0, 0.05).normalize(); pen.at = 'rest'; updProbes(); checkMeas(); }
 cv.addEventListener('pointerdown', e => {
   PTS.set(e.pointerId, {x:e.clientX, y:e.clientY}); try { cv.setPointerCapture(e.pointerId); } catch(_){}
   camT = null;                                                               /* 一碰屏幕就停下自动调镜头 */
@@ -786,7 +800,7 @@ cv.addEventListener('pointermove', e => {
     while (G.steps !== target && !F.over){ const st = Math.sign(target - G.steps); if (!setDial((dialIdx + st + DPOS.length) % DPOS.length)) break; G.steps += st; }
     return; }
   if (G.pen){ const pen = G.pen, o = pen === PR.R ? PR.B : PR.R;
-    const q = rayPlaneY(sx, sy - 40, 70); if (!q) return;                                  /* 笔尖在手指上方一点，免得被手指挡住 */
+    const q = rayPlaneZ(sx, sy - 40, 125); if (!q) return;                                  /* 笔尖在手指上方一点，免得被手指挡住 */
     let sn = null, tip = q;
     for (const k of Object.keys(TJ)){ if (o.at === k) continue; const js = toScreen(jackWorld(k)); if (Math.hypot(js.x - sx, js.y - (sy - 40)) < 34){ sn = k; tip = jackWorld(k).add(new THREE.Vector3(0, 0, -6)); } }
     if (!sn && o.at === 'rest'){ const os = toScreen(o.g.position); if (Math.hypot(os.x - sx, os.y - (sy - 40)) < 30){ sn = 'short'; tip = o.g.position.clone().add(new THREE.Vector3(0, 1, 0)); } }
@@ -807,8 +821,8 @@ function endPtr(e){
     return; }
   if (g.pen){ const pen = g.pen;
     if (g.snap) setProbe(pen, g.snap);
-    else { const q = rayPlaneY(sx, sy - 40, 6); pen.tip = q ? new THREE.Vector3(Math.max(-60, Math.min(330, q.x)), 6, Math.max(-60, Math.min(260, q.z))) : new THREE.Vector3(...pen.rest.p);
-      pen.dir = new THREE.Vector3(0.05, 0, 1).normalize(); pen.at = 'rest'; updProbes(); checkMeas(); }
+    else { const q = rayPlaneY(sx, sy - 40, 6); pen.tip = q ? new THREE.Vector3(Math.max(-40, Math.min(300, q.x)), 6, Math.max(115, Math.min(260, q.z))) : new THREE.Vector3(...pen.rest.p);
+      pen.dir = new THREE.Vector3(1, 0, 0.05).normalize(); pen.at = 'rest'; updProbes(); checkMeas(); }
     return; }
   if (g.tap !== undefined && !g.moved && Math.hypot(sx - g.sx, sy - g.sy) < 10){
     const t = g.tap;
@@ -842,7 +856,7 @@ function frame(now){
     if (mode && mode !== 'watch' && !F.over && !G){ const s2 = nextStep0(), hh = s2.hl || [];
       const atBox = TJ[PR.R.at] || TJ[PR.B.at];
       const reading = atBox && !F.meas && hh.includes('rep');                       /* 读数那一步拉近看液晶 */
-      const want = reading ? 'meter' : (hh.some(k => TJ[k] || k === 'rsw') || atBox) ? 'bench' : 'meter';
+      const want = 'bench';
       if (want !== autoV){ autoV = want; view(want, 0.9); } } }
   const pos = mode === 'prac' && F && !F.over && DM.visible ? hlNow.filter(k => HLP[k]).map(k => HLP[k]()) : [];
   setPanelSel(dialIdx);
@@ -921,6 +935,7 @@ function onNet(topic, msg){
   } else {
     if (m.t === 'hi'){ netSend({t:'hi', role:'exam'}); }
     else if (m.t === 'snap'){ applySnap(m.d); }
+    else if (m.t === 'pos'){ if (NET.snap) applyPos(m.d); }
     else if (m.t === 'ev'){ NET.evs.push(m.e); if (NET.evs.length > 60) NET.evs.shift(); if (/^🗣 /.test(m.e.s)) speak(m.e.s.slice(2)); renderBoard(); }
     else if (m.t === 'result'){ NET.result = m; NET.cats = m.cats.slice(); renderBoard(); toast('考生交卷了', true); $('shBoard').style.display = 'flex'; }
   }
@@ -938,15 +953,18 @@ function snapshot(){
 function netTick(now){
   if (!NET.role) return;
   if (now - NET.hiT > 4000){ NET.hiT = now; netSend({t:'hi', role:NET.role}); netStatus(); }
-  if (NET.role !== 'cand' || !mode || !netOn() || now - NET.prevT < 66) return;
-  const s = JSON.stringify(snapshot()); if (s === NET.prev && now - NET.prevT < 3000) return;
-  NET.prev = s; NET.prevT = now; NET.cli.publish(ntopic('c'), '{"t":"snap","d":' + s + '}');
+  if (NET.role !== 'cand' || !mode || !netOn() || now - NET.prevT < 40) return;
+  const sn = snapshot(), pos = JSON.stringify({pr:sn.pr, cam:sn.cam}); delete sn.cam; const rest = JSON.stringify({...sn, pr:{R:sn.pr.R.at, B:sn.pr.B.at}});
+  if (rest !== NET.prev || now - NET.prevT > 3000){ NET.prev = rest; NET.prevPos = pos; NET.prevT = now; sn.cam = JSON.parse(pos).cam; NET.cli.publish(ntopic('c'), '{"t":"snap","d":' + JSON.stringify(sn) + '}'); return; }
+  if (pos !== NET.prevPos){ NET.prevPos = pos; NET.prevT = now; NET.cli.publish(ntopic('c'), '{"t":"pos","d":' + pos + '}'); }
 }
 /* —— 考官：把考生的状态摆到自己的场景里 —— */
 let followCam = null, boardOn = true;
 function applySnap(d){
+  const fb = NET.snap ? (dialIdx !== d.dial || rOn !== d.rOn || ['R', 'B'].some(k => PR[k].at !== d.pr[k].at && d.pr[k].at !== 'rest')) : false;
   NET.snap = d; TASK = d.task; Object.assign(TBV, d.tbv); dialIdx = d.dial;
   if (rOn !== d.rOn){ rOn = d.rOn; syncRsw(); }
+  if (fb) tick();                                                           /* 考官那边也听到咔哒、手机也震 */
   for (const k of ['R', 'B']){ const q = d.pr[k], p = PR[k]; if (p.at !== q.at && TJ[p.at]) p.tip.copy(p.g.position);   /* 从插孔拔出来：从插孔的位置开始滑 */
     p.at = q.at; p.tTip = new THREE.Vector3(...q.tip); p.tDir = new THREE.Vector3(...q.dir); }
   updProbes(); F = Object.assign(F || {}, d.F, {sel:true}); iss = d.iss || [];
@@ -955,6 +973,8 @@ function applySnap(d){
   $('ttl').textContent = '考官 · 数字式万用表 · ' + (TASK === 'V' ? '测电压' : '测电阻');
   renderBoard();
 }
+function applyPos(d){ for (const k of ['R', 'B']){ const q = d.pr[k], p = PR[k]; if (q.at !== p.at) continue; p.tTip = new THREE.Vector3(...q.tip); p.tDir = new THREE.Vector3(...q.dir); }
+  if (NET.follow && d.cam) followCam = {p:new THREE.Vector3(...d.cam.p), t:new THREE.Vector3(...d.cam.t)}; }
 function smoothPens(dt){ let moved = false; const k = Math.min(1, dt*14);
   for (const p of Object.values(PR)){ if (!p.tTip) continue; if (p.tip.distanceTo(p.tTip) > 0.15 || p.dir.angleTo(p.tDir) > 0.002){ p.tip.lerp(p.tTip, k); p.dir.lerp(p.tDir, k).normalize(); moved = true; } }
   if (moved) updProbes(); }
