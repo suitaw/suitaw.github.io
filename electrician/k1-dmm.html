@@ -49,6 +49,7 @@ button.pri{background:#2f5d9e;border-color:#4a7cc4}
 <canvas id="cv"></canvas>
 <div id="top"><button id="btnBack">‹ 返回</button><h1 id="ttl">数字式万用表</h1><span id="mode">—</span><button id="btnSnd">🔊</button></div>
 <div id="toast"></div>
+<canvas id="leads" style="position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none"></canvas>
 <canvas id="dialPick" style="position:fixed;inset:0;width:100%;height:100%;z-index:6;display:none;pointer-events:none"></canvas>
 <div id="talk" style="position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:9;display:none;background:#1c3a2aee;border:1px solid #43b581;border-radius:16px;padding:14px 18px;min-width:220px;text-align:center;font-size:15px;pointer-events:none"><div style="font-size:26px">🎤</div><div id="talkTxt">正在听…松手发送</div></div>
 <canvas id="lcdMag" width="384" height="204" style="position:fixed;right:8px;top:74px;width:150px;height:80px;border-radius:8px;border:3px solid #34373c;z-index:4;display:none;pointer-events:none;box-shadow:0 4px 14px #0006"></canvas>
@@ -304,9 +305,9 @@ function makeDMM(def){
    电压箱没有实拍，布局是照讲义图排的。正面朝 +z。 */
 M.box   = P(0xe9ebec, 0.6, {bumpMap:noise, bumpScale:0.02});
 M.boxD  = P(0xd5d8da, 0.65);
-const RISE = 200;                                                         /* 测试台垫高，万用表立在它前面，一个画面都看得到 */
+const RISE = 0;                                                         /* 测试台垫高，万用表立在它前面，一个画面都看得到 */
 const TB = new THREE.Group(); TB.position.set(115, RISE, -60); S.add(TB);
-mesh(new THREE.BoxGeometry(250, RISE, 120), P(0xb7bcc1, 0.7), S).position.set(115, RISE/2, -60);
+if (RISE) mesh(new THREE.BoxGeometry(250, RISE, 120), P(0xb7bcc1, 0.7), S).position.set(115, RISE/2, -60);
 const BW = 250, BH = 230, BD = 120, BZ = BD/2;                                                        /* 箱子前面在 z=BZ（局部） */
 mesh(new RoundedBoxGeometry(BW, BH, BD, 3, 4), M.box, TB).position.y = BH/2;
 const TJ = {};                                                                                        /* 插孔：tag → {x, y, col} */
@@ -362,14 +363,34 @@ function makeProbe(mat, par){
 }
 /* 台上的万用表（选好的那块放上来）*/
 const BM = makeDMM({withLcd:true, cert:'ok'}); const DM = BM.g; const LEAN = 75*Math.PI/180;     /* 靠支架斜立：面板朝考生，往后仰 15° */
-DM.rotation.x = LEAN; DM.position.set(115, (DL/2 + 5)*Math.sin(LEAN) + 1, 40); S.add(DM); DM.visible = false;
+/* 万用表「拿在手里」：单独一层（HS），正对屏幕固定在下半部，不受场景灯光和反光影响，转视角也不会变小、不会跑掉 */
+const HS = new THREE.Scene(), HC = new THREE.OrthographicCamera(0, 1, 1, 0, 1, 6000); HC.position.z = 3000; HC.updateMatrixWorld();   /* 镜头放在表的正前方，点击射线才打得到表面 */
+HS.add(new THREE.AmbientLight(0xffffff, 1.25)); { const l = new THREE.DirectionalLight(0xffffff, 0.9); l.position.set(-0.35, 0.55, 1); HS.add(l); }
+DM.rotation.x = Math.PI/2; HS.add(DM); DM.visible = false;
+let HUD = {h:0, top:0};
+function layoutHud(){ const W = innerWidth, H = innerHeight, ph = $('panel').getBoundingClientRect().height + 12;
+  const Hm = Math.min(H*0.47, (H - ph - 80)*0.55), sc = Hm/(DL + 10); DM.scale.setScalar(sc); DM.position.set(W/2, ph + Hm/2 + 6, 0);
+  HC.left = 0; HC.right = W; HC.top = H; HC.bottom = 0; HC.updateProjectionMatrix(); DM.updateMatrixWorld(true); HUD = {h:Hm, top:ph + Hm + 12}; }
+const LC = document.getElementById('leads');
+function drawLeads(){
+  const d = devicePixelRatio || 1, W = innerWidth, H = innerHeight; if (LC.width !== Math.round(W*d)){ LC.width = Math.round(W*d); LC.height = Math.round(H*d); }
+  const x = LC.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, W, H); if (!DM.visible) return;
+  for (const p of [PR.B, PR.R]){ const a = hudScreen(DM.localToWorld(new THREE.Vector3(JACKX[p.jack], FY + 14, JZ))), b = toScreen(p.g.localToWorld(new THREE.Vector3(0, 104, 0))), bd = toScreen(p.g.localToWorld(new THREE.Vector3(0, 160, 0)));
+    const L = hudScreen(DM.localToWorld(new THREE.Vector3(-(DW/2 + 5), DH, 0))).x, Rr = hudScreen(DM.localToWorld(new THREE.Vector3(DW/2 + 5, DH, 0))).x;
+    const top = hudScreen(DM.localToWorld(new THREE.Vector3(0, DH, -(DL/2 + 5)))).y, bot = hudScreen(DM.localToWorld(new THREE.Vector3(0, DH, DL/2 + 5))).y;
+    const side = p === PR.R ? Rr + 12 : L - 12, low = Math.min(bot + 4, innerHeight - 4);                 /* 绕到表的两侧，别横穿表盘 */
+    x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(a.x, a.y);
+    x.quadraticCurveTo(a.x, low, (a.x + side)/2, low); x.quadraticCurveTo(side, low, side, (low + top)/2); x.quadraticCurveTo(side, top - 30, (side + b.x)/2, Math.min(top - 30, (top + b.y)/2)); x.quadraticCurveTo(bd.x, bd.y, b.x, b.y);
+    x.strokeStyle = p === PR.R ? '#7a120d' : '#050506'; x.lineWidth = 6.5; x.stroke(); x.strokeStyle = p === PR.R ? '#d0261e' : '#2a2c30'; x.lineWidth = 4; x.stroke(); }
+}
+function hudScreen(v){ const p = v.clone().project(HC); return {x:(p.x + 1)/2*innerWidth, y:(1 - p.y)/2*innerHeight}; }
 const KN = BM.KN; let dialIdx = 0, knobA = 0;
 const knobHit = new THREE.Mesh(new THREE.CylinderGeometry(KR + 14, KR + 14, 20, 24), M.hit); knobHit.position.y = 8; KN.add(knobHit); knobHit.userData.tag = 'knob';
 const meterHit = new THREE.Mesh(new THREE.BoxGeometry(DW + 14, DH + 8, DL + 14), M.hit); meterHit.position.y = DH/2; DM.add(meterHit); meterHit.userData.tag = 'meter';
 for (const p of picks) if (p.userData.tag === 'rsw') p.userData.tag = 'rsw';
 const PR = {
-  R:{...makeProbe(M.red),   jack:'VO',  mat:M.red,   at:'rest', rest:{p:[30, 6, 140], d:[1, 0, 0.06]}},
-  B:{...makeProbe(M.black), jack:'COM', mat:M.black, at:'rest', rest:{p:[70, 6, 205], d:[1, 0, -0.04]}},
+  R:{...makeProbe(M.red),   jack:'VO',  mat:M.red,   at:'rest', rest:{p:[-10, 6, 40], d:[1, 0, 0.02]}},
+  B:{...makeProbe(M.black), jack:'COM', mat:M.black, at:'rest', rest:{p:[135, 6, 46], d:[1, 0, -0.02]}},
 };
 PR.R.hit.userData.tag = 'prR'; PR.B.hit.userData.tag = 'prB';
 const Yv = new THREE.Vector3(0, 1, 0);
@@ -392,9 +413,9 @@ function rebuildLead(p){
   if (p.w) p.w.geometry.dispose(); else p.w = mesh(new THREE.BufferGeometry(), p.mat, S);
   p.w.geometry = new THREE.TubeGeometry(cu, 60, 2.2, 8, false);
 }
-function updProbes(){ DM.updateMatrixWorld(true); for (const p of Object.values(PR)){ placeProbe(p); rebuildLead(p); } }
+function updProbes(){ DM.updateMatrixWorld(true); for (const p of Object.values(PR)) placeProbe(p); }   /* 表线改在屏幕上画（drawLeads） */
 for (const p of Object.values(PR)) mesh(new THREE.CylinderGeometry(4, 4, 14, 16), p.mat, DM).position.set(JACKX[p.jack], FY + 7, JZ);
-picks.push(knobHit, meterHit, PR.R.hit, PR.B.hit);
+picks.push(PR.R.hit, PR.B.hit);
 
 /* ============ 货架：5 块 VC9205，1 块好的，其余各有一个毛病 ============ */
 const DEFECTS = {crack:'外壳有裂纹', lcdCrack:'液晶屏裂了', knobBroken:'旋钮缺了一截', lead:'表线绝缘破损、露铜', expired:'合格证过期（有效期至 2025.10.14）', nocert:'没有合格证'};
@@ -632,7 +653,8 @@ function sayText(raw){ netEv('🗣 ' + raw); raw = cnNum(raw);
   if (m){ const c = probeCircuit(); if (c.k !== wantPair()){ const why = !c.k ? '当时表笔没有接在被测' + (TASK === 'V' ? '电压' : '电阻') + '两端' : '当时表笔接在别的测量组上'; F.measTry = {v:raw, why}; netEv('⚠️ 报读数但' + why); return warn('表笔还没接到被测' + (TASK === 'V' ? '电压' : '电阻') + '两端，先接好再报数'); }
     const u = !m[2] ? '' : /千|k/i.test(m[2]) ? 'kΩ' : /毫|mV/.test(m[2]) ? 'mV' : /伏|V|v/.test(m[2]) ? 'V' : 'Ω';
     return readVal(m[1] + (u ? ' ' + u : ''), raw); }
-  warn('没对上哪一步。这一步考官要听的是：' + (nextStep().t.match(/「[^」]+」/) || ['（看上面的提示）'])[0]);
+  const exp = !F.chk ? REPS[0].t : !F.okRep ? '万用表正常' : (TASK === 'R' && !F.zero) ? '短接阻值为 0，万用表良好' : !F.meas ? '测量值为……（带单位，比如 12.3 伏）' : '操作完毕';
+  warn('没听出是哪一步要说的话。现在该说：「' + exp + '」');
 }
 
 /* ============ 每一步提示（练习） ============ */
@@ -711,10 +733,10 @@ function choose(i){
 /* ============ 视角 ============ */
 const VIEWS = {
   shelf:{t:[-360, 20, 80],        el:58, az:0,  w:720},
-  bench:{t:[115, 205, 40],       el:8,  az:0,  w:300},
+  bench:{t:[115, 115, 20],       el:14, az:0,  w:310},
   meter:{t:[115, 110, 60],       el:6,  az:0,  w:170},
   lcd:  {t:[115, 160, 50],       el:6,  az:0,  w:100},
-  box:  {t:[115, 310, 0],        el:5,  az:0,  w:280},
+  box:  {t:[115, 110, 0],        el:6,  az:0,  w:270},
 };
 let camT = null;
 function camFor(name){
@@ -732,7 +754,8 @@ function ringSprite(){ const t = textTex((g, w, h) => { g.strokeStyle = '#f0a83a
   g.strokeStyle = '#ffffffaa'; g.lineWidth = 1.5; g.beginPath(); g.arc(w/2, h/2, w/2 - 11, 0, Math.PI*2); g.stroke(); }, 64, 64, 4);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:t, depthTest:false, transparent:true})); sp.renderOrder = 99; sp.visible = false; S.add(sp); return sp; }
 const RINGS = [ringSprite(), ringSprite()];
-const FLASH = ringSprite(); FLASH.material.color.set(0xffd23a); let flashT = 0;
+const FLASH = ringSprite(); FLASH.material.color.set(0xffd23a); let flashT = 0; S.remove(FLASH); HS.add(FLASH); FLASH.renderOrder = 99;
+const HR = ringSprite(); S.remove(HR); HS.add(HR);
 const SELR = ringSprite(); SELR.material.color.set(0x5ab0ff);
 const HLP = {knob:() => KN.localToWorld(new THREE.Vector3(0, 14, 0)), meter:() => DM.localToWorld(new THREE.Vector3(0, FY + 10, -40)),
   penR:() => PR.R.g.localToWorld(new THREE.Vector3(0, 55, 0)), penB:() => PR.B.g.localToWorld(new THREE.Vector3(0, 55, 0)), rsw:() => TB.localToWorld(new THREE.Vector3(97, 70, BZ + 10))};
@@ -742,7 +765,9 @@ let hlNow = [];
 /* ============ 手势：按在东西上＝操作它；按在空处＝转视角（两指缩放） ============ */
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const shown = o => { let p = o; for (; p.parent; p = p.parent) if (p.visible === false) return false; return p === S && p.visible !== false; };   /* 拿走的表不在场景里，点击区也不算 */
-function hitAt(cx, cy){ ndc.set(cx/innerWidth*2 - 1, -cy/innerHeight*2 + 1); ray.setFromCamera(ndc, cam);
+function hitAt(cx, cy){ ndc.set(cx/innerWidth*2 - 1, -cy/innerHeight*2 + 1);
+  if (DM.visible){ ray.setFromCamera(ndc, HC); const hh = ray.intersectObjects([knobHit, meterHit], false); if (hh.length) return hh.find(h => h.object.userData.tag === 'knob') || hh[0]; }
+  ray.setFromCamera(ndc, cam);
   const hs = ray.intersectObjects(picks, false).filter(h => shown(h.object));
   return hs.find(h => h.object.userData.tag !== 'meter') || hs[0] || null; }
 function toScreen(v){ const p = v.clone().project(cam); return {x:(p.x + 1)/2*innerWidth, y:(1 - p.y)/2*innerHeight}; }
@@ -763,10 +788,10 @@ cv.addEventListener('wheel', e => { e.preventDefault(); camT = null; zoomBy(e.de
 /* 旋钮外圈的档位字：点哪个字就转到哪一档 */
 function labelAt(sx, sy){
   if (!DM.visible) return -1; let best = -1, bd = 1e9;
-  const c = toScreen(KN.localToWorld(new THREE.Vector3(0, 8, 0))), kr = Math.hypot(...Object.values(toScreen(KN.localToWorld(new THREE.Vector3(KR, 8, 0)))).map((v, k) => v - [c.x, c.y][k]));
+  const c = hudScreen(KN.localToWorld(new THREE.Vector3(0, 8, 0))), kr = Math.hypot(...Object.values(hudScreen(KN.localToWorld(new THREE.Vector3(KR, 8, 0)))).map((v, k) => v - [c.x, c.y][k]));
   if (Math.hypot(sx - c.x, sy - c.y) < kr*1.08) return -1;                 /* 点在旋钮上：照旧左右转一格 */
   DPOS.forEach(([t], i) => { const a = i*DSTEP, r = KR + 9 + (Math.abs(Math.cos(a)) > 0.85 && t.length > 3 ? 1.6 : 0);
-    const q = toScreen(DM.localToWorld(new THREE.Vector3(Math.sin(a)*r, FY, KCZ - Math.cos(a)*r))), d = Math.hypot(q.x - sx, q.y - sy); if (d < bd){ bd = d; best = i; } });
+    const q = hudScreen(DM.localToWorld(new THREE.Vector3(Math.sin(a)*r, FY, KCZ - Math.cos(a)*r))), d = Math.hypot(q.x - sx, q.y - sy); if (d < bd){ bd = d; best = i; } });
   return bd < Math.max(16, kr*0.5) ? best : -1;
 }
 let dialAnim = null;
@@ -776,7 +801,7 @@ function dialTo(i){ clearInterval(dialAnim); const N = DPOS.length; tick();
     const st = ((i - dialIdx + N) % N) <= N/2 ? 1 : -1; if (!setDial((dialIdx + st + N) % N)) clearInterval(dialAnim); }, 70); }
 let G = null, lastTap = 0, selPen = null, lastEmptyTap = 0; const PTS = new Map();                         /* 按着的手指：编号 → 位置（在按钮上松手也能收到） */
 function twoInfo(){ const [a, b] = [...PTS.values()]; return {cx:(a.x + b.x)/2, cy:(a.y + b.y)/2, d:Math.hypot(a.x - b.x, a.y - b.y), ang:Math.atan2(b.y - a.y, b.x - a.x)}; }
-function dropPen(pen){ pen.tip = pen.g.position.clone(); pen.tip.y = 6; pen.tip.z = Math.max(115, pen.tip.z); pen.dir = new THREE.Vector3(1, 0, 0.05).normalize(); pen.at = 'rest'; updProbes(); checkMeas(); }
+function dropPen(pen){ pen.tip = pen.g.position.clone(); pen.tip.y = 6; pen.tip.z = Math.min(70, Math.max(28, pen.tip.z)); pen.dir = new THREE.Vector3(1, 0, 0.05).normalize(); pen.at = 'rest'; updProbes(); checkMeas(); }
 cv.addEventListener('pointerdown', e => {
   PTS.set(e.pointerId, {x:e.clientX, y:e.clientY}); try { cv.setPointerCapture(e.pointerId); } catch(_){}
   camT = null;                                                               /* 一碰屏幕就停下自动调镜头 */
@@ -787,7 +812,7 @@ cv.addEventListener('pointerdown', e => {
   const li = labelAt(sx, sy); if (li >= 0){ G = {label:li, sx, sy, lx:sx, ly:sy, orbit:true}; return; }
   const h = hitAt(sx, sy), tag = h?.object.userData.tag || '';
   if (tag.startsWith('shelf:') && !F.sel){ const i = +tag.slice(6), it = SHELF[i]; const q = rayPlaneY(sx, sy, 0); G = {cand:i, sx, sy, moved:false, off:q ? it.o.g.position.clone().sub(q) : new THREE.Vector3()}; return; }
-  if (tag === 'knob' && DM.visible){ const c = toScreen(KN.getWorldPosition(new THREE.Vector3()));
+  if (tag === 'knob' && DM.visible){ const c = hudScreen(KN.getWorldPosition(new THREE.Vector3()));
     G = {knob:true, c, sx, sy, moved:false, last:Math.atan2(sx - c.x, -(sy - c.y)), acc:0, steps:0}; const g0 = G; g0.timer = setTimeout(() => { if (G === g0 && !g0.pick) openPick(g0); }, 160); return; }
   if ((tag === 'prR' || tag === 'prB') && DM.visible){ const pen = tag === 'prR' ? PR.R : PR.B; G = {pen, snap:null, sx, sy, moved:false}; return; }
   G = {tap:tag, sx, sy, lx:sx, ly:sy, orbit:true};
@@ -797,9 +822,9 @@ cv.addEventListener('pointermove', e => {
   if (!G) return; const sx = e.clientX, sy = e.clientY;
   if (G.two){ if (PTS.size !== 2) return; const n = twoInfo();
     panBy(n.cx - G.cx, n.cy - G.cy); if (n.d > 10 && G.d > 10) zoomBy(G.d/n.d);
-    let da = n.ang - G.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); orbitBy(-da, 0);
+
     Object.assign(G, n); return; }
-  if (G.orbit){ if (Math.hypot(sx - G.sx, sy - G.sy) > 6) G.moved = true; if (G.moved){ orbitBy((sx - G.lx)*0.008, (sy - G.ly)*0.008); } G.lx = sx; G.ly = sy; return; }
+  if (G.orbit){ if (Math.hypot(sx - G.sx, sy - G.sy) > 6) G.moved = true; G.lx = sx; G.ly = sy; return;   /* 测试台固定，单指不转视角 */ }
   if (G.cand !== undefined){ const it = SHELF[G.cand]; if (Math.hypot(sx - G.sx, sy - G.sy) > 8) G.moved = true; if (!G.moved) return;
     const q = rayPlaneY(sx, sy, 0); if (!q) return; it.lift = 30; const np = q.add(G.off); it.o.g.position.x = np.x; it.o.g.position.z = np.z;
     const on = onMat(np); if (on !== G.on){ G.on = on; if (on) tick(); } return; }
@@ -807,7 +832,7 @@ cv.addEventListener('pointermove', e => {
   if (G.pen){ const pen = G.pen, o = pen === PR.R ? PR.B : PR.R;
     if (!G.moved){ if (Math.hypot(sx - G.sx, sy - G.sy) < 8) return; G.moved = true; selPen = null;   /* 真拖起来了才把笔拔出来 */
       if (pen.at !== 'rest'){ if (pen.at === 'short') o.at = 'rest'; pen.at = 'rest'; pen.tip = pen.g.position.clone(); checkMeas(); } }
-    const q = rayPlaneZ(sx, sy - 40, 125); if (!q) return;                                  /* 笔尖在手指上方一点，免得被手指挡住 */
+    const q = rayPlaneZ(sx, sy - 40, 30); if (!q) return;                                  /* 笔尖在手指上方一点，免得被手指挡住 */
     let sn = null, tip = q;
     for (const k of Object.keys(TJ)){ if (o.at === k) continue; const js = toScreen(jackWorld(k)); if (Math.hypot(js.x - sx, js.y - (sy - 40)) < 34){ sn = k; tip = jackWorld(k).add(new THREE.Vector3(0, 0, -6)); } }
     if (!sn && o.at === 'rest'){ const a0 = toScreen(o.g.position), a1 = toScreen(o.g.localToWorld(new THREE.Vector3(0, 110, 0))), fx = sx, fy = sy - 40;   /* 碰到另一支笔身任何地方都算短接，范围放宽 */
@@ -831,7 +856,7 @@ function endPtr(e){
   if (g.pen){ const pen = g.pen;
     if (!g.moved) return penTap(pen);
     if (g.snap) setProbe(pen, g.snap);
-    else { const q = rayPlaneY(sx, sy - 40, 6); pen.tip = q ? new THREE.Vector3(Math.max(-40, Math.min(300, q.x)), 6, Math.max(115, Math.min(260, q.z))) : new THREE.Vector3(...pen.rest.p);
+    else { const q = rayPlaneY(sx, sy - 40, 6); pen.tip = q ? new THREE.Vector3(Math.max(-60, Math.min(260, q.x)), 6, Math.max(28, Math.min(70, q.z))) : new THREE.Vector3(...pen.rest.p);
       pen.dir = new THREE.Vector3(1, 0, 0.05).normalize(); pen.at = 'rest'; updProbes(); checkMeas(); }
     return; }
   if (g.tap !== undefined && !g.moved && Math.hypot(sx - g.sx, sy - g.sy) < 10){
@@ -853,7 +878,7 @@ function penTap(pen){
 }
 /* 放大档位圈 */
 const PK = $('dialPick'); let pickC = null;
-function openPick(g){ if (F.over) return; g.pick = true; const W = innerWidth, H = innerHeight; pickC = {x:Math.min(W - 150, Math.max(150, g.c.x)), y:Math.min(H - 280, Math.max(190, g.c.y)), R:Math.min(122, W/2 - 30)}; drawPick(-2); PK.style.display = 'block'; if (navigator.vibrate) navigator.vibrate(15); }
+function openPick(g){ if (F.over) return; g.pick = true; const W = innerWidth, H = innerHeight; const R = Math.min(168, W/2 - 32); pickC = {x:W/2, y:Math.min(H - R - 150, Math.max(R + 70, g.c.y)), R}; drawPick(-2); PK.style.display = 'block'; if (navigator.vibrate) navigator.vibrate(15); }
 function closePick(){ PK.style.display = 'none'; pickC = null; }
 function pickIdx(sx, sy){ const dx = sx - pickC.x, dy = sy - pickC.y; if (Math.hypot(dx, dy) < 30) return -1; let a = Math.atan2(dx, -dy); if (a < 0) a += Math.PI*2; return Math.round(a/DSTEP) % DPOS.length; }
 function pickMove(sx, sy){ const i = pickIdx(sx, sy); if (i < 0 || F.over) return drawPick(-1); const N = DPOS.length;
@@ -861,15 +886,16 @@ function pickMove(sx, sy){ const i = pickIdx(sx, sy); if (i < 0 || F.over) retur
 function drawPick(hov){
   const d = devicePixelRatio || 1, W = innerWidth, H = innerHeight; if (hov === -2 || PK.width !== Math.round(W*d)){ PK.width = Math.round(W*d); PK.height = Math.round(H*d); }
   const x = PK.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, W, H); const {x:cx, y:cy, R} = pickC;
-  x.fillStyle = 'rgba(15,17,20,.82)'; x.beginPath(); x.arc(cx, cy, R + 34, 0, 7); x.fill();
-  DPOS.forEach(([t, k], i) => { const col = ZONE[k]; if (!col) return; const a0 = i*DSTEP - DSTEP/2 - Math.PI/2; x.fillStyle = col + '66'; x.beginPath(); x.arc(cx, cy, R + 30, a0, a0 + DSTEP); x.arc(cx, cy, R - 22, a0 + DSTEP, a0, true); x.closePath(); x.fill(); });
-  const a = dialIdx*DSTEP; x.strokeStyle = '#ffd23a'; x.lineWidth = 4; x.lineCap = 'round'; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.sin(a)*(R - 26), cy - Math.cos(a)*(R - 26)); x.stroke();
+  x.fillStyle = 'rgba(15,17,20,.86)'; x.beginPath(); x.arc(cx, cy, R + 30, 0, 7); x.fill();
+  DPOS.forEach(([t, k], i) => { const col = ZONE[k]; if (!col) return; const a0 = i*DSTEP - DSTEP/2 - Math.PI/2; x.fillStyle = col + '66'; x.beginPath(); x.arc(cx, cy, R + 26, a0, a0 + DSTEP); x.arc(cx, cy, R - 62, a0 + DSTEP, a0, true); x.closePath(); x.fill(); });
+  const a = dialIdx*DSTEP; x.strokeStyle = '#ffd23a'; x.lineWidth = 4; x.lineCap = 'round'; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.sin(a)*(R - 66), cy - Math.cos(a)*(R - 66)); x.stroke();
   x.fillStyle = '#e8742a'; x.beginPath(); x.arc(cx, cy, 26, 0, 7); x.fill();
   x.textAlign = 'center'; x.textBaseline = 'middle';
-  DPOS.forEach(([t, k], i) => { const aa = i*DSTEP, px = cx + Math.sin(aa)*R, py = cy - Math.cos(aa)*R, on = i === dialIdx;
-    if (on){ x.fillStyle = '#ffd23a'; x.beginPath(); x.roundRect(px - 24, py - 11, 48, 22, 6); x.fill(); }
-    x.fillStyle = on ? '#111' : '#f2f3f5'; x.font = `${on ? 800 : 700} ${t.length > 4 ? 12 : 14}px ${FONT}`; x.fillText(t, px, py); });
-  x.fillStyle = '#fff'; x.font = `800 13px ${FONT}`; x.fillText(dialName(), cx, cy + R + 50 > H ? cy - R - 48 : cy + R + 50);
+  DPOS.forEach(([t, k], i) => { const aa = i*DSTEP, rr = i % 2 ? R - 36 : R, px = cx + Math.sin(aa)*rr, py = cy - Math.cos(aa)*rr, on = i === dialIdx;   /* 挨着的两个字一个外圈一个内圈，不重叠 */
+    x.font = `${on ? 800 : 700} ${t.length > 4 ? 12 : 13.5}px ${FONT}`; const tw = x.measureText(t).width + 10;
+    if (on){ x.fillStyle = '#ffd23a'; x.beginPath(); x.roundRect(px - tw/2, py - 11, tw, 22, 6); x.fill(); }
+    x.fillStyle = on ? '#111' : '#f2f3f5'; x.fillText(t, px, py); });
+  x.font = `800 14px ${FONT}`; { const nm = dialName(), tw = x.measureText(nm).width + 16; x.fillStyle = '#ffd23a'; x.beginPath(); x.roundRect(cx - tw/2, cy + 36, tw, 24, 7); x.fill(); x.fillStyle = '#111'; x.fillText(nm, cx, cy + 48); }   /* 档位名写在圈中间，不压别的字 */
 }
 
 /* ============ 主循环 ============ */
@@ -880,7 +906,7 @@ function frame(now){
   lcdT -= dt;
   if (lcdT <= 0 && F){ lcdT = 0.35; const m = mode && F.sel ? meterRead() : {t:''}; BM.setLcd(m.t ? m.t + '|' + (m.u || '') + '|' + (DPOS[dialIdx][1] === 'buzz' ? '·)))' : '') : '');
     { const on = !!mode && !F.over && !!m.t && (TJ[PR.R.at] || TJ[PR.B.at] || PR.R.at === 'short'), c = $('lcdMag');   /* 表笔接上时浮出放大液晶（凑近看表） */
-      c.style.display = on ? 'block' : 'none'; c.style.top = NET.role === 'exam' ? '150px' : '74px'; if (on) c.getContext('2d').drawImage(BM.lcdTex.image, 0, 0, 384, 204); } beep(!!m.beep && !!mode && !F.over); }
+      c.style.display = 'none'; c.style.top = NET.role === 'exam' ? '150px' : '74px'; if (on) c.getContext('2d').drawImage(BM.lcdTex.image, 0, 0, 384, 204); } beep(!!m.beep && !!mode && !F.over); }
   updCands(dt); netTick(now);
   if (mode === 'watch' && NET.follow && followCam){ cam.position.lerp(followCam.p, Math.min(1, dt*6)); ctl.target.lerp(followCam.t, Math.min(1, dt*6)); }
   if (camT){ camT.k = Math.min(1, camT.k + dt/camT.d); const e = 1 - Math.pow(1 - camT.k, 3); cam.position.lerpVectors(camT.p0, camT.p, e); ctl.target.lerpVectors(camT.t0, camT.t, e); if (camT.k >= 1) camT = null; }
@@ -899,17 +925,19 @@ function frame(now){
       const reading = atBox && !F.meas && hh.includes('rep');                       /* 读数那一步拉近看液晶 */
       const want = 'bench';
       if (want !== autoV){ autoV = want; view(want, 0.9); } } }
-  const pos = mode === 'prac' && F && !F.over && DM.visible ? hlNow.filter(k => HLP[k]).map(k => HLP[k]()) : [];
+  { const on = mode === 'prac' && F && !F.over && DM.visible && hlNow.some(k => k === 'knob' || k === 'meter'); HR.visible = on;
+    if (on){ HR.position.copy(hlNow.includes('knob') ? KN.localToWorld(new THREE.Vector3(0, 14, 0)) : DM.localToWorld(new THREE.Vector3(0, FY + 10, -40))); const sc = (70 + Math.sin(now/180)*8)*DM.scale.x; HR.scale.set(sc, sc, 1); } }
+  const pos = mode === 'prac' && F && !F.over && DM.visible ? hlNow.filter(k => HLP[k] && k !== 'knob' && k !== 'meter').map(k => HLP[k]()) : [];
   setPanelSel(dialIdx);
   SELR.visible = !!selPen; if (selPen){ SELR.position.copy(selPen.g.localToWorld(new THREE.Vector3(0, 55, 0))); const sc = 44 + Math.sin(now/150)*5; SELR.scale.set(sc, sc, 1); }
-  FLASH.visible = flashT > 0; if (flashT > 0){ flashT -= dt; const sc = 14 + (0.5 - flashT)*30; FLASH.scale.set(sc, sc, 1); FLASH.material.opacity = Math.min(1, flashT*3); }
+  FLASH.visible = flashT > 0; if (flashT > 0){ flashT -= dt; const sc = (14 + (0.5 - flashT)*30)*DM.scale.x; FLASH.scale.set(sc, sc, 1); FLASH.material.opacity = Math.min(1, flashT*3); }
   if (mode === 'watch') smoothPens(dt);
   RINGS.forEach((r, i) => { r.visible = !!pos[i]; if (pos[i]){ r.position.copy(pos[i]); const sc = 40 + Math.sin(now/180)*5; r.scale.set(sc, sc, 1); } });
-  R.render(S, cam);
+  R.render(S, cam); R.autoClear = false; R.clearDepth(); R.render(HS, HC); R.autoClear = true; drawLeads();
   requestAnimationFrame(frame);
 }
-function resize(){ R.setSize(innerWidth, innerHeight, false); cam.fov = 34;
-  const ph = $('panel').getBoundingClientRect().height + 16, sh = Math.round((ph - 56)/2);
+function resize(){ R.setSize(innerWidth, innerHeight, false); cam.fov = 34; layoutHud();
+  const ph = HUD.top + 10, sh = Math.round((ph - 56)/2);                    /* 场景让到手里的表上面 */
   cam.aspect = innerWidth/(innerHeight + sh*2); cam.setViewOffset(innerWidth, innerHeight + sh*2, 0, sh*2, innerWidth, innerHeight); cam.updateProjectionMatrix(); }
 
 
@@ -1119,7 +1147,8 @@ async function toWavB64(blob){
   ws(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length*2, true); ws(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, sr, true); dv.setUint32(28, sr*2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); ws(36, 'data'); dv.setUint32(40, pcm.length*2, true);
   for (let i = 0; i < pcm.length; i++) dv.setInt16(44 + i*2, Math.max(-1, Math.min(1, pcm[i]))*32767, true);
   const u8 = new Uint8Array(dv.buffer); let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
-  return {b64:btoa(bin), dur:buf.duration};
+  let ss = 0; for (let i = 0; i < pcm.length; i += 4) ss += pcm[i]*pcm[i];
+  return {b64:btoa(bin), dur:buf.duration, rms:Math.sqrt(ss/Math.max(1, pcm.length/4))};
 }
 function aiContext(){
   const st = nextStep0(), strip = h => h.replace(/<[^>]+>/g, '');
@@ -1145,7 +1174,8 @@ async function teacherComment(heard){
 async function aiTalkEnd(){
   const blob = await recStop(); if (!blob || blob.size < 800){ $('talk').style.display = 'none'; return toast('太短了，按住多说一会儿'); }
   $('talkTxt').textContent = '豆包在听写…'; 
-  try { const {b64, dur} = await toWavB64(blob); if (dur < 0.4){ $('talk').style.display = 'none'; return toast('太短了，按住多说一会儿'); }
+  try { const {b64, dur, rms} = await toWavB64(blob); if (dur < 0.4){ $('talk').style.display = 'none'; return toast('太短了，按住多说一会儿'); }
+    if (rms < 0.002){ $('talk').style.display = 'none'; return toast('没录到声音：麦克风可能被通话占着。点一下「说」，用输入法的语音键说'); }
     const heard = await asrDoubao(b64); $('talk').style.display = 'none';
     if (!heard) return toast('没听清，再按住说一次');
     toast(`听到：「${heard}」`, true); const ctx0 = aiContext(); sayText(heard);
@@ -1155,7 +1185,8 @@ async function aiTalkEnd(){
 
 let talkT = null, talking = null, talkHeld = false, aiRec = false;
 $('btnRep').addEventListener('pointerdown', () => { if (NET.role === 'exam' || !mode || F.over) return; talkHeld = false; talkT = setTimeout(() => { talkHeld = true; startTalk(); }, 260); });
-const endTalk = () => { clearTimeout(talkT); if (aiRec){ aiRec = false; aiTalkEnd(); return; } if (talking){ try { talking.stop(); } catch(e){} } };
+const endTalk = () => { clearTimeout(talkT); if (aiRec){ aiRec = false; aiTalkEnd(); return; } if (talking){ const r = talking; try { r.stop(); } catch(e){}
+  setTimeout(() => { if (talking === r){ try { r.abort(); } catch(e){} talking = null; $('talk').style.display = 'none'; toast('这个浏览器的语音识别没反应（Brave 等不支持；打电话时麦克风也会被占）。点一下「说」打字，可以用输入法的语音键'); } }, 2000); } };
 $('btnRep').addEventListener('pointerup', endTalk); $('btnRep').addEventListener('pointerleave', endTalk); $('btnRep').addEventListener('contextmenu', e => e.preventDefault());
 function startTalk(){
   if (qkey() && navigator.mediaDevices && window.MediaRecorder){ aiRec = true; $('talk').style.display = 'block'; $('talkTxt').textContent = '正在录音…松手发送'; if (navigator.vibrate) navigator.vibrate(20);
@@ -1190,7 +1221,7 @@ reset(); requestAnimationFrame(frame);
 window.__dbgHits = (cx, cy) => { ndc.set(cx/innerWidth*2 - 1, -cy/innerHeight*2 + 1); ray.setFromCamera(ndc, cam); return ray.intersectObjects(picks, false).slice(0, 4).map(h => h.object.userData.tag + ':' + shown(h.object) + ':' + Math.round(h.distance)); };
 window.__G = () => ({G:G ? Object.keys(G) : null, PT:[...PTS.keys()], en:ctl.enabled, cam:cam.position.toArray().map(Math.round), tgt:ctl.target.toArray().map(Math.round)});
 window.__T = {F:() => F, PR, TBV, SHELF:() => SHELF, choose, onMat, WMAT, setDial, setProbe, tapRsw, sayText, report, readVal, meterRead, realStr, recWant, finish, begin, nextStep, iss:() => iss, view,
-  setTask:t => TASK = t, dialIdx:() => dialIdx, idxOf:(g, r) => DPOS.findIndex(d => d[1] === g && (r === undefined || d[2] === r)), rOn:() => rOn, toScreen, KN, jackWorld, labelAt, dialTo, hitTag:(x, y) => hitAt(x, y)?.object.userData.tag};
+  setTask:t => TASK = t, dialIdx:() => dialIdx, idxOf:(g, r) => DPOS.findIndex(d => d[1] === g && (r === undefined || d[2] === r)), rOn:() => rOn, toScreen, hudScreen, KN, jackWorld, pickC:() => pickC, labelAt, dialTo, hitTag:(x, y) => hitAt(x, y)?.object.userData.tag};
 </script>
 </body>
 </html>
