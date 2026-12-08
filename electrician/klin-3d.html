@@ -147,7 +147,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{
 <script type="module">
 import * as THREE from 'three';
 /* 12-04 他要能看出是哪个版本：改完一版就把这里 +1，跟 k3-3d.html 链接的 ?v= 一起改 */
-const VER = 'v2 · 12-04';
+const VER = 'v3 · 12-08';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -782,7 +782,7 @@ function mkGoggles(g){ box(16, 0.6, 1.2, M(0x222222), 0, 2.5, 0, g); [-3.8, 3.8]
 /* ══ 临电场景：4 块橙色配电板（照 /sdcard/Pictures/实操/临电*.jpg）+ 墙上电源 + 电动机 + 照明灯 + 地上电缆 ══
    单位 cm；板面朝 +z。总箱、分箱靠墙并排，动力箱、照明箱是两块小板立在右边 */
 const MV = {V:{unit:'V', ticks:['0','150','300','450'], sub:15, mid:5}, A6:{unit:'A', ticks:['0','200','400','600'], sub:10, mid:5}};
-const ORANGE = new THREE.MeshStandardMaterial({color:0xe85a1c, roughness:0.35, metalness:0.15});
+const ORANGE = new THREE.MeshStandardMaterial({color:0xe85a1c, roughness:0.35, metalness:0.15});   /* 烤漆：底漆 + 一层亮光清漆，照片里有灯的反光 */
 const ORANGE2 = M(0xd8501a, {roughness:0.5, metalness:0.3});
 const CLEARP = new THREE.MeshPhysicalMaterial({color:0xeef3f6, roughness:0.08, metalness:0, transparent:true, opacity:0.22, clearcoat:1, depthWrite:false});
 const MECH = M(0xd9dcdf, {roughness:0.5, metalness:0.05});
@@ -792,20 +792,74 @@ function stand(g, w, y0, h){ const T = 3.2;
   [-w/2+2, w/2-2].forEach(function(x){ shadow(box(T, y0+6, T, ORANGE2, x, -y0/2+3, -2, g)); shadow(box(T, T, 58, ORANGE2, x, -y0+T/2, -29, g));
     const top = h*0.62, len = Math.hypot(54, y0+top), leg = shadow(box(T, len, T, ORANGE2, x, (top - y0)/2, -29, g)); leg.rotation.x = -Math.atan2(54, y0+top); });
   shadow(box(w-4, T, T, ORANGE2, 0, -y0+T/2, -2, g)); shadow(box(w-4, T, T, ORANGE2, 0, -y0+T/2, -56, g)); shadow(box(w-4, T, T, ORANGE2, 0, -y0*0.55, -2, g)); }
-function grommets(par, x0, y, n, step){ for(let i=0;i<n;i++){ zcyl(1.3, 0.5, M(0x111111), x0 + i*step, y, 1.5, par, 18); zcyl(0.7, 0.6, M(0x2a2a2a), x0 + i*step, y, 1.6, par, 14); } }
+const GROM = M(0x141516, {roughness:0.6}), GROMIN = M(0x6e7276, {roughness:0.8});   /* 实物：黑胶圈 + 中间浅灰胶膜 */
+/* 橡胶护线圈：外圈鼓起的胶圈 + 中间凹下去的胶膜（照片里一圈圈黑色的孔） */
+function grommet(par, x, y, r){ r = r||1.3; const t = new THREE.Mesh(new THREE.TorusGeometry(r*0.78, r*0.26, 10, 28), GROM); t.position.set(x, y, 1.6); par.add(t);
+  zcyl(r*0.62, 0.15, GROMIN, x, y, 1.45, par, 24); }
+function grommets(par, x0, y, n, step){ for(let i=0;i<n;i++) grommet(par, x0 + i*step, y); }
 /* 塑壳断路器（透明盖）：poles 极；rcd 带漏电模块；key 前缀；返回端子坐标（板面局部） */
-function mccb(par, id, x, y, poles, sz, o){ o = o||{}; const pw = 3.2*sz, w = pw*poles + (o.rcd ? 2.6*sz : 0), h = 13*sz, g = grp(x, y, 1.5, par);
-  shadow(rbox(w, h, 3.2*sz, 0.5, M(0x2b2d31, {roughness:0.55}), 0, 0, 1.6*sz, g));                 /* 底座（点外壳＝晃一晃） */
-  [1, -1].forEach(function(sg){ rbox(w, h*0.15, 5.2*sz, 0.4, M(0x1d1e21, {roughness:0.6}), 0, sg*h*0.425, 2.6*sz, g); });   /* 上下黑色接线端子座 */
-  box(w*0.9, h*0.66, 2.4*sz, MECH, 0, 0, 3.6*sz, g);                                                          /* 里面的灰色机构 */
-  for(let i=0;i<poles;i++){ const px = -w/2 + pw*(i+0.5); if(Math.abs(px + w*0.12) < pw*0.6) continue; [0.2, -0.22].forEach(function(f){ zcyl(0.75*sz, 0.4, M(0xf4f4f0), px, h*f, 4.8*sz, g, 16); }); zcyl(0.45*sz, 0.3, M(0xd8321e), px, h*0.07, 4.8*sz, g, 10); }
-  if(o.rcd){ box(2.2*sz, h*0.6, 0.4, M(0xf2f2ee), w/2 - 1.4*sz, 0, 5.2*sz, g); zcyl(0.5*sz, 0.6, M(0xf5c518), w/2 - 1.4*sz, -h*0.2, 5.4*sz, g, 12); }
-  const lb = ctex(256, 128, function(c, W, H){ c.fillStyle = '#f4f4f0'; c.fillRect(0, 0, W, H); c.fillStyle = '#c0262d'; c.font = '700 30px Arial'; c.textAlign = 'center'; c.fillText(o.amp || '100A', W/2, 50); c.fillStyle = '#333'; c.font = '600 18px Arial'; c.fillText(o.rcd ? 'IΔn '+o.ma+'  Δt '+o.t : 'DZ20', W/2, 90); });
-  const nm = plane(Math.min(w*0.6, 7*sz), 2.4*sz, lb, -w*0.15, h*0.27, 5.9*sz, g, true); if(o.rcd) pick(nm, 'rcd-'+o.box);
-  /* 手柄：红色拨杆，合＝朝上 */
-  const hd = grp(-w*0.12, -h*0.05, 5.4*sz, g); rbox(2.2*sz, 3.6*sz, 2*sz, 0.4, M(0xd8231c, {roughness:0.4}), 0, 1.6*sz, 1*sz, hd); hd.userData.spd = 12; hd.userData.y0 = hd.position.y; hd.userData.dy = 1.3*sz; ROT2[id] = hd;
-  pad(3.4*sz, 5*sz, 4*sz, 'b-'+id, -w*0.12, 0.3*sz, 6.5*sz, g); if(BOXN[o.box]) pick(g.children[0], 'firm-'+o.box);   /* 手柄才是开关，点外壳＝晃一晃查牢固 */
-  const T = {}; for(let i=0;i<poles;i++){ const px = -w/2 + pw*(i+0.5); [[1, 'top'], [-1, 'bot']].forEach(function(s){ zcyl(0.55*sz, 0.4, STEEL, px, s[0]*h*0.42, 5.4*sz, g, 6); T[s[1]+i] = [x+px, y + s[0]*h*0.42, 1.5 + 5.4*sz + 0.4]; }); }
+const COPPER = M(0xc98a4e, {metalness:0.9, roughness:0.32});
+const CASEB = M(0x1b1c1f, {roughness:0.38}), CASEB2 = M(0x26282c, {roughness:0.5});
+const PCCLEAR = new THREE.MeshPhysicalMaterial({color:0xf2f6f8, roughness:0.06, metalness:0, transparent:true, opacity:0.26, clearcoat:1, clearcoatRoughness:0.05, depthWrite:false});
+const IVORY = M(0x9da2a7, {roughness:0.45, metalness:0.35});   /* 透明盖下面的机构：银灰色（照片） */
+const CHUTE = ctex(64, 128, function(c, W, H){ c.fillStyle = '#3a3c40'; c.fillRect(0, 0, W, H); for(let y=6;y<H;y+=12){ c.fillStyle = '#8c9095'; c.fillRect(4, y, W-8, 5); c.fillStyle = '#1e1f22'; c.fillRect(4, y+5, W-8, 2); } });
+const CHUTEM = new THREE.MeshStandardMaterial({map:CHUTE, roughness:0.5, metalness:0.4});
+/* 塑壳断路器（照考场实物照片）：整个外壳是透明塑料，透过去看见里面黑灰色机构、每极一个橙色指示窗、白色圆钮、二维码贴纸、额定电流标签；
+   中间盖高一级，上下接线端子低一级、每极一颗镀铬螺钉；红色大拨杆绕轴拨。返回端子坐标（和原来一致） */
+const SHELL = new THREE.MeshPhysicalMaterial({color:0xeef3f6, roughness:0.08, metalness:0, transparent:true, opacity:0.16, clearcoat:1, clearcoatRoughness:0.03, envMapIntensity:1.6, depthWrite:false});
+const SHELLEDGE = new THREE.LineBasicMaterial({color:0xffffff, transparent:true, opacity:0.3});
+const INNER = M(0x1d1f22, {roughness:0.5}), INNER2 = M(0x3c4045, {roughness:0.45, metalness:0.3}), WHITEP = M(0xf1f1ee, {roughness:0.4});
+const QR = ctex(128, 96, function(c, W, H){ c.fillStyle = '#f4f6f8'; c.beginPath(); c.ellipse(W/2, H/2, W/2-2, H/2-2, 0, 0, 7); c.fill();
+  c.fillStyle = '#1b2a44'; for(let i=0;i<9;i++) for(let j=0;j<7;j++) if(((i*7+j*3)%5)<2 || (i<2&&j<2) || (i>6&&j<2)) c.fillRect(W*0.24 + i*W*0.058, H*0.17 + j*H*0.095, W*0.052, H*0.085); });
+function shellBox(g, w, h, d, x, y, z){ const geo = new RoundedBoxGeometry(w, h, d, 2, Math.min(0.45, w/2-0.01, h/2-0.01, d/2-0.01)); const m = new THREE.Mesh(geo, SHELL); m.position.set(x, y, z); m.renderOrder = 2; g.add(m);
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)), SHELLEDGE); e.position.copy(m.position); g.add(e); return m; }
+function mccb(par, id, x, y, poles, sz, o){ o = o||{}; if(o.box==='zb') sz *= 1.22;   /* 总箱：照片里断路器占板宽四分之一，放大 */
+  const pw = 3.2*sz, w = pw*poles + (o.rcd ? 2.6*sz : 0), h = 13*sz, g = grp(x, y, 1.5, par);
+  const D = 5.4*sz, tH = h*0.17, tD = D - 1.1*sz, ty = h*0.415;
+  shadow(rbox(w, h, 0.7*sz, 0.3, M(0x1e2023, {roughness:0.6}), 0, 0, 0.35*sz, g));                      /* 黑色底板（点它＝晃一晃查牢固） */
+  box(w*0.94, h*0.62, 2.4*sz, INNER, 0, 0, 0.7*sz + 1.2*sz, g);                                           /* 里面的机构（正面细节画在贴图上，照 K32 的做法） */
+  const hxI = poles===2 ? 0 : Math.floor(poles/2), fw = w*0.94, fh = h*0.62, rcdW = o.rcd ? 2.6*sz/w : 0;
+  const face = ctex(Math.round(150*w/sz/3.2), Math.round(150*fh/sz/3.2), function(c, W, H){
+    const P = W*(1 - rcdW)/poles, gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#2a2d31'); gr.addColorStop(1, '#17191c'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
+    for(let i=0;i<poles;i++){ const x0 = i*P, cx = x0 + P/2;
+      c.fillStyle = 'rgba(255,255,255,.08)'; c.fillRect(x0 + P - 3, 0, 3, H);
+      for(let k=0;k<7;k++){ c.fillStyle = '#5d6268'; c.fillRect(cx - P*0.3, H*0.04 + k*H*0.028, P*0.6, H*0.012); c.fillStyle = '#0d0e10'; c.fillRect(cx - P*0.3, H*0.052 + k*H*0.028, P*0.6, H*0.008); }
+      const iy = H*0.3; c.fillStyle = '#0e0f11'; c.beginPath(); c.roundRect(cx - P*0.16, iy - P*0.16, P*0.32, P*0.32, P*0.06); c.fill();
+      const og = c.createRadialGradient(cx - P*0.04, iy - P*0.05, 1, cx, iy, P*0.14); og.addColorStop(0, '#ffd2a8'); og.addColorStop(0.35, '#ff7a26'); og.addColorStop(1, '#a8360a');
+      c.fillStyle = og; c.beginPath(); c.arc(cx, iy, P*0.12, 0, 7); c.fill();
+      c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.ellipse(cx - P*0.04, iy - P*0.05, P*0.035, P*0.02, -0.6, 0, 7); c.fill();
+      if(i!==hxI){ const by = H*0.66; const wg = c.createRadialGradient(cx - P*0.06, by - P*0.07, 2, cx, by, P*0.2); wg.addColorStop(0, '#ffffff'); wg.addColorStop(0.7, '#e3e3df'); wg.addColorStop(1, '#a9aaa6');
+        c.fillStyle = 'rgba(0,0,0,.5)'; c.beginPath(); c.arc(cx + 2, by + 3, P*0.2, 0, 7); c.fill(); c.fillStyle = wg; c.beginPath(); c.arc(cx, by, P*0.19, 0, 7); c.fill(); }
+      c.fillStyle = 'rgba(210,214,218,.5)'; for(let k=0;k<3;k++) c.fillRect(cx - P*0.3, H*0.86 + k*H*0.03, P*(0.6 - k*0.12), H*0.012); }
+    const qx = P*0.5, qy = H*0.5; c.fillStyle = '#f3f5f7'; c.beginPath(); c.ellipse(qx, qy, P*0.36, P*0.24, 0, 0, 7); c.fill();
+    c.fillStyle = '#1d3150'; for(let i=0;i<8;i++) for(let j=0;j<6;j++) if(((i*5 + j*7 + i*j)%4)<2 || (i<2&&j<2)||(i>5&&j<2)||(i<2&&j>3)) c.fillRect(qx - P*0.2 + i*P*0.05, qy - P*0.14 + j*P*0.048, P*0.044, P*0.042);
+    const rg = c.createRadialGradient(P*0.46, H*0.8, 1, P*0.5, H*0.81, P*0.09); rg.addColorStop(0, '#ff8a80'); rg.addColorStop(1, '#a3140e'); c.fillStyle = rg; c.beginPath(); c.arc(P*0.5, H*0.81, P*0.08, 0, 7); c.fill();
+    c.fillStyle = 'rgba(220,224,228,.85)'; c.font = '600 '+Math.round(P*0.1)+'px Arial'; c.textAlign = 'center'; c.fillText('DZ20L-'+(o.amp||'100A').replace('A',''), P*(hxI+0.5), H*0.17);
+    if(o.rcd){ const x0 = W*(1 - rcdW), rw = W*rcdW; c.fillStyle = '#e6e7e3'; c.fillRect(x0 + 2, H*0.06, rw - 4, H*0.88); c.fillStyle = '#9b9d9a'; c.fillRect(x0 + 2, H*0.06, 2, H*0.88);
+      const cx = x0 + rw/2; c.fillStyle = '#2fbf4a'; c.beginPath(); c.arc(cx, H*0.3, rw*0.12, 0, 7); c.fill();
+      const tg = c.createRadialGradient(cx - 3, H*0.62 - 3, 1, cx, H*0.62, rw*0.22); tg.addColorStop(0, '#ff8a80'); tg.addColorStop(1, '#b3160f'); c.fillStyle = tg; c.beginPath(); c.arc(cx, H*0.62, rw*0.2, 0, 7); c.fill();
+      c.fillStyle = '#333'; c.textAlign = 'center'; c.font = '700 '+Math.round(rw*0.2)+'px Arial'; c.fillText('T', cx, H*0.76); c.font = '500 '+Math.round(rw*0.13)+'px Arial'; c.fillText(o.ma||'', cx, H*0.88); } });
+  plane(fw, fh, face, 0, 0, 3.12*sz, g);
+  for(let i=0;i<poles;i++){ const px = -w/2 + pw*(i+0.5);
+    [1, -1].forEach(function(sg){ const yy = sg*ty;
+      box(pw*0.78, tH*0.8, 1.4*sz, INNER, px, yy, 0.7*sz + 0.7*sz, g);                                     /* 端子腔 */
+      box(pw*0.62, tH*0.5, 0.3*sz, COPPER, px, yy - sg*tH*0.08, 2.2*sz, g);                                  /* 铜压板 */
+      zcyl(0.55*sz, 0.5*sz, CHROME, px, yy - sg*tH*0.08, 2.35*sz, g, 20);                                    /* 镀铬螺钉 */
+      box(0.75*sz, 0.14*sz, 0.1, M(0x6a6f74, {metalness:0.8}), px, yy - sg*tH*0.08, 2.86*sz, g); }); }
+  const lb = ctex(160, 96, function(c, W, H){ c.fillStyle = '#fbfbf8'; c.fillRect(0, 0, W, H); c.strokeStyle = '#222'; c.lineWidth = 3; c.strokeRect(2, 2, W-4, H-4);
+    c.fillStyle = '#111'; c.font = '800 46px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(o.amp || '100A', W/2, H/2+2); });
+  const hx = -w/2 + pw*(hxI + (poles===2 ? 1 : 0.5));
+  const nm = plane(2.0*sz, 1.1*sz, lb, hx, -h*0.2, 3.2*sz, g); if(o.rcd) pick(nm, 'rcd-'+o.box);
+  /* 透明外壳：中间盖高、上下端子低一级 */
+  shellBox(g, w, h - 2*tH, D, 0, 0, D/2);
+  [1, -1].forEach(function(sg){ shellBox(g, w, tH, tD, 0, sg*ty, tD/2); });
+  /* 拨杆窗 + 红色拨杆（绕横轴转，合＝朝上） */
+  box(2.7*sz, 3.6*sz, 0.2*sz, M(0x15171a), hx, h*0.03, D - 0.1*sz, g);
+  const hd = grp(hx, h*0.03, D - 1.4*sz, g);
+  rbox(2.2*sz, 1.5*sz, 3.6*sz, 0.4, M(0xd8231c, {roughness:0.35}), 0, 0, 1.8*sz, hd); rbox(2.5*sz, 2.0*sz, 0.9*sz, 0.4, M(0xc81d17, {roughness:0.35}), 0, 0, 3.5*sz, hd);
+  hd.userData.spd = 12; hd.userData.rock = true; hd.userData.amp = 0.42; ROT2[id] = hd;
+  pad(3.4*sz, 5*sz, 4*sz, 'b-'+id, hx, h*0.03, D + 1.5*sz, g); if(BOXN[o.box]) pick(g.children[0], 'firm-'+o.box);
+  const T = {}; for(let i=0;i<poles;i++){ const px = -w/2 + pw*(i+0.5); [[1, 'top'], [-1, 'bot']].forEach(function(s){ T[s[1]+i] = [x+px, y + s[0]*h*0.42, 1.5 + 5.4*sz + 0.4]; }); }
   return T; }
 function bar(par, x, y, n, mat){ shadow(box(n*2.2+1, 1.6, 1.2, mat, x, y, 2.2, par)); for(let i=0;i<n;i++) zcyl(0.45, 0.6, STEEL, x - n*1.1 + 1.1 + i*2.2, y, 2.6, par, 6); return [x, y]; }
 function board(id){ const P = BOXPOS[id], g = grp(P.x, P.y, P.z); BOX[id] = g; stand(g, P.w, P.y, P.h);
@@ -818,16 +872,21 @@ function regT(id, loc, list){ const P = BOXPOS[id]; Object.keys(list).forEach(fu
 /* ── 总配电箱：上排 红灯、电压转换开关、V + A×3；中排 电能表、漏电小开关、隔离开关（挂牌）；下排 出线断路器 + 两台备用；底下 地排（左）、零排（右） ── */
 const ZBM = {};
 /* 出厂接好的彩色硬线：从 a 端子弯到 b 端子（照片里黄绿红蓝弯线，从开关上面绕过去） */
-function hardWire(g, a, b, col, lift, r){ lift = lift || 4;
-  /* 照片里的出厂线：横平竖直，拐角是小圆弧（拐角前后各加一个点，弯得紧） */
-  const down = a[1] > b[1] + 4, lv = down ? (a[1] + b[1])/2 + (lift - 4)*0.9 : Math.max(a[1], b[1]) + lift, Z = 9.5, k = 1.4;
-  const P = [[a[0], a[1], 6.8], [a[0], a[1] + (down ? -1 : 1)*1.6, Z]];
-  const ca = [a[0], lv], cb = [b[0], lv];
-  P.push([ca[0], ca[1] + (down ? k : -k), Z], [ca[0] + Math.sign(b[0]-a[0])*k, ca[1], Z], [cb[0] - Math.sign(b[0]-a[0])*k, cb[1], Z], [cb[0], cb[1] + (down ? -k : -k)*(b[1] < lv ? 1 : -1), Z]);
-  P.push([b[0], b[1] + (b[1] < lv ? 1.6 : -1.6), Z], [b[0], b[1], 6.8]);
-  const pts = P.filter(function(q, i){ return i===0 || Math.hypot(q[0]-P[i-1][0], q[1]-P[i-1][1], q[2]-P[i-1][2]) > 0.3; }).map(function(q){ return new THREE.Vector3(q[0], q[1], q[2]); });
-  const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-  g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 60, r||0.55, 8), M(col, {roughness:0.4}))); }
+/* 线头：热缩管 + 铜压接管，从端子顶面（dir=+1）或底面（-1）插进透明端子 */
+function lugEnd(g, p, dir, col, r, zl){ const sx = p[0], sy = p[1];
+  cyl(r*0.95, 1.4, COPPER, sx, sy + dir*0.9, zl, g, 14);
+  cyl(r*1.25, 2.6, M(col, {roughness:0.28}), sx, sy + dir*2.8, zl, g, 16); }
+function wireTube(g, P, col, r){ const pts = P.map(function(q){ return new THREE.Vector3(q[0], q[1], q[2]); });
+  const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 48, r, 10), M(col, {roughness:0.32})); g.add(shadow(m)); }
+function holeAt(g, x, y){ const H = g.userData.holes = g.userData.holes || []; for(const q of H) if(Math.hypot(q[0]-x, q[1]-y) < 2.6) return q[1]; H.push([x, y]); grommet(g, x, y, 1.15); return y; }   /* 挨得近的共用一个护线圈 */
+/* 出厂硬线（照实物）：a（上一个开关下端）出线 → 正下方护线圈钻到板后；b（下一个开关上端）正上方护线圈钻出来 → 往前拱个小弯插进端子 */
+function hardWire(g, a, b, col, lift, r){ r = (r||0.55)*1.25; const zl = 1.5 + (a[2] - 1.9)*0.5, zb = 1.5 + (b[2] - 1.9)*0.5;
+  const sy = holeAt(g, a[0], a[1] - 9);
+  wireTube(g, [[a[0], a[1]-4.0, zl], [a[0], a[1]-5.6, zl], [a[0], sy+1.6, zl*0.75], [a[0], sy+0.3, 2.4], [a[0], sy, 1.4]], col, r);
+  lugEnd(g, a, -1, col, r, zl);
+  const gy = holeAt(g, b[0], b[1] + 9.5);
+  wireTube(g, [[b[0], gy, 1.4], [b[0], gy-0.4, 3.2], [b[0], gy-1.8, zb + 2.2], [b[0], b[1]+5.8, zb + 0.6], [b[0], b[1]+4.0, zb]], col, r);
+  lugEnd(g, b, 1, col, r, zb); }
 const WCOL = [0xe8c21a, 0x1f9a4a, 0xd8321e, 0x1c5fc4];
 /* ── 总配电箱（照 临电总分.jpg 左板）：上排 红灯、电压转换开关、V + A×3；中排 电能表、小断路器、隔离开关（挂牌）、备用漏保；下排 三台漏保（中间这台接分配电箱）；底下线孔、地排、零排 ── */
 { const g = BOX.zb, P = BOXPOS.zb;
@@ -1032,7 +1091,7 @@ function mkERT(g){ shadow(rbox(17, 7, 13, 1.2, M(0xe8c21a, {roughness:0.45}), 0,
 function setLamp(m, on){ m.material.emissiveIntensity = on ? 2.2 : 0; m.material.color.setHex(on ? m.userData.base : 0x5a2a26); }
 let lastWire = '';
 function sync(){
-  BRKS.forEach(function(k){ const h = ROT2[k]; if(!h) return; if(h.userData.knob) ease(h, 'rz', S[k] ? -Math.PI/2 : 0); else if(h.userData.rock) ease(h, 'rx', S[k] ? -0.28 : 0.28); else ease(h, 'py', h.userData.y0 + (S[k] ? h.userData.dy : -h.userData.dy)); });
+  BRKS.forEach(function(k){ const h = ROT2[k]; if(!h) return; if(h.userData.knob) ease(h, 'rz', S[k] ? -Math.PI/2 : 0); else if(h.userData.rock){ const am = h.userData.amp || 0.28; ease(h, 'rx', S[k] ? -am : am); } else ease(h, 'py', h.userData.y0 + (S[k] ? h.userData.dy : -h.userData.dy)); });
   S.zLive = liveNow(); setLamp(ZBM.lamp, S.qs);
   VIS.sign.visible = S.sign; VIS.doorPE.visible = S.doorPE;
   ['c1','c2','c3'].forEach(function(r){ VIS['ghost-'+r].visible = !S.laid[r]; ROUTEPAD[r].forEach(function(p){ p.visible = !S.laid[r] || !S.hold; }); });
