@@ -56,8 +56,8 @@ button.pri{background:#2f5d9e;border-color:#4a7cc4}
 <canvas id="lcdMag" width="384" height="204" style="position:fixed;right:8px;top:74px;width:150px;height:80px;border-radius:8px;border:3px solid #34373c;z-index:4;display:none;pointer-events:none;box-shadow:0 4px 14px #0006"></canvas>
 <div id="netbar" style="position:fixed;left:8px;top:44px;z-index:6;display:none;font-size:12px;background:#23262bdd;color:#e8eaed;border:1px solid #3a3f46;border-radius:99px;padding:2px 10px"></div>
 <div id="wait" style="position:fixed;inset:0;z-index:7;display:none;align-items:center;justify-content:center;background:#1b1d21ea"><div style="width:min(340px,calc(100% - 32px));text-align:center">
-  <div style="color:var(--mu);font-size:14px">把房间号发给考官</div><div id="waitCode" style="font-size:44px;font-weight:800;letter-spacing:6px;margin:6px 0">------</div>
-  <div id="waitSt" style="color:var(--mu);font-size:14px;margin-bottom:12px">连接中…</div><button id="waitCopy" class="pri" style="width:100%;padding:10px">复制房间号和链接</button><button id="waitCancel" style="width:100%;padding:10px;margin-top:8px">取消</button></div></div>
+  <div id="waitHead" style="color:var(--mu);font-size:14px">把房间号发给考官</div><div id="waitCode" style="font-size:44px;font-weight:800;letter-spacing:6px;margin:6px 0">------</div>
+  <div id="waitSt" style="color:var(--mu);font-size:14px;margin-bottom:12px">连接中…</div><button id="waitCopy" class="pri" style="width:100%;padding:10px">复制房间号和链接</button><button id="waitCancel" style="width:100%;padding:10px;margin-top:8px">退出联机</button></div></div>
 <div id="board" style="position:fixed;left:8px;right:8px;top:70px;overflow:hidden;z-index:5;display:none;pointer-events:none;background:#23262bcc;border:1px solid #3a3f46;border-radius:12px;padding:8px 10px;font-size:12.5px;line-height:1.45"></div>
 
 <div id="panel">
@@ -624,7 +624,8 @@ function finish(){
   $('shRes').style.display = 'flex';
   if (NET.role === 'cand'){ NET.prev = ''; NET.prevT = 0; netTick(performance.now() + 1e5); netSend({t:'result', score, cats, stop:F.stop || null}); netEv('交卷：' + score + ' 分' + (F.stop ? '（终止）' : '')); }
 }
-$('resAgain').onclick = () => { $('shRes').style.display = 'none'; $('start').style.display = 'flex'; };
+$('resAgain').onclick = () => { $('shRes').style.display = 'none'; if (NET.role === 'cand'){ candWait(); return; } $('start').style.display = 'flex'; };
+function candWait(){ $('start').style.display = 'none'; $('wait').style.display = 'flex'; $('waitCode').textContent = NET.room; $('waitHead').textContent = '还在房间里'; $('waitSt').textContent = performance.now() - NET.lastPeer < 10000 ? '等考官出下一题…' : '等考官进入…'; }
 
 $('sayOk').onclick = () => { const t = $('sayIn').value.trim(); $('shRep').style.display = 'none'; if (t) sayText(t); };
 { const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -992,6 +993,7 @@ function netStatus(t){ const el = $('netbar'); el.style.display = NET.role ? 'bl
   el.innerHTML = `🌐 房间 ${NET.room} · ${netOn() ? '<span style="color:#7ee2a8">已连接</span>' : '<span style="color:#f0a83a">连接中…</span>'} · ${peer ? who + '在线' : who + '未进入'}` + (t ? ' · ' + t : ''); }
 function netConnect(role, room){
   NET.role = role; NET.room = room; NET.lastPeer = 0;
+  try { history.replaceState(null, '', location.pathname + location.search + '#r=' + room + '&as=' + role); } catch(e){}   /* 刷新后自动回到这个房间 */
   if (NET.cli) NET.cli.close();
   NET.cli = MqttLite(BROKER, 'k1' + role[0] + Math.random().toString(36).slice(2, 9), onNet, st => { netStatus(); if (st === 'ok') netSend({t:'hi', role}); });
   NET.cli.subscribe(ntopic(role === 'cand' ? 'e' : 'c'));
@@ -1001,8 +1003,8 @@ function onNet(topic, msg){
   let m; try { m = JSON.parse(msg); } catch(e){ return; }
   NET.lastPeer = performance.now();
   if (NET.role === 'cand'){
-    if (m.t === 'hi'){ $('waitSt').textContent = '考官已进入，等他出题…'; }
-    else if (m.t === 'assign'){ $('wait').style.display = 'none'; TASK = m.task; begin('exam', m); netEv('考官出题：' + asgText(m)); }
+    if (m.t === 'hi'){ if ($('wait').style.display !== 'none') $('waitSt').textContent = '考官在线，等他出题…'; }
+    else if (m.t === 'assign'){ $('wait').style.display = 'none'; document.querySelectorAll('.sheet').forEach(x => x.style.display = 'none'); TASK = m.task; begin('exam', m); netEv('考官出题：' + asgText(m)); toast('考官出了新题：' + asgText(m), true); }
     else if (m.t === 'end'){ if (mode && !F.over){ toast('考官结束了考试', true); finish(); } }
     else if (m.t === 'final'){ $('resT').textContent = `成绩单　考官确认：${m.score} / 15${m.stop ? '（终止）' : ''}`; toast('考官确认成绩：<b>' + m.score + ' 分</b>', true); $('shRes').style.display = 'flex'; }
   } else {
@@ -1086,7 +1088,7 @@ function renderBoard(){
     $('board').innerHTML = `<b>${asgText({task:d.task, dcAsk:d.tbv.dcAsk, v:d.task === 'V' ? (d.tbv.dcAsk ? d.tbv.dc : d.tbv.ac) : d.tbv.r})}</b> · ${NET.result ? '交卷' : '目前'} <b>${sc}</b>/15`
       + (d.F.stop ? `<br><span class="bad">⛔ 终止：${d.F.stop}</span>` : lastBad ? `<br><span class="bad">✗ ${lastBad.n}${lastBad.why ? '：' + lastBad.why : ''}</span>` : '') + `<span style="color:#8b9097"> · 点「评分表」看全部</span>`; }
   b.querySelectorAll('[data-cat]').forEach(x => x.onclick = () => { const c = +x.dataset.cat; NET.cats = NET.cats || cats.slice(); NET.cats[c] = !NET.cats[c]; renderBoard(); });
-  const fo = $('finalOk'); if (fo) fo.onclick = () => { netSend({t:'final', score:sc, stop:d.F.stop}); toast('已发给考生', true); };
+  const fo = $('finalOk'); if (fo) fo.onclick = () => { netSend({t:'final', score:sc, stop:d.F.stop}); $('shBoard').style.display = 'none'; toast('已发给考生。点「出题」出下一题', true); };
 }
 /* —— 入口 —— */
 $('goOnline').onclick = () => {
@@ -1095,7 +1097,7 @@ $('goOnline').onclick = () => {
 };
 $('waitCopy').onclick = () => { const u = location.href.split('#')[0] + '#k=' + NET.room, t = `K1 数字万用表联机考试：房间号 ${NET.room}\n打开 ${u} ，点「我当考官」`;
   (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('已复制，发给考官', true)).catch(() => prompt('复制下面这段发给考官', t)); };
-$('waitCancel').onclick = () => { if (NET.cli) NET.cli.close(); NET.role = null; netStatus(); $('wait').style.display = 'none'; $('start').style.display = 'flex'; };
+$('waitCancel').onclick = () => { if (NET.cli) NET.cli.close(); NET.cli = null; NET.role = null; netStatus(); try { history.replaceState(null, '', location.pathname + location.search); } catch(e){} $('wait').style.display = 'none'; $('start').style.display = 'flex'; };
 $('goExaminer').onclick = () => { $('shJoin').style.display = 'flex'; setTimeout(() => $('joinCode').focus(), 50); };
 $('joinOk').onclick = () => { const c = $('joinCode').value.replace(/\D/g, ''); if (c.length !== 6) return toast('房间号是 6 位数字'); $('shJoin').style.display = 'none'; examinerStart(c); };
 function examinerStart(code){
@@ -1105,6 +1107,8 @@ function examinerStart(code){
   renderBoard(); view('bench');
 }
 if (/^#k=\d{6}$/.test(location.hash)) setTimeout(() => { $('joinCode').value = location.hash.slice(3); }, 0);
+{ const m = location.hash.match(/^#r=(\d{6})&as=(cand|exam)$/);                 /* 刷新：自动回到原来的房间 */
+  if (m) setTimeout(() => { if (m[2] === 'exam') examinerStart(m[1]); else { netConnect('cand', m[1]); $('waitHead').textContent = '回到房间'; $('start').style.display = 'none'; $('wait').style.display = 'flex'; $('waitCode').textContent = m[1]; $('waitSt').textContent = '连接服务器…'; } }, 0); }
 /* —— 出题面板（照讲义：电压 0~36V 直流或交流，电阻 0~100kΩ） —— */
 let asg = {task:'V', dcAsk:true, v:0};
 function randAsg(){ asg.dcAsk = Math.random() < 0.5; $('asVolt').value = (6 + Math.random()*29).toFixed(asg.dcAsk ? 2 : 1); $('asRes').value = (5 + Math.random()*90).toFixed(2);
@@ -1117,6 +1121,8 @@ $('asRand').onclick = () => { asg.task = Math.random() < 0.5 ? 'V' : 'R'; randAs
 $('asSend').onclick = () => {
   const v = parseFloat(asg.task === 'V' ? $('asVolt').value : $('asRes').value);
   if (!isFinite(v) || v <= 0 || (asg.task === 'V' ? v > 36 : v > 100)) return toast(asg.task === 'V' ? '电压要在 0~36V' : '电阻要在 0~100kΩ');
+  if (!netOn()) return toast('还没连上服务器，稍等一两秒再发');
+  if (performance.now() - NET.lastPeer > 10000) return toast('考生还没进房间（顶上显示「考生在线」再发）');
   const m = {t:'assign', task:asg.task, dcAsk:asg.dcAsk, v}; netSend(m);
   NET.evs = [{ts:Date.now(), s:'出题：' + asgText(m)}]; NET.snap = null; NET.result = null; NET.cats = null; $('shAssign').style.display = 'none'; renderBoard(); toast('已发题', true);
 };
