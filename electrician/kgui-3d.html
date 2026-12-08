@@ -146,7 +146,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{
 <script type="module">
 import * as THREE from 'three';
 /* 12-04 他要能看出是哪个版本：改完一版就把这里 +1，跟 k3-3d.html 链接的 ?v= 一起改 */
-const VER = 'v15 · 12-04';
+const VER = 'v16 · 12-08';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -472,7 +472,7 @@ window.addEventListener('error', function(e){ fatal('页面出错：'+e.message)
 const Q = new URLSearchParams(location.search);
 const canvas = document.getElementById('gl');
 let renderer;
-try{ renderer = new THREE.WebGLRenderer({canvas:canvas, antialias:true, preserveDrawingBuffer:Q.has('shot'), logarithmicDepthBuffer:true});   /* 12-04 他说柜底黑条闪：深度精度不够（远近面比太大），改对数深度 */ }
+try{ renderer = new THREE.WebGLRenderer({canvas:canvas, antialias:true, preserveDrawingBuffer:Q.has('shot')});   /* 12-04 柜底黑条闪加过对数深度；12-08 拿掉（太费 GPU，帧率低），闪烁靠错开共面已解决，实测镜头微动无新增花斑 */ }
 catch(e){ fatal('这个浏览器开不了 3D（WebGL）。换 Chrome 试试。'); throw e; }
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));   /* 12-04 流畅度：3 倍像素太费，2 倍肉眼看不出差别 */
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
