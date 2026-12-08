@@ -293,25 +293,27 @@ function label(txt, w, h, par, pos, o={}){ const t = textTex((g, W, H) => { g.fi
   o.stepTxt = ['口述检查：「验电笔外观完好无破损，各部件完好，有合格证，在有效期内，可以正常使用」', '手指按住笔尾金属，先在已知带电点上验：氖管亮＝验电笔好', '再验插座 4 个孔（两孔 L、N，三孔 L、N），看氖管亮不亮', '记录：验电笔类型（氖管式）、插座带电 / 不带电', '「操作完毕」，验电笔放回原处'];
 }
 /* —— 00 级绝缘手套：立在桌上的一只手套（抓气：卷袖口三下、捏手指不漏气）+ 穿戴（袖口套在工作服袖子外面） —— */
+/* 照常见 00 级款：红色天然橡胶，五指分开，袖口外翻成喇叭口，手腕处贴白底标签（尺码 / 级别） */
+const RUB = P(0xd42a1e, 0.5, {clearcoat:0.35});
 function makeGlove(mat){
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   mesh(new RoundedBoxGeometry(76, 84, 26, 4, 12), mat, body).position.y = 132;
   [[-27, 196, 46], [-9, 202, 54], [9, 200, 52], [26, 192, 42]].forEach(([x, y, l]) => { const f = mesh(new THREE.CapsuleGeometry(9, l - 18, 6, 14), mat, body); f.position.set(x, y + 2, 0); });
   { const t = mesh(new THREE.CapsuleGeometry(10, 26, 6, 14), mat, body); t.position.set(-48, 130, 2); t.rotation.z = 0.75; }
-  const cuff = mesh(new THREE.CylinderGeometry(36, 40, 92, 32, 1, true), mat, g); cuff.position.y = 46; cuff.material.side = THREE.DoubleSide;
+  const cuff = mesh(new THREE.CylinderGeometry(36, 47, 92, 32, 1, true), mat, g); cuff.position.y = 46; cuff.material.side = THREE.DoubleSide;
   const roll = mesh(new THREE.TorusGeometry(40, 5, 10, 32), mat, g); roll.rotation.x = Math.PI/2; roll.position.y = 2; roll.visible = false;
   return {g, body, cuff, roll};
 }
 { const g = grp(), o = PRO.glove = {g};
-  const GL = makeGlove(M.latex); GL.g.position.set(-80, 0, 20); g.add(GL.g); o.GL = GL;
-  label('00 级　AC 2.5kV\n合格证 2026.06 · 有效期 1 年', 54, 22, GL.g, [0, 46, 40.5], {fs:6, fs2:4.4, lh:7, bg:'#fff6e6'});
+  const GL = makeGlove(RUB); GL.g.position.set(-80, 0, 20); g.add(GL.g); o.GL = GL;
+  label('00 级　AC 2.5kV　9 号\n合格证 2026.06 · 有效期 1 年', 60, 22, GL.g, [0, 46, 44], {fs:6, fs2:4.4, lh:7, bg:'#ffffff', bd:'#c9a646'});
   pickable(hitBox(100, 60, 90, 'gl:cuff', GL.g, [0, 40, 0]), 'gl:cuff');
   pickable(hitBox(110, 150, 60, 'gl:hand', GL.g, [0, 150, 0]), 'gl:hand');
   /* 穿戴后：两只前臂（蓝工作服袖）戴着手套，竖着举在胸前 */
   const ARM = new THREE.Group(); ARM.position.set(70, 0, 20); g.add(ARM); o.ARM = ARM;
   o.arms = [-1, 1].map(s => { const a = new THREE.Group(); a.position.x = s*62; ARM.add(a);
     const sl = mesh(new THREE.CylinderGeometry(33, 36, 120, 28), M.blue, a); sl.position.y = 30;
-    const gv = makeGlove(M.latex); gv.g.scale.set(s*0.82, 0.82, 0.82); gv.g.position.y = 40; a.add(gv.g);
+    const gv = makeGlove(RUB); gv.g.scale.set(s*0.82, 0.82, 0.82); gv.g.position.y = 40; a.add(gv.g);
     return {a, sl, gv}; });
   pickable(hitBox(260, 110, 90, 'gl:sleeve', ARM, [0, 75, 0]), 'gl:sleeve');
   label('工作服袖口', 60, 14, ARM, [0, 6, 48], {fs:8, bg:'#e8eaed'});
@@ -343,7 +345,7 @@ function makeGlove(mat){
             {n:'按规范穿戴（袖口套在工作服袖口外）', pts:5, ok:s.worn && s.cuff, why:!s.worn ? '没戴' : s.cuff ? '' : '袖口没套在工作服外面'}]; };
   o.stepTxt = ['口述检查：「外观完好无破损，等级为 00 级，五指无黏连，有合格证，在有效期内，可以正常使用」', '抓气（气密性）试验：从袖口往里卷三下把空气封住，捏手指看鼓胀、不漏气', '戴上手套，手套袖口套在工作服袖口外面', '「操作完毕」'];
 }
-/* —— 防护眼镜：桌上一副护目镜 + 人头模型；点眼镜戴上，点松紧带调到贴合 —— */
+/* —— 防护眼镜：桌上一副防护眼镜 + 人头模型；点眼镜戴上，点镜腿调到贴合 —— */
 { const g = grp(), o = PRO.goggles = {g};
   const HD = new THREE.Group(); HD.position.set(40, 0, -30); g.add(HD); o.HD = HD;
   mesh(new THREE.CylinderGeometry(70, 90, 40, 32), M.blue, HD).position.y = 20;            /* 肩 */
@@ -352,30 +354,40 @@ function makeGlove(mat){
   { const n = mesh(new THREE.ConeGeometry(9, 22, 12), M.skin, HD); n.position.set(0, 134, 56); n.rotation.x = Math.PI/2; }
   for (const s of [-1, 1]){ const e = mesh(new THREE.SphereGeometry(5, 12, 10), P(0x2a2a2c, 0.3), HD); e.position.set(s*20, 150, 50); }
   { const hat = mesh(new THREE.SphereGeometry(63, 36, 18, 0, Math.PI*2, 0, Math.PI*0.5), M.yel, HD); hat.position.y = 168; }
+  /* 照常见款（霍尼韦尔 S200A 一类）：一片式透明包覆镜片、上沿蓝色眉框、可伸缩镜腿（前段蓝、后段黑，拉出来调长短） */
   const GG = new THREE.Group(); g.add(GG); o.GG = GG;
-  const fr = P(0x2c3036, 0.5);
-  mesh(new RoundedBoxGeometry(104, 40, 10, 3, 6), fr, GG);
-  mesh(new RoundedBoxGeometry(98, 34, 11, 3, 6), M.lens, GG).position.z = 2;
-  o.strap = mesh(new THREE.TorusGeometry(60, 3.2, 8, 40, Math.PI*1.25), P(0x2a2c30, 0.8), GG); o.strap.rotation.set(Math.PI/2, 0, -Math.PI*0.125 + Math.PI); o.strap.position.z = -52;
-  label('合格证 · 有效期至 2027.06', 46, 8, GG, [0, -26, 5.6], {fs:4.5, bg:'#fff6e6'});
-  pickable(hitBox(100, 50, 40, 'gg:gg', GG, [0, 0, 0]), 'gg:gg');
-  for (const x of [-66, 66]) hitBox(36, 70, 130, 'gg:strap', HD, [x, 150, -10]);
+  const blue = P(0x1f4fa8, 0.4, {clearcoat:0.5}), blk = P(0x1d1f23, 0.6);
+  const lens = new THREE.MeshPhysicalMaterial({color:0xeef6ff, roughness:0.05, transmission:0, transparent:true, opacity:0.35, clearcoat:1, side:THREE.DoubleSide, depthWrite:false});
+  mesh(new THREE.CylinderGeometry(68, 66, 40, 40, 1, true, -0.78, 1.56), lens, GG).position.y = -4;
+  { const bw = new THREE.Group(); bw.rotation.y = -(Math.PI/2 - 0.8); GG.add(bw);
+    const b = mesh(new THREE.TorusGeometry(69, 3.6, 8, 40, 1.6), blue, bw); b.rotation.x = Math.PI/2; b.position.y = 16; }
+  mesh(new RoundedBoxGeometry(14, 10, 8, 2, 3), P(0x9aa3ad, 0.5), GG).position.set(0, -14, 64);   /* 鼻托 */
+  o.tmp = [];
+  for (const sx of [-1, 1]){ const t = new THREE.Group(); t.position.set(sx*50, 13, 46); GG.add(t);
+    mesh(new THREE.BoxGeometry(5, 9, 62), blue, t).position.z = -31;                           /* 前段（蓝） */
+    const r = mesh(new RoundedBoxGeometry(4, 8, 56, 2, 2), blk, t); o.tmp.push(r);             /* 后段（黑，能拉出） */
+    for (let k = 0; k < 4; k++) mesh(new THREE.BoxGeometry(5.4, 1.2, 2), P(0x6a7380, 0.4), t).position.set(0, 4.6, -48 + k*6);   /* 调节卡位 */
+    t.rotation.y = sx * 0.06; }
+  label('合格证 · 有效期至 2027.06', 46, 8, GG, [-30, 6, 50], {fs:4.5, bg:'#fff6e6'});
+  pickable(hitBox(120, 50, 60, 'gg:gg', GG, [0, 0, 50]), 'gg:gg');
+  for (const x of [-66, 66]) hitBox(36, 70, 130, 'gg:strap', HD, [x, 150, -10]);              /* tag 沿用 strap，现在是镜腿 */
   o.st0 = () => ({on:false, tight:false, crooked:true});
+  const setLen = L => o.tmp.forEach(r => r.position.z = -62 - L/2 + 28);                       /* L：后段露出多长 */
   o.sync = () => { const s = ST;
-    if (s.on){ GG.position.copy(HD.localToWorld(new THREE.Vector3(0, s.tight ? 150 : 141, 60))); GG.rotation.set(0, 0, s.tight ? 0 : 0.16); o.strap.scale.set(s.tight ? 0.92 : 1.12, s.tight ? 0.92 : 1.12, 1); o.strap.position.z = s.tight ? -54 : -62; }
-    else { GG.position.set(-120, 22, 50); GG.rotation.set(-Math.PI/2 + 0.2, 0, 0.3); o.strap.scale.set(1, 1, 1); o.strap.position.z = -52; } };
+    if (s.on){ GG.position.copy(HD.localToWorld(new THREE.Vector3(0, s.tight ? 146 : 140, s.tight ? 2 : 6))); GG.rotation.set(s.tight ? 0 : 0.08, 0, s.tight ? 0 : 0.14); setLen(s.tight ? 20 : 52); }
+    else { GG.position.set(-150, 22, 40); GG.rotation.set(0, 0.55, 0); setLen(52); } };
   o.tap = t => { const s = ST;
     if (t === 'gg:gg' && s.on && !s.tight) t = 'gg:strap';
-    if (t === 'gg:gg'){ if (s.on) return toast(s.tight ? '已经戴好了' : '戴上了，但松垮歪着：点头后面的<b>松紧带</b>调紧', !!s.tight); s.on = true; tick(); netEv('戴上防护眼镜');
-      if (mode === 'prac') toast('戴上了，但歪、松：点头后面的<b>松紧带</b>调到贴合', false); return; }
-    if (t === 'gg:strap'){ if (!s.on) return warn('先把眼镜戴上'); if (s.tight) return; s.tight = true; tick(); netEv('调松紧带：贴合不晃 ✓'); toast('松紧带调好：镜框贴合脸部、镜片正对眼睛、不晃 ✓', true); } };
-  o.hlp = {gg:() => GG.position.clone(), strap:() => HD.localToWorld(new THREE.Vector3(62, 150, 0))};
+    if (t === 'gg:gg'){ if (s.on) return toast(s.tight ? '已经戴好了' : '戴上了，但镜腿太长、往下滑还歪着：点头两侧的<b>镜腿</b>调短', !!s.tight); s.on = true; tick(); netEv('戴上防护眼镜');
+      if (mode === 'prac') toast('戴上了，但镜腿太长：眼镜往下滑、歪着。点头两侧的<b>镜腿</b>调到贴合', false); return; }
+    if (t === 'gg:strap'){ if (!s.on) return warn('先把眼镜戴上'); if (s.tight) return; s.tight = true; tick(); netEv('调镜腿长度：贴合不滑 ✓'); toast('镜腿调好：镜框贴合脸部、镜片正对眼睛、不往下滑 ✓', true); } };
+  o.hlp = {gg:() => GG.localToWorld(new THREE.Vector3(0, 0, 66)), strap:() => HD.localToWorld(new THREE.Vector3(62, 150, 0))};
   o.steps = N => { const s = ST;
     if (!s.on) return {n:3, N, t:'<b>点眼镜戴上</b>', hl:['gg']};
-    if (!s.tight) return {n:4, N, t:'点头后面的<b>松紧带</b>调紧：镜框贴合、镜片正对眼睛', hl:['strap']};
+    if (!s.tight) return {n:4, N, t:'点头两侧的<b>镜腿</b>调长短：镜框贴合、镜片正对眼睛、不往下滑', hl:['strap']};
     return null; };
-  o.items = () => { const s = ST; return [{n:'按规范穿戴（戴正、松紧带调到贴合）', pts:10, ok:s.on && s.tight, why:!s.on ? '没戴' : s.tight ? '' : '松紧带没调，戴歪 / 松'}]; };
-  o.stepTxt = ['口述检查：「外观完好无破损，镜片无破损污渍，符合作业要求，有合格证，在有效期内，可以正常使用」', '戴上防护眼镜：镜片正对眼睛', '调松紧带：镜框贴合脸部、不晃动', '「操作完毕」'];
+  o.items = () => { const s = ST; return [{n:'按规范穿戴（戴正、镜腿调到贴合）', pts:10, ok:s.on && s.tight, why:!s.on ? '没戴' : s.tight ? '' : '镜腿没调，戴歪 / 往下滑'}]; };
+  o.stepTxt = ['口述检查：「外观完好无破损，镜片无破损污渍，符合作业要求，有合格证，在有效期内，可以正常使用」', '戴上防护眼镜：镜片正对眼睛', '调镜腿长度：镜框贴合脸部、不往下滑', '「操作完毕」'];
 }
 /* —— 绝缘垫：配电柜前地面；先清掉地上的尖锐硬物，再把卷着的垫子铺开 —— */
 { const g = grp(), o = PRO.mat = {g};
@@ -513,7 +525,8 @@ function makeGlove(mat){
 }
 /* —— 绝缘梯（人字梯）：合着立在地上；点梯子打开，点限位拉带拉紧 —— */
 { const g = grp(), o = PRO.ladder = {g};
-  const rail = P(0xf2a516, 0.45, {clearcoat:0.3}), rung = P(0xb8bcc2, 0.35, {metalness:0.6}), foot = P(0x1b1b1d, 0.8);
+  /* 照常见玻璃钢绝缘人字梯：黄色梯框 + 黄色扁踏板（面上防滑纹）、黑色顶帽、黑色防滑脚套、中间红色限位拉带 */
+  const rail = P(0xf3c614, 0.42, {clearcoat:0.35}), rung = P(0xe8bb10, 0.5, {bumpMap:noise, bumpScale:0.3}), foot = P(0x1b1b1d, 0.8);
   const LD = new THREE.Group(); g.add(LD); LD.position.set(0, 0, -40); LD.rotation.y = -0.95;   /* 斜着摆，看得出张开和拉带 */
   function leg(rungs){ const l = new THREE.Group();
     for (const x of [-170, 170]){ const r = mesh(new THREE.BoxGeometry(22, 760, 50), rail, l); r.position.set(x*0.5 + (x < 0 ? -10 : 10)*0, 380, 0); r.position.x = x/2*(1 + 0) ; }
@@ -524,9 +537,9 @@ function makeGlove(mat){
   const front = leg(true), back = leg(false); LD.add(front, back);
   const piv = new THREE.Group(); piv.position.y = 760; LD.add(piv);
   front.position.y = -760; back.position.y = -760; piv.add(front); piv.add(back);
-  mesh(new RoundedBoxGeometry(230, 40, 120, 3, 6), rail, LD).position.y = 772;
+  mesh(new RoundedBoxGeometry(236, 44, 124, 3, 8), foot, LD).position.y = 772;   /* 黑色顶帽 */
   label('⚠ 警告 · 使用说明 · 合格证', 120, 50, front, [0, 520, 26], {fs:8, bg:'#fff6e6', bd:'#c8241e'});
-  o.strap = mesh(new THREE.BoxGeometry(6, 4, 1), P(0x1b1b1d, 0.7), LD);
+  o.strap = mesh(new THREE.BoxGeometry(6, 4, 1), P(0xc8231c, 0.7), LD);
   o.front = front; o.back = back; o.piv = piv;
   pickable(hitBox(260, 780, 120, 'ld:ladder', LD, [0, 390, 0]), 'ld:ladder');
   pickable(hitBox(220, 70, 340, 'ld:strap', LD, [0, 300, -90]), 'ld:strap');
