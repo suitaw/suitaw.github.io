@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>防护用品 · K1 实操</title>
+<style>
+:root{--bg:#20262b;--pn:#23262bf2;--ln:#3a3f46;--tx:#e8eaed;--mu:#aab1ba;--ok:#43b581;--bad:#f0645a;--warn:#f0a83a}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+#cv{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button{font:inherit;font-size:14px;color:var(--tx);background:#2c3036;border:1px solid #444a52;border-radius:10px;padding:7px 10px;white-space:nowrap}
+button:active{filter:brightness(1.3)}
+button.pri{background:#2f5d9e;border-color:#4a7cc4}
+#top{position:fixed;left:0;right:0;top:0;padding:max(6px,env(safe-area-inset-top)) 8px 4px;display:flex;gap:6px;align-items:center;pointer-events:none}
+#top>*{pointer-events:auto}
+#top h1{font-size:15px;margin:0;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#1f2328}
+#mode{font-size:12px;padding:2px 8px;border-radius:99px;background:#30343a;color:var(--mu)}
+#panel{position:fixed;left:6px;right:6px;bottom:max(6px,env(safe-area-inset-bottom));background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:7px 10px}
+#tip{margin:0 0 6px;min-height:22px;font-size:14px}
+#tip b{color:#fff}
+#stepno{color:var(--mu);font-size:12px;margin-right:4px}
+#bar{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+#bar button{padding:7px 0;min-width:0}
+.pulse{animation:pl 1s infinite;border-color:#f0a83a!important}
+@keyframes pl{50%{box-shadow:0 0 0 4px #f0a83a66}}
+#toast{position:fixed;left:50%;top:44px;transform:translateX(-50%);max-width:90%;background:#3a2a1c;border:1px solid var(--warn);color:#ffe2b8;border-radius:10px;padding:8px 12px;font-size:14px;display:none;z-index:9}
+#toast.good{background:#1c3a2a;border-color:var(--ok);color:#c8f5dc}
+.sheet{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;z-index:8}
+.sheet>div{background:#23262b;border-radius:16px 16px 0 0;width:100%;max-height:82%;overflow:auto;padding:14px 14px max(14px,env(safe-area-inset-bottom));box-sizing:border-box}
+.sheet h2{font-size:16px;margin:0 0 8px}
+.opt{display:block;width:100%;text-align:left;white-space:normal;margin:6px 0;padding:10px 12px;line-height:1.45}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.chips button{padding:6px 12px}
+.chips button.sel{background:#2f5d9e;border-color:#4a7cc4}
+.row{margin:6px 0 2px;color:var(--mu);font-size:13px}
+.in{width:100%;box-sizing:border-box;font:inherit;font-size:16px;color:var(--tx);background:#1b1d21;border:1px solid #444a52;border-radius:10px;padding:8px 10px}
+#start{position:fixed;inset:0;background:#1b1d21ea;display:flex;align-items:center;justify-content:center;z-index:7}
+#start>div{width:min(360px,calc(100% - 32px))}
+#start h2{margin:0 0 4px;font-size:20px}
+#start p{color:var(--mu);margin:0 0 12px;font-size:14px}
+#start .big{display:block;width:100%;text-align:left;white-space:normal;margin:8px 0;padding:12px 14px}
+#start .big small{display:block;color:var(--mu);font-size:13px}
+#res li{margin:4px 0}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+#err{position:fixed;left:8px;right:8px;top:60px;color:#ffb4a8;font-size:13px;white-space:pre-wrap;z-index:20}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="top"><button id="btnBack">‹ 返回</button><h1 id="ttl">防护用品</h1><span id="mode">—</span><button id="btnSnd">🔊</button></div>
+<div id="toast"></div>
+<canvas id="leads" style="position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none"></canvas>
+<canvas id="dialPick" style="position:fixed;inset:0;width:100%;height:100%;z-index:6;display:none;pointer-events:none"></canvas>
+<div id="talk" style="position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:9;display:none;background:#1c3a2af2;border:1px solid #43b581;border-radius:16px;padding:14px 16px;width:min(300px,86%);box-sizing:border-box;text-align:center;font-size:15px"><div style="font-size:26px">🎤</div><div id="talkTxt" style="margin:4px 0 10px">正在录音…</div>
+  <div id="talkBtns" style="display:flex;gap:8px"><button id="talkDone" class="pri" style="flex:1;padding:10px 0">✓ 说完了</button><button id="talkType" style="padding:10px 8px">⌨ 打字</button><button id="talkCancel" style="padding:10px 8px">✕</button></div></div>
+<canvas id="lcdMag" width="384" height="204" style="position:fixed;right:8px;top:74px;width:150px;height:80px;border-radius:8px;border:3px solid #34373c;z-index:4;display:none;pointer-events:none;box-shadow:0 4px 14px #0006"></canvas>
+<div id="netbar" style="position:fixed;left:8px;top:44px;z-index:6;display:none;font-size:12px;background:#23262bdd;color:#e8eaed;border:1px solid #3a3f46;border-radius:99px;padding:2px 10px"></div>
+<div id="wait" style="position:fixed;inset:0;z-index:7;display:none;align-items:center;justify-content:center;background:#1b1d21ea"><div style="width:min(340px,calc(100% - 32px));text-align:center">
+  <div id="waitHead" style="color:var(--mu);font-size:14px">把房间号发给考官</div><div id="waitCode" style="font-size:44px;font-weight:800;letter-spacing:6px;margin:6px 0">------</div>
+  <div id="waitSt" style="color:var(--mu);font-size:14px;margin-bottom:12px">连接中…</div><button id="waitCopy" class="pri" style="width:100%;padding:10px">复制房间号和链接</button><button id="waitCancel" style="width:100%;padding:10px;margin-top:8px">退出联机</button></div></div>
+<div id="board" style="position:fixed;left:8px;right:8px;top:70px;overflow:hidden;z-index:5;display:none;pointer-events:none;background:#23262bcc;border:1px solid #3a3f46;border-radius:12px;padding:8px 10px;font-size:12.5px;line-height:1.45"></div>
+
+<div id="panel">
+  <div id="tip"><span id="stepno"></span><span id="tipt">加载中…</span></div>
+  <div id="bar" style="grid-template-columns:repeat(5,1fr)"><button id="btnRep">🗣 说</button><button id="btnRec">📝 记录</button><button id="btnView">视角</button><button id="btnSteps">步骤</button><button id="btnEnd">交卷</button></div>
+</div>
+<div class="sheet" id="shRep"><div><h2>你对考官说：</h2>
+  <textarea id="sayIn" class="in" rows="3" placeholder="把要说的话打进来（也可以点麦克风说）"></textarea>
+  <div style="display:flex;gap:8px;margin-top:8px"><button class="pri" id="sayOk" style="flex:1">说完了</button><button id="sayMic" style="display:none">🎤 语音</button><button data-close>取消</button></div></div></div>
+<div class="sheet" id="shRec"><div><h2>记录表</h2><div id="recBody"></div><button class="opt pri" id="recOk">填好了</button><button class="opt" data-close>取消</button></div></div>
+<div class="sheet" id="shSteps"><div><h2 id="stepsT">标准流程</h2><ol id="stepList" style="padding-left:20px;margin:0"></ol><button class="opt" data-close>关闭</button></div></div>
+<div class="sheet" id="shJoin"><div><h2>输入考生给你的房间号</h2><input id="joinCode" class="in" inputmode="numeric" maxlength="6" placeholder="6 位数字" style="font-size:24px;letter-spacing:6px;text-align:center">
+  <button class="opt pri" id="joinOk">连接</button><button class="opt" data-close>取消</button></div></div>
+<div class="sheet" id="shAssign"><div><h2>出题（照讲义和评分表）</h2>
+  <div class="row">考哪一样</div><div class="chips" id="asTask"></div><div class="row" id="asDutRow">被测插座（讲义：可控制是否带电）</div><div class="chips" id="asDut"><button data-v="live" class="sel">带电</button><button data-v="dead">不带电</button></div>
+  <div class="row">或者考一整套（几块仪表连着考，最后算总分）</div><div class="chips" id="asSet"><button data-v="K11-01">K11-01</button><button data-v="K11-02">K11-02</button><button data-v="K11-03">K11-03</button><button data-v="K11-04">K11-04</button><button data-v="rand">🎲 抽签</button></div>
+  <button class="opt" id="asRand">🎲 换一题（随机）</button><button class="opt pri" id="asSend">发给考生，开始考试</button><button class="opt" data-close>取消</button></div></div>
+<div class="sheet" id="shBoard"><div><h2>实时评分表</h2><div id="boardFull" style="font-size:14px;line-height:1.55"></div><button class="opt" data-close>收起</button></div></div>
+<div class="sheet" id="shRes"><div><h2 id="resT">成绩单</h2><div id="resBody"></div><button class="opt pri" id="resAgain">再来一次</button><button class="opt" data-close>回到台上看看</button></div></div>
+<div id="start"><div>
+  <h2 id="stH">防护用品</h2>
+  <p id="stP"></p>
+  <div class="chips" id="stTask" style="margin:0 0 6px"></div>
+  <button class="big" id="goPrac">✋ 练习<small>下一步会亮光圈，做错当场告诉你</small></button>
+  <button class="big" id="goExam">📝 考试<small>没有提示，做完交卷，照评分表扣分</small></button>
+  <button class="big" id="goKey">🔑 豆包 Key（AI 听口述）<small id="keySt">没设：按住「说」用手机自带识别，不行就打字</small></button>
+  <button class="big" id="goOnline">🌐 联机：让别人考我<small>生成房间号发给考官，他出题、实时看你操作、打分</small></button>
+  <button class="big" id="goExaminer">👀 我当考官（远程）<small>输入考生给你的房间号</small></button>
+</div></div>
+<div id="err"></div>
+<script>addEventListener('error', e => { document.getElementById('err').textContent = '出错：' + e.message + ' @' + e.lineno; });</script>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+const $ = id => document.getElementById(id);
+
+/* ============ 场景 ============
+   单位 mm。y 向上，桌面 y=0，考生站在 +z 一侧。
+   万用表照考场实物照片 VICTOR VC9205；测量台照讲义 p12 图 + 他拍的电阻箱。 */
+const cv = $('cv');
+const R = new THREE.WebGLRenderer({canvas:cv, antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio || 1, 2.5));
+R.toneMapping = THREE.NeutralToneMapping;
+R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+const S = new THREE.Scene(); S.background = new THREE.Color(0xe9eaec);
+const pm = new THREE.PMREMGenerator(R);
+S.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+S.environmentIntensity = 0.8;
+const cam = new THREE.PerspectiveCamera(32, 1, 10, 5000);
+const ctl = new OrbitControls(cam, cv);
+ctl.enableDamping = true; ctl.minDistance = 160; ctl.maxDistance = 3000;
+ctl.maxPolarAngle = Math.PI*0.47; ctl.minPolarAngle = Math.PI*0.06; ctl.dampingFactor = 0.12;
+ctl.touches = {ONE:THREE.TOUCH.ROTATE, TWO:THREE.TOUCH.DOLLY_PAN};      /* 照 K32 配电柜：单指转、双指缩放+平移 */
+const key = new THREE.DirectionalLight(0xfff4e8, 1.7);
+key.position.set(-260, 620, 420); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0003; key.shadow.radius = 4;
+Object.assign(key.shadow.camera, {left:-900, right:500, top:450, bottom:-450, near:50, far:2000});
+{ const fill = new THREE.DirectionalLight(0xffffff, 0.75); fill.position.set(60, 260, 900); S.add(fill); }   /* 正面补光：立着的万用表正对镜头 */
+S.add(key, new THREE.HemisphereLight(0xdfe6f0, 0x3a3530, 0.35));
+
+const P = (c, r, o={}) => new THREE.MeshPhysicalMaterial(Object.assign({color:c, roughness:r, metalness:0, clearcoat:0.15, clearcoatRoughness:0.6}, o));
+const noise = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  const d = g.createImageData(256, 256);
+  for (let i = 0; i < d.data.length; i += 4){ const v = 118 + Math.random()*22; d.data[i]=d.data[i+1]=d.data[i+2]=v; d.data[i+3]=255; }
+  g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 5); return t;
+})();
+const M = {
+  bake:  P(0x2a2320, 0.5, {bumpMap:noise, bumpScale:0.05, clearcoat:0.35}),   /* 胶木外壳 */
+  bake2: P(0x1d1816, 0.55, {bumpMap:noise, bumpScale:0.05}),
+  dark:  P(0x15161a, 0.7),
+  steel: new THREE.MeshStandardMaterial({color:0xc9ccd0, metalness:1, roughness:0.3}),
+  chrome:new THREE.MeshStandardMaterial({color:0xe8e8ea, metalness:1, roughness:0.12}),
+  brass: new THREE.MeshStandardMaterial({color:0xc9a54e, metalness:1, roughness:0.3}),
+  red:   P(0xc8241e, 0.45, {clearcoat:0.4}),
+  black: P(0x1a1a1c, 0.45, {clearcoat:0.4}),
+  white: P(0xeeeae0, 0.6),
+  glass: new THREE.MeshPhysicalMaterial({color:0xffffff, roughness:0.05, metalness:0, transparent:true, opacity:0.12, depthWrite:false, clearcoat:1}),
+  motor: P(0x5c7391, 0.5, {clearcoat:0.3, bumpMap:noise, bumpScale:0.03}),
+  motorD:P(0x4a5d77, 0.55),
+  block: P(0xd9d4c4, 0.7),
+  hit:   new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false}),
+};
+/* 桌面 */
+{
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+  g.fillStyle = '#a9b0b6'; g.fillRect(0,0,512,512);                                   /* 浅灰工作台面（照 K32 的浅色调） */
+  for (let i = 0; i < 2600; i++){ g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '90,96,102'},${0.04 + Math.random()*0.05})`; g.fillRect(Math.random()*512, Math.random()*512, 2, 2); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 4); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2400, 1800), new THREE.MeshStandardMaterial({map:t, roughness:0.9}));
+  m.rotation.x = -Math.PI/2; m.receiveShadow = true; S.add(m);
+}
+function mesh(geo, mat, parent){ const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
+function textTex(draw, w, h, k=8){
+  const c = document.createElement('canvas'); c.width = w*k; c.height = h*k; const g = c.getContext('2d');
+  g.scale(k, k); draw(g, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function decal(tex, w, h, parent, opt={}){
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+    new THREE.MeshStandardMaterial({map:tex, transparent:true, roughness:opt.r ?? 0.6, polygonOffset:true, polygonOffsetFactor:-2}));
+  parent.add(m); return m;
+}
+const FONT = '"PingFang SC","Noto Sans CJK SC",system-ui,sans-serif';
+const picks = [];                       /* 能点的东西，userData.tag 区分 */
+function pickable(m, tag){ m.userData.tag = tag; picks.push(m); return m; }
+
+
+/* ============ 防护用品 / 工器具（K1 第二部分）：一页六样，?task= 选哪样 ============
+   讲义 p09~p27 + 老师口述纸（Anki 卡里的检查口述）。考场实物没照片，外观照国标常见款画的（推测）。
+   只摆合格的（他 12-09 定）：从口述检查开始，再做这一样要做的操作。 */
+M.latex = P(0xd8532b, 0.55, {clearcoat:0.25, sheen:0.4});
+M.blue  = P(0x2b4f86, 0.8, {clearcoat:0});
+M.skin  = P(0xd9b49a, 0.65, {clearcoat:0.05});
+M.yel   = P(0xf0c419, 0.45, {clearcoat:0.3});
+M.grn   = P(0x2f8f4e, 0.7, {clearcoat:0.1});
+M.yg    = P(0x9bc53d, 0.5);
+M.gray  = P(0xb9bec4, 0.55, {clearcoat:0.2});
+M.lens  = new THREE.MeshPhysicalMaterial({color:0xdfeef5, roughness:0.05, metalness:0, transparent:true, opacity:0.32, depthWrite:false, clearcoat:1});
+const TASKS = {
+  pen:{name:'低压验电笔', set:'K11-01', full:5, view:{t:[0, 140, -40], el:12, w:380},
+    chk:'外观完好无破损，各部件完好，有合格证，在有效期内，可以正常使用', pts:[['外观', /外观/], ['各部件完好', /部件/], ['合格证', /合格证/], ['有效期', /有效期/]],
+    intro:'K11-01：选合格的低压验电笔，按规范测指定插座是否带电，记录（5 分：测 3、记 2）'},
+  glove:{name:'00 级绝缘手套', set:'K11-02 / K11-03', full:10, view:{t:[0, 90, 0], el:30, w:420},
+    chk:'外观完好无破损，等级为 00 级，五指无黏连，有合格证，在有效期内，可以正常使用', pts:[['外观', /外观/], ['等级 00 级', /00|零零|等级/], ['五指无黏连', /黏连|粘连/], ['合格证', /合格证/], ['有效期', /有效期/]],
+    intro:'K11-02、K11-03：选合格的 00 级低压绝缘手套，做气密性检查（抓气），按规范穿戴（10 分：抓气 5、穿戴 5）'},
+  goggles:{name:'防护眼镜', set:'K11-04', full:10, view:{t:[0, 150, 0], el:10, w:360},
+    chk:'外观完好无破损，镜片无破损污渍，符合作业要求，有合格证，在有效期内，可以正常使用', pts:[['外观', /外观/], ['镜片无破损污渍', /镜片/], ['符合作业要求', /作业要求|符合/], ['合格证', /合格证/], ['有效期', /有效期/]],
+    intro:'K11-04：选合格的防护眼镜，按规范穿戴（10 分，没按规范穿戴扣 10）'},
+  mat:{name:'绝缘垫', set:'K11-04', full:0, view:{t:[0, 120, -60], el:38, w:900},
+    chk:'外观完好无破损，与系统电压等级相符或高一等级，无斑痕、凹凸不平或裂痕，有合格证，在有效期内，可以正常使用', pts:[['外观', /外观/], ['电压等级相符', /等级/], ['无斑痕凹凸裂痕', /斑痕|凹凸|裂痕/], ['合格证', /合格证/], ['有效期', /有效期/]],
+    use:'使用时应无尖锐硬物，地面应平整；铺设时接缝应平整不曲',
+    intro:'K11-04：选合格的绝缘垫（讲义只考选对，选错终止；这里练检查口述和铺设）'},
+  ground:{name:'携带型低压短路接地线', set:'K11-02', full:0, view:{t:[0, 220, -40], el:12, w:620},
+    chk:'外观完好无破损，无断股现象，接地卡扣连接牢固，接地棒连接牢靠，附件齐全，有合格证，在有效期内，可以正常使用', pts:[['外观', /外观/], ['无断股', /断股/], ['卡扣牢固', /卡扣/], ['接地棒牢靠', /接地棒/], ['附件齐全', /附件/], ['合格证', /合格证/], ['有效期', /有效期/]],
+    use:'使用时先接接地端，再接导体端；拆线先拆导体端，再拆接地端',
+    intro:'K11-02：选合格的携带型低压短路接地线（讲义只考选对；这里练检查口述和挂拆顺序）'},
+  ladder:{name:'绝缘梯', set:'K11-03', full:0, view:{t:[0, 380, -40], el:12, w:900},
+    chk:'外观完好无破损，梯身无裂痕，无变形，梯杆连接牢固，开合连接处合页连接完好，螺栓均紧固，人字梯限位拉带连接牢固，梯脚防滑套完好无破损，橡胶无硬化，有警告注意事项，提示使用说明内容完整，有合格证，在有效期内，可以正常使用',
+    pts:[['外观', /外观/], ['梯身无裂痕变形', /梯身|裂痕/], ['梯杆牢固', /梯杆/], ['合页完好', /合页/], ['螺栓紧固', /螺栓/], ['限位拉带', /拉带/], ['防滑套', /防滑/], ['橡胶无硬化', /硬化/], ['警告/说明', /警告|说明/], ['合格证', /合格证/], ['有效期', /有效期/]],
+    intro:'K11-03：选合格的绝缘梯（讲义只考选对；这里练检查口述、打开和拉紧限位拉带）'},
+};
+let TASK = new URLSearchParams(location.search).get('task'); if (!TASKS[TASK]) TASK = 'glove';
+const TK = () => TASKS[TASK];
+const PRO = {};                                                              /* 每样的 3D 组：{g, reset(), sync(), tap(tag), hlp:{}, steps(), items(), rec?} */
+function grp(){ const g = new THREE.Group(); g.visible = false; S.add(g); return g; }
+function hitBox(w, h, d, tag, par, pos){ const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M.hit); m.position.set(...pos); par.add(m); return pickable(m, tag); }
+function label(txt, w, h, par, pos, o={}){ const t = textTex((g, W, H) => { g.fillStyle = o.bg || '#fbfbf8'; g.fillRect(0, 0, W, H); if (o.bd){ g.strokeStyle = o.bd; g.lineWidth = 1; g.strokeRect(0.5, 0.5, W - 1, H - 1); }
+    g.fillStyle = o.fg || '#1f2328'; g.textAlign = 'center'; g.textBaseline = 'middle'; const ls = txt.split('\n'); ls.forEach((s, i) => { g.font = `${i ? 600 : 800} ${i ? (o.fs2 || o.fs*0.7 || 7) : (o.fs || 10)}px ${FONT}`; g.fillText(s, W/2, H/2 + (i - (ls.length - 1)/2)*(o.lh || 12)); }); }, w, h, 8);
+  const d = decal(t, w, h, par); d.position.set(...pos); if (o.flat) d.rotation.x = -Math.PI/2; return d; }
+/* —— 低压验电笔：验电测量台（带电点 + 转换开关 + 五孔插座，照讲义 p10 图的说明画） —— */
+{ const g = grp(), o = PRO.pen = {g, hlp:{}};
+  const BD = new THREE.Group(); BD.position.set(0, 0, -70); g.add(BD);
+  mesh(new RoundedBoxGeometry(400, 300, 30, 3, 4), P(0xe9ebec, 0.6), BD).position.set(0, 150, 0);
+  label('验电测量台', 120, 22, BD, [0, 282, 15.3], {fs:12, bg:'#e9ebec'});
+  /* 带电点：红色接线柱 */
+  mesh(new THREE.CylinderGeometry(9, 10, 8, 24), M.red, BD).rotation.x = Math.PI/2; BD.children.at(-1).position.set(-120, 200, 19);
+  mesh(new THREE.CylinderGeometry(3.4, 3.4, 16, 14), M.steel, BD).rotation.x = Math.PI/2; BD.children.at(-1).position.set(-120, 200, 27);
+  label('带电点', 60, 16, BD, [-120, 228, 15.3], {fs:9, bg:'#e9ebec'});
+  /* 转换开关（考官设：带电 / 不带电），考生不用动 */
+  const SW = new THREE.Group(); SW.position.set(-120, 110, 16); BD.add(SW);
+  mesh(new THREE.CylinderGeometry(16, 16, 6, 28), P(0x26282c, 0.5), SW).rotation.x = Math.PI/2;
+  o.lever = mesh(new RoundedBoxGeometry(8, 30, 8, 2, 2), P(0x3a3c40, 0.5), SW); o.lever.position.z = 7;
+  label('不带电　　带电', 90, 14, BD, [-120, 142, 15.3], {fs:8, bg:'#e9ebec'}); label('转换开关（考官）', 80, 13, BD, [-120, 80, 15.3], {fs:7, bg:'#e9ebec', fg:'#5a6068'});
+  pickable(hitBox(50, 50, 20, 'pen:sw', BD, [-120, 110, 22]), 'pen:sw');
+  /* 五孔插座 */
+  const SK = new THREE.Group(); SK.position.set(70, 165, 16); BD.add(SK);
+  mesh(new RoundedBoxGeometry(110, 110, 10, 3, 6), P(0xf6f6f2, 0.45, {clearcoat:0.4}), SK);
+  const HOLE = {L1:[16, 26, 0], N1:[-16, 26, 0], E:[0, -6, Math.PI/2], L2:[18, -30, -0.55], N2:[-18, -30, 0.55]};
+  o.holes = {};
+  for (const [k, [x, y, r]] of Object.entries(HOLE)){ const h = mesh(new THREE.BoxGeometry(3.2, 11, 4), P(0x1b1b1d, 0.8), SK); h.position.set(x, y, 4); h.rotation.z = r;
+    o.holes[k] = () => SK.localToWorld(new THREE.Vector3(x, y, 6)); pickable(hitBox(22, 22, 14, 'pen:' + k, SK, [x, y, 8]), 'pen:' + k); }
+  o.holes.live = () => BD.localToWorld(new THREE.Vector3(-120, 200, 36)); pickable(hitBox(40, 40, 40, 'pen:live', BD, [-120, 200, 26]), 'pen:live');
+  label('N　L', 40, 10, SK, [0, 44, 5.2], {fs:7, bg:'#f6f6f2', fg:'#8a8f96'}); label('五孔插座', 60, 14, BD, [70, 100, 15.3], {fs:8, bg:'#e9ebec'});
+  /* 验电笔：螺丝刀式氖管笔，平放桌上 */
+  const PN = new THREE.Group(); g.add(PN); o.pen = PN;
+  { const b = new THREE.Group(); PN.add(b);                                  /* 局部 +y 从笔尖指向笔尾 */
+    mesh(new THREE.CylinderGeometry(1.4, 1.4, 34, 10), M.steel, b).position.y = 17;
+    mesh(new THREE.CylinderGeometry(5.5, 4.2, 70, 18), new THREE.MeshPhysicalMaterial({color:0xffffff, roughness:0.1, transparent:true, opacity:0.45, depthWrite:false}), b).position.y = 70;
+    o.neon = mesh(new THREE.CylinderGeometry(2.2, 2.2, 22, 10), new THREE.MeshStandardMaterial({color:0x6a3a2a, emissive:0x000000}), b); o.neon.position.y = 70;
+    mesh(new THREE.CylinderGeometry(5.6, 5.6, 14, 18), M.steel, b).position.y = 112;   /* 笔尾金属（手指要按住） */
+    mesh(new THREE.BoxGeometry(2, 22, 6), M.steel, b).position.set(0, 102, 6);
+    const h = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 130, 8), M.hit); h.position.y = 65; b.add(h); pickable(h, 'pen:pen'); }
+  o.st0 = () => ({at:'rest', held:false, seen:[], first:null});
+  o.place = () => { const s = ST, T = o.holes[s.at];
+    if (T){ const p = T(), d = s.at === 'live' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0.3, 0.6, 0.75).normalize(); PN.position.copy(p); PN.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); }
+    else { PN.position.set(130, s.held ? 30 : 6, 70); PN.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0.12).normalize()); }
+    const lit = s.at === 'live' || (TBV.live && /^L\d$/.test(s.at)); o.neon.material.emissive.setHex(lit ? 0xff5a1e : 0); o.neon.material.emissiveIntensity = lit ? 2.2 : 0;
+    o.lever.rotation.z = TBV.live ? -0.7 : 0.7; };
+  o.sync = o.place;
+  o.tap = t => { const s = ST;
+    if (t === 'pen:sw') return toast('转换开关是考官用来设插座带不带电的，考生不用动', true);
+    if (t === 'pen:pen'){ if (s.at !== 'rest'){ s.at = 'rest'; s.held = false; tick(); netEv('验电笔 → 拿回'); return; } s.held = !s.held; tick(); if (s.held) toast('拿起验电笔：手指按住笔尾金属，点要验的点（先点带电点验笔是好的）', true); return; }
+    const k = t.slice(4); if (!o.holes[k]) return;
+    if (!s.held && s.at === 'rest') return warn('先点一下验电笔拿起来');
+    s.at = k; s.held = true; tick(); if (!s.first) s.first = k; if (!s.seen.includes(k)) s.seen.push(k);
+    const lit = k === 'live' || (TBV.live && /^L\d$/.test(k)), nm = PN_NAME[k];
+    netEv(`验电笔 → ${nm}：${lit ? '氖管亮' : '不亮'}`);
+    if (s.first !== 'live' && k !== 'live') issue('meas', '没先在已知带电点上验验电笔是好的');
+    if (mode === 'prac') toast(`${nm}：氖管${lit ? '<b>亮</b>（有电）' : '不亮'}`, lit); };
+  const PN_NAME = {live:'已知带电点', L1:'两孔右（L）', N1:'两孔左（N）', L2:'三孔右（L）', N2:'三孔左（N）', E:'三孔上（地）'};
+  o.need = ['L1', 'N1', 'L2', 'N2'];
+  o.hlp = {pen:() => PN.localToWorld(new THREE.Vector3(0, 70, 0)), live:() => o.holes.live(), sock:() => BD.localToWorld(new THREE.Vector3(70, 165, 30))};
+  o.REC = [['验电笔类型', ['□ 氖管式', '□ 数字式']], ['被测插座', ['□ 带电', '□ 不带电']]];
+  o.recWant = () => ['□ 氖管式', TBV.live ? '□ 带电' : '□ 不带电'];
+  o.steps = N => { const s = ST;
+    if (s.first !== 'live' && !s.seen.includes('live')) return {n:3, N, t:'拿起验电笔（点它），点<b>已知带电点</b>：氖管亮＝笔是好的', hl:[s.held ? 'live' : 'pen']};
+    const left = o.need.filter(k => !s.seen.includes(k));
+    if (left.length) return {n:4, N, t:`验插座 4 个孔：还差 <b>${left.map(k => PN_NAME[k]).join('、')}</b>`, hl:['sock']};
+    if (!F.rec) return {n:5, N, t:'点「📝 记录」：验电笔类型、插座带不带电', hl:['rec']};
+    return null; };
+  o.items = () => { const s = ST, miss = o.need.filter(k => !s.seen.includes(k)), why = [];
+    if (s.first && s.first !== 'live') why.push('没先在已知带电点验笔'); if (!s.seen.includes('live')) why.push('没验已知带电点'); if (miss.length) why.push('没验：' + miss.map(k => PN_NAME[k]).join('、'));
+    return [{n:'按规范测 5 个点（已知带电点 + 插座 4 孔）', pts:3, ok:!why.length && s.seen.length > 0, why:why.join('；')},
+            {n:'记录测试结果', pts:2, ok:!!F.rec && !F.rec.bad.length, why:!F.rec ? '没填记录表' : F.rec.bad.map(n => `${n} 应为 ${F.rec.wnt[F.rec.names.indexOf(n)]}`).join('；')}]; };
+  o.stepTxt = ['口述检查：「验电笔外观完好无破损，各部件完好，有合格证，在有效期内，可以正常使用」', '手指按住笔尾金属，先在已知带电点上验：氖管亮＝验电笔好', '再验插座 4 个孔（两孔 L、N，三孔 L、N），看氖管亮不亮', '记录：验电笔类型（氖管式）、插座带电 / 不带电', '「操作完毕」，验电笔放回原处'];
+}
+/* —— 00 级绝缘手套：立在桌上的一只手套（抓气：卷袖口三下、捏手指不漏气）+ 穿戴（袖口套在工作服袖子外面） —— */
+function makeGlove(mat){
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  mesh(new RoundedBoxGeometry(76, 84, 26, 4, 12), mat, body).position.y = 132;
+  [[-27, 196, 46], [-9, 202, 54], [9, 200, 52], [26, 192, 42]].forEach(([x, y, l]) => { const f = mesh(new THREE.CapsuleGeometry(9, l - 18, 6, 14), mat, body); f.position.set(x, y + 2, 0); });
+  { const t = mesh(new THREE.CapsuleGeometry(10, 26, 6, 14), mat, body); t.position.set(-48, 130, 2); t.rotation.z = 0.75; }
+  const cuff = mesh(new THREE.CylinderGeometry(36, 40, 92, 32, 1, true), mat, g); cuff.position.y = 46; cuff.material.side = THREE.DoubleSide;
+  const roll = mesh(new THREE.TorusGeometry(40, 5, 10, 32), mat, g); roll.rotation.x = Math.PI/2; roll.position.y = 2; roll.visible = false;
+  return {g, body, cuff, roll};
+}
+{ const g = grp(), o = PRO.glove = {g};
+  const GL = makeGlove(M.latex); GL.g.position.set(-80, 0, 20); g.add(GL.g); o.GL = GL;
+  label('00 级　AC 2.5kV\n合格证 2026.06 · 有效期 1 年', 54, 22, GL.g, [0, 46, 40.5], {fs:6, fs2:4.4, lh:7, bg:'#fff6e6'});
+  pickable(hitBox(100, 60, 90, 'gl:cuff', GL.g, [0, 40, 0]), 'gl:cuff');
+  pickable(hitBox(110, 150, 60, 'gl:hand', GL.g, [0, 150, 0]), 'gl:hand');
+  /* 穿戴后：两只前臂（蓝工作服袖）戴着手套，竖着举在胸前 */
+  const ARM = new THREE.Group(); ARM.position.set(70, 0, 20); g.add(ARM); o.ARM = ARM;
+  o.arms = [-1, 1].map(s => { const a = new THREE.Group(); a.position.x = s*62; ARM.add(a);
+    const sl = mesh(new THREE.CylinderGeometry(33, 36, 120, 28), M.blue, a); sl.position.y = 30;
+    const gv = makeGlove(M.latex); gv.g.scale.set(s*0.82, 0.82, 0.82); gv.g.position.y = 40; a.add(gv.g);
+    return {a, sl, gv}; });
+  pickable(hitBox(260, 110, 90, 'gl:sleeve', ARM, [0, 75, 0]), 'gl:sleeve');
+  label('工作服袖口', 60, 14, ARM, [0, 6, 48], {fs:8, bg:'#e8eaed'});
+  o.st0 = () => ({rolls:0, air:false, worn:false, cuff:false, airAfter:false});
+  o.sync = () => { const s = ST, k = Math.min(3, s.rolls), inf = 1 + 0.09*k;
+    GL.body.scale.set(inf, 1 + 0.03*k, inf*1.25); GL.roll.visible = k > 0; GL.roll.position.y = 2 + k*14; GL.cuff.scale.y = 1 - k*0.15; GL.cuff.position.y = 46 + k*7;
+    GL.g.visible = !s.worn; ARM.visible = s.worn;
+    for (const r of o.arms){ r.gv.g.position.y = s.cuff ? 18 : 62; r.sl.position.y = s.cuff ? 30 : 30; r.gv.cuff.scale.set(s.cuff ? 1.12 : 0.86, 1, s.cuff ? 1.12 : 0.86); r.sl.renderOrder = 0; } };
+  o.tap = t => { const s = ST;
+    if (t === 'gl:cuff'){ if (s.worn) return; if (s.rolls >= 3) return toast('袖口已经卷紧，手套鼓起来了：捏一捏手指看漏不漏气', true);
+      s.rolls++; tick(); netEv('抓气：卷袖口第 ' + s.rolls + ' 下'); if (s.rolls === 3) toast('袖口卷紧，空气封在手套里，手套鼓起来了。再<b>捏一捏手指</b>', true); return; }
+    if (t === 'gl:hand'){ if (s.worn) return;
+      if (s.rolls < 3){ if (s.air || mode !== 'prac') return wear(); return warn(s.rolls ? '再卷几下袖口，把空气封住' : '先做抓气（气密性）试验：从袖口往里卷三下（点袖口）'); }
+      if (!s.air){ s.air = true; tick(); netEv('抓气：捏手指，不漏气 ✓'); toast('捏手指：鼓胀不瘪、不漏气 → 手套气密性良好。再点手套<b>戴上</b>', true); s.rolls = 4; return; }
+      return wear(); }
+    if (t === 'gl:sleeve'){ if (!s.worn || s.cuff) return; s.cuff = true; tick(); netEv('手套袖口拉到工作服袖子外面 ✓'); toast('手套袖口套在工作服袖口外面 ✓', true); return; }
+    function wear(){ s.worn = true; if (s.air) s.airAfter = true; else issue('air', '没做气密性检查（抓气试验）就戴上了'); tick(); netEv('戴上绝缘手套');
+      if (mode === 'prac') toast('戴上了。看袖口：工作服袖子压在手套外面不对 —— <b>点袖口</b>把手套袖口拉到工作服外面', false); }
+  };
+  o.hlp = {cuff:() => GL.g.localToWorld(new THREE.Vector3(0, 40, 45)), hand:() => GL.g.localToWorld(new THREE.Vector3(0, 150, 30)), sleeve:() => ARM.localToWorld(new THREE.Vector3(0, 75, 45))};
+  o.steps = N => { const s = ST;
+    if (s.rolls < 3 && !s.worn) return {n:3, N, t:`抓气试验：从袖口往里<b>卷三下</b>（点袖口，已卷 ${s.rolls} 下）`, hl:['cuff']};
+    if (!s.air && !s.worn) return {n:4, N, t:'<b>捏手指</b>（点手套）：看鼓不鼓、漏不漏气', hl:['hand']};
+    if (!s.worn) return {n:5, N, t:'气密性良好：<b>点手套戴上</b>', hl:['hand']};
+    if (!s.cuff) return {n:6, N, t:'<b>点袖口</b>：手套袖口要套在工作服袖口外面', hl:['sleeve']};
+    return null; };
+  o.items = () => { const s = ST;
+    return [{n:'气密性检查（抓气试验）', pts:5, ok:s.air && (s.airAfter || !s.worn), why:s.air ? '' : '没做抓气试验'},
+            {n:'按规范穿戴（袖口套在工作服袖口外）', pts:5, ok:s.worn && s.cuff, why:!s.worn ? '没戴' : s.cuff ? '' : '袖口没套在工作服外面'}]; };
+  o.stepTxt = ['口述检查：「外观完好无破损，等级为 00 级，五指无黏连，有合格证，在有效期内，可以正常使用」', '抓气（气密性）试验：从袖口往里卷三下把空气封住，捏手指看鼓胀、不漏气', '戴上手套，手套袖口套在工作服袖口外面', '「操作完毕」'];
+}
+/* —— 防护眼镜：桌上一副护目镜 + 人头模型；点眼镜戴上，点松紧带调到贴合 —— */
+{ const g = grp(), o = PRO.goggles = {g};
+  const HD = new THREE.Group(); HD.position.set(40, 0, -30); g.add(HD); o.HD = HD;
+  mesh(new THREE.CylinderGeometry(70, 90, 40, 32), M.blue, HD).position.y = 20;            /* 肩 */
+  mesh(new THREE.CylinderGeometry(26, 30, 50, 24), M.skin, HD).position.y = 62;
+  { const h = mesh(new THREE.SphereGeometry(58, 40, 28), M.skin, HD); h.position.y = 140; h.scale.set(0.9, 1.12, 1); }
+  { const n = mesh(new THREE.ConeGeometry(9, 22, 12), M.skin, HD); n.position.set(0, 134, 56); n.rotation.x = Math.PI/2; }
+  for (const s of [-1, 1]){ const e = mesh(new THREE.SphereGeometry(5, 12, 10), P(0x2a2a2c, 0.3), HD); e.position.set(s*20, 150, 50); }
+  { const hat = mesh(new THREE.SphereGeometry(63, 36, 18, 0, Math.PI*2, 0, Math.PI*0.5), M.yel, HD); hat.position.y = 168; }
+  const GG = new THREE.Group(); g.add(GG); o.GG = GG;
+  const fr = P(0x2c3036, 0.5);
+  mesh(new RoundedBoxGeometry(104, 40, 10, 3, 6), fr, GG);
+  mesh(new RoundedBoxGeometry(98, 34, 11, 3, 6), M.lens, GG).position.z = 2;
+  o.strap = mesh(new THREE.TorusGeometry(60, 3.2, 8, 40, Math.PI*1.25), P(0x2a2c30, 0.8), GG); o.strap.rotation.set(Math.PI/2, 0, -Math.PI*0.125 + Math.PI); o.strap.position.z = -52;
+  label('合格证 · 有效期至 2027.06', 46, 8, GG, [0, -26, 5.6], {fs:4.5, bg:'#fff6e6'});
+  pickable(hitBox(100, 50, 40, 'gg:gg', GG, [0, 0, 0]), 'gg:gg');
+  for (const x of [-66, 66]) hitBox(36, 70, 130, 'gg:strap', HD, [x, 150, -10]);
+  o.st0 = () => ({on:false, tight:false, crooked:true});
+  o.sync = () => { const s = ST;
+    if (s.on){ GG.position.copy(HD.localToWorld(new THREE.Vector3(0, s.tight ? 150 : 141, 60))); GG.rotation.set(0, 0, s.tight ? 0 : 0.16); o.strap.scale.set(s.tight ? 0.92 : 1.12, s.tight ? 0.92 : 1.12, 1); o.strap.position.z = s.tight ? -54 : -62; }
+    else { GG.position.set(-120, 22, 50); GG.rotation.set(-Math.PI/2 + 0.2, 0, 0.3); o.strap.scale.set(1, 1, 1); o.strap.position.z = -52; } };
+  o.tap = t => { const s = ST;
+    if (t === 'gg:gg' && s.on && !s.tight) t = 'gg:strap';
+    if (t === 'gg:gg'){ if (s.on) return toast(s.tight ? '已经戴好了' : '戴上了，但松垮歪着：点头后面的<b>松紧带</b>调紧', !!s.tight); s.on = true; tick(); netEv('戴上防护眼镜');
+      if (mode === 'prac') toast('戴上了，但歪、松：点头后面的<b>松紧带</b>调到贴合', false); return; }
+    if (t === 'gg:strap'){ if (!s.on) return warn('先把眼镜戴上'); if (s.tight) return; s.tight = true; tick(); netEv('调松紧带：贴合不晃 ✓'); toast('松紧带调好：镜框贴合脸部、镜片正对眼睛、不晃 ✓', true); } };
+  o.hlp = {gg:() => GG.position.clone(), strap:() => HD.localToWorld(new THREE.Vector3(62, 150, 0))};
+  o.steps = N => { const s = ST;
+    if (!s.on) return {n:3, N, t:'<b>点眼镜戴上</b>', hl:['gg']};
+    if (!s.tight) return {n:4, N, t:'点头后面的<b>松紧带</b>调紧：镜框贴合、镜片正对眼睛', hl:['strap']};
+    return null; };
+  o.items = () => { const s = ST; return [{n:'按规范穿戴（戴正、松紧带调到贴合）', pts:10, ok:s.on && s.tight, why:!s.on ? '没戴' : s.tight ? '' : '松紧带没调，戴歪 / 松'}]; };
+  o.stepTxt = ['口述检查：「外观完好无破损，镜片无破损污渍，符合作业要求，有合格证，在有效期内，可以正常使用」', '戴上防护眼镜：镜片正对眼睛', '调松紧带：镜框贴合脸部、不晃动', '「操作完毕」'];
+}
+/* —— 绝缘垫：配电柜前地面；先清掉地上的尖锐硬物，再把卷着的垫子铺开 —— */
+{ const g = grp(), o = PRO.mat = {g};
+  const CAB = mesh(new RoundedBoxGeometry(600, 700, 300, 3, 6), P(0xc9cdd2, 0.55), g); CAB.position.set(0, 350, -330);
+  label('低压配电柜', 140, 30, g, [0, 640, -175], {fs:16, bg:'#c9cdd2'});
+  for (const x of [-150, 150]){ const d = mesh(new THREE.BoxGeometry(280, 560, 4), P(0xbfc4ca, 0.5), g); d.position.set(x, 330, -178); }
+  o.bolt = new THREE.Group(); g.add(o.bolt); o.bolt.position.set(140, 4, -60);
+  mesh(new THREE.CylinderGeometry(4, 4, 34, 10), M.steel, o.bolt).rotation.z = Math.PI/2; mesh(new THREE.CylinderGeometry(8, 8, 6, 6), M.steel, o.bolt).rotation.z = Math.PI/2; o.bolt.children[1].position.x = -18;
+  pickable(hitBox(80, 40, 80, 'mat:bolt', o.bolt, [0, 10, 0]), 'mat:bolt');
+  const ROLL = mesh(new THREE.CylinderGeometry(45, 45, 600, 32), M.grn, g); ROLL.rotation.z = Math.PI/2; ROLL.position.set(0, 45, 220); o.roll = ROLL;
+  label('绝缘垫 5mm · 10kV\n合格证 · 2026.06 检验', 120, 30, g, [0, 91, 220], {fs:10, fs2:7, bg:'#2f8f4e', fg:'#fff', flat:true});
+  pickable(hitBox(620, 100, 100, 'mat:roll', g, [0, 45, 220]), 'mat:roll');
+  const MAT = new THREE.Group(); g.add(MAT); o.MAT = MAT; MAT.position.set(0, 0, -40);
+  mesh(new THREE.BoxGeometry(600, 5, 300), M.grn, MAT).position.y = 2.5;
+  { const t = textTex((x, W, H) => { x.fillStyle = '#2f8f4e'; x.fillRect(0, 0, W, H); x.strokeStyle = '#3aa35c'; x.lineWidth = 2; for (let i = 6; i < W; i += 12){ x.beginPath(); x.moveTo(i, 0); x.lineTo(i, H); x.stroke(); }
+      x.fillStyle = '#e8f5ec'; x.font = `700 12px ${FONT}`; x.textAlign = 'center'; x.fillText('绝缘垫 5mm 10kV', W/2, H - 10); }, 300, 150, 4);
+    const d = decal(t, 600, 300, MAT); d.rotation.x = -Math.PI/2; d.position.y = 5.2; }
+  o.st0 = () => ({boltOff:false, laid:false, early:false});
+  o.sync = () => { const s = ST; o.bolt.visible = !s.boltOff; ROLL.visible = !s.laid; MAT.visible = s.laid; o.bolt.position.y = s.laid && !s.boltOff ? 9 : 4; };
+  o.tap = t => { const s = ST;
+    if (t === 'mat:bolt'){ if (s.boltOff) return; s.boltOff = true; tick(); netEv('清掉地上的螺栓（尖锐硬物）'); toast('地上的螺栓捡掉了：铺垫的地面要平整、没有尖锐硬物 ✓', true); return; }
+    if (t === 'mat:roll'){ if (s.laid) return; if (!s.boltOff){ s.early = true; issue('use', '地上有尖锐硬物（螺栓）没清就铺了绝缘垫'); } s.laid = true; tick(); netEv('铺开绝缘垫');
+      toast(s.early ? '垫子下面压着螺栓：铺之前地面要清干净' : '铺好了：平整、不卷边，人站在垫上操作 ✓', !s.early); } };
+  o.hlp = {bolt:() => o.bolt.localToWorld(new THREE.Vector3(0, 10, 0)), roll:() => ROLL.position.clone().add(new THREE.Vector3(0, 50, 0))};
+  o.steps = N => { const s = ST;
+    if (!s.boltOff && !s.laid) return {n:3, N, t:'铺之前看地面：有<b>螺栓</b>（尖锐硬物），点它清掉', hl:['bolt']};
+    if (!s.laid) return {n:4, N, t:'<b>点卷着的绝缘垫</b>，铺到配电柜前面', hl:['roll']};
+    if (!F.use) return {n:5, N, t:'点「🗣 说」使用口述：「' + TASKS.mat.use + '」', hl:['rep']};
+    return null; };
+  o.items = () => { const s = ST; return [{n:'铺设前清理地面（无尖锐硬物）', pts:0, ok:s.laid && !s.early, why:s.early ? '螺栓没清就铺了' : s.laid ? '' : '没铺'},
+    {n:'使用口述', pts:0, ok:!!F.use, why:F.use ? '' : '没说'}]; };
+  o.stepTxt = ['口述检查：「外观完好无破损，与系统电压等级相符或高一等级，无斑痕、凹凸不平或裂痕，有合格证，在有效期内，可以正常使用」', '铺设前清理地面：无尖锐硬物、平整', '在配电柜前铺开绝缘垫，接缝平整不曲', '使用口述：「' + TASKS.mat.use + '」', '「操作完毕」'];
+}
+/* —— 携带型低压短路接地线：墙上 A B C N 四根线 + 下面接地端；先接接地端再挂导体端，拆时反过来 —— */
+{ const g = grp(), o = PRO.ground = {g};
+  const W = new THREE.Group(); W.position.set(0, 0, -90); g.add(W);
+  mesh(new RoundedBoxGeometry(560, 460, 20, 3, 4), P(0xe2e5e8, 0.65), W).position.y = 230;
+  label('已停电、验明无电的低压线路', 200, 20, W, [0, 440, 10.4], {fs:10, bg:'#e2e5e8'});
+  const PH = {A:[0xe8c21a, 360], B:[0x2f8f4e, 320], C:[0xc8241e, 280], N:[0x2b62b8, 240]};
+  o.cond = {};
+  for (const [k, [c, y]] of Object.entries(PH)){ const b = mesh(new THREE.CylinderGeometry(6, 6, 480, 14), P(c, 0.4, {clearcoat:0.4}), W); b.rotation.z = Math.PI/2; b.position.set(0, y, 30);
+    for (const x of [-250, 250]) mesh(new THREE.CylinderGeometry(8, 10, 30, 12), P(0xf2f2ee, 0.5), W).position.set(x, y, 16) && W.children.at(-1).rotation.set(Math.PI/2, 0, 0);
+    label(k, 14, 14, W, [-262, y, 10.5], {fs:10, bg:'#e2e5e8'});
+    o.cond[k] = () => W.localToWorld(new THREE.Vector3(40 + 30*'ABCN'.indexOf(k), y, 30)); pickable(hitBox(480, 34, 50, 'gd:' + k, W, [0, y, 34]), 'gd:' + k); }
+  const EB = mesh(new THREE.BoxGeometry(120, 14, 14), M.yg, W); EB.position.set(-160, 70, 20);
+  for (let i = 0; i < 5; i++) mesh(new THREE.CylinderGeometry(4, 4, 18, 8), M.steel, W).position.set(-200 + i*20, 70, 30) && W.children.at(-1).rotation.set(Math.PI/2, 0, 0);
+  label('⏚ 接地端', 60, 16, W, [-160, 98, 10.4], {fs:9, bg:'#e2e5e8'});
+  o.earth = () => W.localToWorld(new THREE.Vector3(-160, 70, 36)); pickable(hitBox(140, 50, 50, 'gd:earth', W, [-160, 70, 34]), 'gd:earth');
+  /* 接地线：桌上一盘；挂上后画透明护套软铜线 */
+  const SET = new THREE.Group(); SET.position.set(150, 0, 80); g.add(SET); o.SET = SET;
+  mesh(new THREE.TorusGeometry(40, 8, 10, 30), new THREE.MeshPhysicalMaterial({color:0xd99a5b, roughness:0.35, transmission:0, clearcoat:0.6}), SET).rotation.x = Math.PI/2; SET.children.at(-1).position.y = 8;
+  for (let i = 0; i < 4; i++){ const st = mesh(new THREE.CylinderGeometry(6, 6, 120, 10), P(0xe0701e, 0.5), SET); st.rotation.z = Math.PI/2; st.position.set(0, 8 + i*14, -70 - i*4); }
+  label('16mm² · 合格证', 60, 12, SET, [0, 70, -60], {fs:7, bg:'#fff6e6', flat:true});
+  pickable(hitBox(160, 80, 200, 'gd:set', SET, [0, 30, -30]), 'gd:set');
+  const clampM = P(0x8f949a, 0.3, {metalness:0.8});
+  o.clamps = {}; for (const k of ['earth', 'A', 'B', 'C', 'N']){ const c = new THREE.Group(); mesh(new THREE.BoxGeometry(22, 26, 18), clampM, c); if (k !== 'earth'){ const s = mesh(new THREE.CylinderGeometry(5, 5, 90, 10), P(0xe0701e, 0.5), c); s.position.y = -56; } g.add(c); o.clamps[k] = c; }
+  o.wire = new THREE.Group(); g.add(o.wire); const wm = new THREE.MeshStandardMaterial({color:0xc87a3a, roughness:0.35, metalness:0.4});
+  o.st0 = () => ({e:false, on:{A:false, B:false, C:false, N:false}, hung:false, done:false});
+  o.sync = () => { const s = ST, ons = Object.keys(s.on).filter(k => s.on[k]);
+    SET.visible = !s.e && !ons.length;
+    o.clamps.earth.visible = s.e; if (s.e) o.clamps.earth.position.copy(o.earth()).add(new THREE.Vector3(0, 0, 6));
+    for (const k of 'ABCN'){ const c = o.clamps[k]; c.visible = s.on[k]; if (s.on[k]) c.position.copy(o.cond[k]()).add(new THREE.Vector3(0, -6, 10)); }
+    o.wire.clear();
+    if (s.e || ons.length){ const J = W.localToWorld(new THREE.Vector3(-20, 170, 60)), E = s.e ? o.earth().add(new THREE.Vector3(0, -6, 12)) : SET.position.clone().add(new THREE.Vector3(0, 20, 0));
+      const tube = (a, b, sag) => { const m = a.clone().lerp(b, 0.5); m.y -= sag; m.z += 20; const t = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, m, b]), 20, 3.2, 8), wm); o.wire.add(t); };
+      tube(E, J, 40); for (const k of ons) tube(J, o.cond[k]().add(new THREE.Vector3(0, -70, 12)), 20); } };
+  o.tap = t => { const s = ST, k = t.slice(3);
+    if (t === 'gd:set') return toast('点墙下的<b>接地端</b>先接接地夹', true);
+    if (k === 'earth'){
+      if (!s.e){ s.e = true; tick(); netEv('接地线：接上接地端'); if (mode === 'prac') toast('接地端接好了（先接接地端 ✓）。再依次挂 A、B、C、N 导体端', true); return; }
+      if (Object.values(s.on).some(x => x)){ issue('order', '导体端还没拆完就拆了接地端（应先拆导体端，再拆接地端）'); }
+      s.e = false; tick(); netEv('接地线：拆下接地端'); if (s.hung && !Object.values(s.on).some(x => x)){ s.done = true; toast('拆完了：先拆导体端、最后拆接地端 ✓', true); } return; }
+    if (!(k in s.on)) return;
+    if (!s.on[k]){ if (!s.e) issue('order', '还没接接地端就挂了导体端（应先接接地端，再接导体端）'); s.on[k] = true; tick(); netEv('接地线：挂 ' + k + ' 相');
+      if ('ABCN'.split('').every(x => s.on[x])){ if (!s.hung){ s.hung = true; toast('四根都挂好了：线路短路接地，可以工作。工作完毕再<b>拆除</b>：先拆导体端', true); } } return; }
+    if (!s.hung) return warn('先把四根都挂上');
+    s.on[k] = false; tick(); netEv('接地线：拆 ' + k + ' 相'); };
+  o.hlp = {earth:() => o.earth(), A:() => o.cond.A(), B:() => o.cond.B(), C:() => o.cond.C(), N:() => o.cond.N()};
+  o.steps = N => { const s = ST, left = 'ABCN'.split('').filter(k => !s.on[k]), on = 'ABCN'.split('').filter(k => s.on[k]);
+    if (!s.hung && !s.e) return {n:3, N, t:'挂接地线：<b>先接接地端</b>（点墙下接地端）', hl:['earth']};
+    if (!s.hung) return {n:4, N, t:`再挂导体端：<b>${left.join('、')}</b>`, hl:[left[0]]};
+    if (on.length) return {n:5, N, t:`工作完毕，拆除：<b>先拆导体端</b>（${on.join('、')}）`, hl:[on[0]]};
+    if (s.e) return {n:6, N, t:'<b>最后拆接地端</b>', hl:['earth']};
+    if (!F.use) return {n:7, N, t:'点「🗣 说」使用口述：「' + TASKS.ground.use + '」', hl:['rep']};
+    return null; };
+  o.items = () => { const s = ST, bad = iss.filter(i => i.c === 'order').map(i => i.t);
+    return [{n:'挂：先接接地端，再接导体端', pts:0, ok:s.hung && !bad.some(t => t.includes('挂了')), why:bad.filter(t => t.includes('挂了')).join('') || (s.hung ? '' : '没挂完')},
+            {n:'拆：先拆导体端，再拆接地端', pts:0, ok:s.done && !bad.some(t => t.includes('拆了接地端')), why:bad.filter(t => t.includes('拆了接地端')).join('') || (s.done ? '' : '没拆完')},
+            {n:'使用口述', pts:0, ok:!!F.use, why:F.use ? '' : '没说'}]; };
+  o.stepTxt = ['口述检查：「外观完好无破损，无断股现象，接地卡扣连接牢固，接地棒连接牢靠，附件齐全，有合格证，在有效期内，可以正常使用」', '挂接：先接接地端，再依次挂导体端', '拆除：先拆导体端，最后拆接地端', '使用口述：「' + TASKS.ground.use + '」', '「操作完毕」'];
+}
+/* —— 绝缘梯（人字梯）：合着立在地上；点梯子打开，点限位拉带拉紧 —— */
+{ const g = grp(), o = PRO.ladder = {g};
+  const rail = P(0xf2a516, 0.45, {clearcoat:0.3}), rung = P(0xb8bcc2, 0.35, {metalness:0.6}), foot = P(0x1b1b1d, 0.8);
+  const LD = new THREE.Group(); g.add(LD); LD.position.set(0, 0, -40); LD.rotation.y = -0.95;   /* 斜着摆，看得出张开和拉带 */
+  function leg(rungs){ const l = new THREE.Group();
+    for (const x of [-170, 170]){ const r = mesh(new THREE.BoxGeometry(22, 760, 50), rail, l); r.position.set(x*0.5 + (x < 0 ? -10 : 10)*0, 380, 0); r.position.x = x/2*(1 + 0) ; }
+    l.children.forEach((r, i) => r.position.x = i ? 95 : -95);
+    if (rungs) for (let i = 0; i < 4; i++){ const s = mesh(new THREE.BoxGeometry(190, 14, 60), rung, l); s.position.set(0, 150 + i*170, 0); }
+    for (const x of [-95, 95]){ const f = mesh(new THREE.BoxGeometry(34, 30, 64), foot, l); f.position.set(x, 15, 0); }
+    return l; }
+  const front = leg(true), back = leg(false); LD.add(front, back);
+  const piv = new THREE.Group(); piv.position.y = 760; LD.add(piv);
+  front.position.y = -760; back.position.y = -760; piv.add(front); piv.add(back);
+  mesh(new RoundedBoxGeometry(230, 40, 120, 3, 6), rail, LD).position.y = 772;
+  label('⚠ 警告 · 使用说明 · 合格证', 120, 50, front, [0, 520, 26], {fs:8, bg:'#fff6e6', bd:'#c8241e'});
+  o.strap = mesh(new THREE.BoxGeometry(6, 4, 1), P(0x1b1b1d, 0.7), LD);
+  o.front = front; o.back = back; o.piv = piv;
+  pickable(hitBox(260, 780, 120, 'ld:ladder', LD, [0, 390, 0]), 'ld:ladder');
+  pickable(hitBox(220, 70, 340, 'ld:strap', LD, [0, 300, -90]), 'ld:strap');
+  o.st0 = () => ({open:false, strap:false});
+  o.sync = () => { const s = ST, a = s.open ? 0.3 : 0.02; front.rotation.x = a; back.rotation.x = -a;
+    const fz = Math.sin(a)*460, sy = 760 - Math.cos(a)*460, sag = s.strap ? 0 : 50;
+    o.strap.visible = s.open; o.strap.scale.set(1, 1, Math.max(1, fz*2)); o.strap.position.set(-95, sy - sag/2, 0);
+    o.strap2 = o.strap2 || (() => { const m = o.strap.clone(); LD.add(m); return m; })(); o.strap2.visible = s.open; o.strap2.scale.copy(o.strap.scale); o.strap2.position.set(95, sy - sag/2, 0); };
+  o.tap = t => { const s = ST;
+    if (t === 'ld:ladder' && s.open && !s.strap) t = 'ld:strap';
+    if (t === 'ld:ladder'){ if (s.open) return toast(s.strap ? '已经打开、拉带拉紧了' : '打开了：两侧<b>限位拉带</b>要拉紧（点拉带）', !!s.strap); s.open = true; tick(); netEv('打开人字梯'); if (mode === 'prac') toast('打开了。点两腿之间的<b>限位拉带</b>拉紧', true); return; }
+    if (t === 'ld:strap'){ if (!s.open) return warn('先把梯子打开'); if (s.strap) return; s.strap = true; tick(); netEv('限位拉带拉紧 ✓'); toast('限位拉带拉紧：梯子张开到位、四脚着地、不会再张开 ✓', true); } };
+  o.hlp = {ladder:() => LD.localToWorld(new THREE.Vector3(0, 450, 60)), strap:() => LD.localToWorld(new THREE.Vector3(0, 300, -60))};
+  o.steps = N => { const s = ST;
+    if (!s.open) return {n:3, N, t:'<b>点梯子打开</b>', hl:['ladder']};
+    if (!s.strap) return {n:4, N, t:'点两腿之间的<b>限位拉带</b>拉紧', hl:['strap']};
+    return null; };
+  o.items = () => { const s = ST; return [{n:'打开梯子，限位拉带拉紧', pts:0, ok:s.open && s.strap, why:!s.open ? '没打开' : s.strap ? '' : '限位拉带没拉紧'}]; };
+  o.stepTxt = ['口述检查：「' + TASKS.ladder.chk + '」', '打开人字梯，四脚放平着地', '拉紧限位拉带', '「操作完毕」'];
+}
+/* ============ 逻辑：口述检查 → 这一样的操作 →（验电笔填记录）→「操作完毕」 ============ */
+let dirty = true, ST = {}, mode = null, F, iss = [];
+const TBV = {live:true};                                                      /* 验电笔：插座带不带电（考官可设） */
+function newDut(kind){ TBV.live = kind ? kind === 'live' : Math.random() < 0.6; }
+function showTask(){ for (const [k, o] of Object.entries(PRO)) o.g.visible = k === TASK; $('ttl').textContent = (NET.role === 'exam' ? '考官 · ' : '') + TK().name; }
+function reset(){
+  F = {chk:false, chkMiss:[], use:false, rec:null, doneRep:false, back:false, over:false, stop:null};
+  iss = []; ST = PRO[TASK].st0(); newDut(); showTask(); PRO[TASK].sync();
+}
+function issue(c, t){ if (!iss.some(i => i.t === t)){ iss.push({c, t}); netEv('⚠️ ' + t); } }
+let toastT;
+function toast(t, good){ const el = $('toast'); el.innerHTML = t; el.className = good ? 'good' : ''; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => el.style.display = 'none', good ? 1800 : 3600); }
+function warn(t){ if (mode === 'prac' || mode === 'demo') toast(t); }
+let snd = true;
+$('btnSnd').onclick = () => { snd = !snd; $('btnSnd').textContent = snd ? '🔊' : '🔇'; if (!snd) speechSynthesis.cancel(); };
+function speak(t){ return new Promise(res => { const done = () => res(); const tm = setTimeout(done, 1200 + t.length*230); if (!snd || !window.speechSynthesis) return;
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/……$/, '')); u.lang = 'zh-CN'; u.rate = 1.1; u.onend = () => { clearTimeout(tm); setTimeout(done, 250); }; speechSynthesis.speak(u); }); }
+let actx = null;
+function tick(){ dirty = true; if (PRO[TASK]) PRO[TASK].sync(); if (navigator.vibrate) navigator.vibrate(12); if (!snd) return;
+  try { actx = actx || new AudioContext(); const o = actx.createOscillator(), g = actx.createGain(); o.type = 'square'; o.frequency.value = 1900; g.gain.setValueAtTime(0.06, actx.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.03); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.035); } catch(e){} }
+const REPS = [{id:'done', t:'操作完毕'}];
+function report(id){ if (id === 'done'){ F.doneRep = true; speak('操作完毕'); if (mode === 'prac') toast('说了「操作完毕」。点「交卷」看结果', true); } }
+const norm = t => t.replace(/[\s，。,.、；;：:！!？?“”"'「」（）()]/g, '');
+function sayText(raw){ netEv('🗣 ' + raw); const t = norm(raw), T = TK();
+  if (/外观|合格证|有效期/.test(t)){ const miss = T.pts.filter(([, re]) => !re.test(t)).map(x => x[0]); F.chk = true; F.chkMiss = miss; speak(raw);
+    if (miss.length) warn('检查口述漏了：' + miss.join('、') + '。<br>老师的说法：「' + T.chk + '」'); else toast('检查口述 ✓', true); return; }
+  if (/操作完毕/.test(t)) return report('done');
+  if (T.use && /先接|先拆|尖锐|平整|接缝|地面/.test(t)){ F.use = true; speak(raw); toast('使用口述 ✓', true); return; }
+  const exp = !F.chk ? T.chk : T.use && !F.use ? T.use : '操作完毕';
+  warn('没听出是哪一步要说的话。现在该说：「' + exp + '」');
+}
+function openRec(){ const o = PRO[TASK]; if (!o.REC) return toast('这一样不用填记录表', true);
+  $('recBody').innerHTML = o.REC.map(([n, opts]) => `<div class="row">${n}</div><div class="chips">${opts.map(x => `<button>${x}</button>`).join('')}</div>`).join('');
+  $('recBody').querySelectorAll('.chips').forEach(c => c.querySelectorAll('button').forEach(b => b.onclick = () => { c.querySelectorAll('button').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); }));
+  $('shRec').style.display = 'flex'; }
+$('recOk').onclick = () => { const o = PRO[TASK], got = [...$('recBody').querySelectorAll('.chips')].map(c => c.querySelector('.sel')?.textContent ?? null), wnt = o.recWant(), names = o.REC.map(x => x[0]);
+  const bad = names.filter((n, i) => got[i] !== wnt[i]); F.rec = {bad, wnt, names}; $('shRec').style.display = 'none'; netEv('📝 记录：' + got.map(x => x || '（空）').join(' ｜ '));
+  if (mode === 'prac') bad.length ? warn('记录错了：' + bad.map(n => `${n} 应为 ${wnt[names.indexOf(n)]}`).join('；')) : toast('记录 ✓', true); tick(); };
+/* ============ 评分 ============ */
+function allItems(){ const T = TK(), L = [{n:'检查口述', pts:0, ok:F.chk && F.chkMiss.length <= 1, why:!F.chk ? '没说' : F.chkMiss.length ? '漏了：' + F.chkMiss.join('、') : '', chk:true}];
+  return L.concat(PRO[TASK].items()); }
+function scoreOf(items){ return items.reduce((a, x) => a + (x.ok ? x.pts : 0), 0); }
+function finish(){
+  if (F.over) return; F.over = true; tick();
+  const T = TK(), items = allItems(), score = F.stop ? 0 : scoreOf(items);
+  const L = items.map(x => [x.ok ? 'ok' : 'bad', `${x.ok ? '✓' : '✗'}　${x.n}${x.pts ? `（${x.pts} 分）` : ''}`, x.why]);
+  if (!F.doneRep) L.push(['', '提醒：最后要说「操作完毕」', '']);
+  $('resT').textContent = T.full ? `成绩单　${score} / ${T.full}` : `结果　${items.every(x => x.ok) ? '全部做对' : '有没做对的'}`;
+  $('resBody').innerHTML = (T.full ? '' : '<p style="margin:0 0 6px;color:var(--mu)">讲义这一样只考「选合格的」（选错终止），没有操作分；下面是练习检查和使用的对照。</p>') + (T.full && items.some(x => x.chk) ? '<p style="margin:0 0 6px;color:var(--mu)">检查口述讲义没单独给分，照老师要求要说。</p>' : '')
+    + '<ul id="res" style="padding-left:18px;margin:0">' + L.map(([c, t, w]) => `<li class="${c}">${t}${w ? `<div style="color:var(--mu);font-size:13px">${w}</div>` : ''}</li>`).join('') + '</ul>';
+  $('shRes').style.display = 'flex'; drawFinish(score, F.stop);
+  if (NET.role === 'cand'){ NET.prev = ''; NET.prevT = 0; netTick(performance.now() + 1e5); netSend({t:'result', score, full:T.full, stop:F.stop || null}); netEv('交卷：' + (T.full ? score + ' 分' : '')); }
+}
+$('resAgain').onclick = () => { $('shRes').style.display = 'none'; if (DRAW && mode === 'exam' && F.over) return drawNext(); if (NET.role === 'cand'){ candWait(); return; } $('start').style.display = 'flex'; };
+function candWait(){ $('start').style.display = 'none'; $('wait').style.display = 'flex'; $('waitCode').textContent = NET.room; $('waitHead').textContent = '还在房间里'; $('waitSt').textContent = performance.now() - NET.lastPeer < 10000 ? '等考官出下一题…' : '等考官进入…'; }
+$('sayOk').onclick = () => { const t = $('sayIn').value.trim(); $('shRep').style.display = 'none'; if (t) sayText(t); };
+/* ============ 每一步提示（练习） ============ */
+function nextStep0(){ const N = 8, o = PRO[TASK];
+  if (!F.chk) return {n:2, N, t:'点「🗣 说」<b>口述检查</b>：「' + TK().chk + '」', hl:['rep']};
+  const s = o.steps(N); if (s) return s;
+  if (!F.doneRep) return {n:7, N, t:'点「🗣 说」：「操作完毕」', hl:['rep']};
+  return {n:8, N, t:'做完了，点「交卷」看结果', hl:['end']};
+}
+function nextStep(){ const r = nextStep0(); return {...r, n:Math.max(1, r.n - 1)}; }
+function stepTxt(){ return PRO[TASK].stepTxt.concat(['（注：考场实物没有照片，外观照常见款画的；操作细节以老师讲的为准）']); }
+
+/* ============ 视角 ============ */
+let camT = null;
+function camFor(name){
+  const v = name === 'bench' ? TK().view : name === 'near' ? {...TK().view, w:TK().view.w*0.6} : {...TK().view, el:50, w:TK().view.w*1.3};
+  const T = new THREE.Vector3(...v.t), vf = cam.fov*Math.PI/180, hf = 2*Math.atan(Math.tan(vf/2)*cam.aspect);
+  const d = Math.max(v.w/2/Math.tan(hf/2), v.w*0.75/2/Math.tan(vf/2)) * 1.08, el = v.el*Math.PI/180;
+  return [T.clone().add(new THREE.Vector3(0, Math.sin(el), Math.cos(el)).multiplyScalar(d)), T];
+}
+function view(name, dur=0.7){ const [p, T] = camFor(name); camT = {p0:cam.position.clone(), t0:ctl.target.clone(), p, t:T, k:0, d:dur}; }
+/* ============ 光圈（练习：下一步点哪） ============ */
+function ringSprite(){ const t = textTex((g, w, h) => { g.strokeStyle = '#f0a83a'; g.lineWidth = 5; g.beginPath(); g.arc(w/2, h/2, w/2 - 6, 0, Math.PI*2); g.stroke();
+  g.strokeStyle = '#ffffffaa'; g.lineWidth = 1.5; g.beginPath(); g.arc(w/2, h/2, w/2 - 11, 0, Math.PI*2); g.stroke(); }, 64, 64, 4);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:t, depthTest:false, transparent:true})); sp.renderOrder = 99; sp.visible = false; S.add(sp); return sp; }
+const RING = ringSprite(); let hlNow = [];
+/* ============ 手势：点东西＝操作；单指在空处拖＝转视角；两指缩放平移；双击空白＝复位 ============ */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const shown = o => { let p = o; for (; p.parent; p = p.parent) if (p.visible === false) return false; return p === S; };
+function hitAt(cx, cy){ ndc.set(cx/innerWidth*2 - 1, -cy/innerHeight*2 + 1); ray.setFromCamera(ndc, cam); return ray.intersectObjects(picks, false).filter(h => shown(h.object))[0] || null; }
+function toScreen(v){ const p = v.clone().project(cam); return {x:(p.x + 1)/2*innerWidth, y:(1 - p.y)/2*innerHeight}; }
+ctl.enabled = false;
+const _off = new THREE.Vector3(), _sph = new THREE.Spherical();
+function orbitBy(dAz, dPol){ _off.subVectors(cam.position, ctl.target); _sph.setFromVector3(_off);
+  _sph.theta -= dAz; _sph.phi = Math.max(Math.PI*0.06, Math.min(Math.PI*0.49, _sph.phi - dPol)); _off.setFromSpherical(_sph); cam.position.copy(ctl.target).add(_off); cam.lookAt(ctl.target); }
+function zoomBy(k){ _off.subVectors(cam.position, ctl.target); const d = Math.max(120, Math.min(5000, _off.length()*k)); _off.setLength(d); cam.position.copy(ctl.target).add(_off); cam.lookAt(ctl.target); }
+function panBy(dx, dy){ const d = cam.position.distanceTo(ctl.target), wpp = 2*d*Math.tan(cam.fov*Math.PI/360)/innerHeight;
+  const mv = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion).multiplyScalar(-dx*wpp).add(new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion).multiplyScalar(dy*wpp));
+  ctl.target.add(mv); cam.position.add(mv); cam.lookAt(ctl.target); }
+function unlockAudio(){ try { actx = actx || new AudioContext(); if (actx.state === 'suspended') actx.resume(); } catch(e){} }
+addEventListener('pointerdown', unlockAudio, true);
+cv.addEventListener('wheel', e => { e.preventDefault(); camT = null; zoomBy(e.deltaY > 0 ? 1.1 : 0.9); }, {passive:false});
+let G = null, lastEmptyTap = 0; const PTS = new Map();
+function twoInfo(){ const [a, b] = [...PTS.values()]; return {cx:(a.x + b.x)/2, cy:(a.y + b.y)/2, d:Math.hypot(a.x - b.x, a.y - b.y)}; }
+cv.addEventListener('pointerdown', e => {
+  PTS.set(e.pointerId, {x:e.clientX, y:e.clientY}); try { cv.setPointerCapture(e.pointerId); } catch(_){}
+  camT = null; if (mode === 'watch' && NET.follow){ NET.follow = false; $('btnView').textContent = '自由视角'; }
+  if (PTS.size === 2){ G = {two:true, ...twoInfo()}; return; } if (PTS.size > 2) return;
+  const h = hitAt(e.clientX, e.clientY); G = {tap:h?.object.userData.tag || '', sx:e.clientX, sy:e.clientY, lx:e.clientX, ly:e.clientY, moved:false};
+});
+cv.addEventListener('pointermove', e => {
+  if (!PTS.has(e.pointerId)) return; PTS.set(e.pointerId, {x:e.clientX, y:e.clientY}); if (!G) return;
+  if (G.two){ if (PTS.size !== 2) return; const n = twoInfo(); panBy(n.cx - G.cx, n.cy - G.cy); if (n.d > 10 && G.d > 10) zoomBy(G.d/n.d); Object.assign(G, n); return; }
+  if (Math.hypot(e.clientX - G.sx, e.clientY - G.sy) > 8) G.moved = true;
+  if (G.moved){ orbitBy((e.clientX - G.lx)*0.006, (e.clientY - G.ly)*0.006); G.lx = e.clientX; G.ly = e.clientY; }
+});
+function endPtr(e){
+  if (!PTS.has(e.pointerId)) return; PTS.delete(e.pointerId);
+  if (G && G.two){ if (PTS.size === 1){ const r = [...PTS.values()][0]; G = {tap:'', moved:true, sx:r.x, sy:r.y, lx:r.x, ly:r.y}; } else if (!PTS.size) G = null; return; }
+  if (PTS.size) return; const g = G; G = null; if (!g || g.moved) return;
+  const t = g.tap;
+  if (!t){ const now = performance.now(); if (now - lastEmptyTap < 340){ lastEmptyTap = 0; view('bench'); toast('回到正前方', true); } else lastEmptyTap = now; return; }
+  if (!mode || mode === 'watch' || F.over) return;
+  PRO[TASK].tap(t);
+}
+addEventListener('pointerup', endPtr, true); addEventListener('pointercancel', endPtr, true);
+/* ============ 主循环 ============ */
+let lastT = performance.now(), tipT = 0;
+function frame(now){
+  const dt = Math.min(0.1, (now - lastT)/1000); lastT = now;
+  netTick(now);
+  if (mode === 'watch' && NET.follow && followCam){ cam.position.lerp(followCam.p, Math.min(1, dt*6)); ctl.target.lerp(followCam.t, Math.min(1, dt*6)); cam.lookAt(ctl.target); }
+  if (camT){ camT.k = Math.min(1, camT.k + dt/camT.d); const e = 1 - Math.pow(1 - camT.k, 3); cam.position.lerpVectors(camT.p0, camT.p, e); ctl.target.lerpVectors(camT.t0, camT.t, e); cam.lookAt(ctl.target); if (camT.k >= 1) camT = null; }
+  tipT -= dt;
+  if (tipT <= 0 && F){ tipT = 0.15; let st = '', tt = '', h = [];
+    if (mode === 'prac' && !F.over){ const s = nextStep(); st = `${s.n}/${s.N}`; tt = s.t; h = s.hl; }
+    else if (mode === 'exam' && !F.over){ st = '考试'; tt = '自己做：「说」检查口述，点东西操作，做完说「操作完毕」再交卷'; }
+    else if (mode === 'watch') tt = !NET.snap ? '点「出题」发题给考生' : F.over ? '考生已交卷：点「评分表」确认成绩' : '考生正在做：顶上是评分摘要，点「评分表」看全部';
+    else tt = F.over ? '看结果' : '选一个模式开始';
+    if ($('tipt').dataset.t !== tt){ $('tipt').dataset.t = tt; $('tipt').innerHTML = tt; $('stepno').textContent = st; }
+    $('btnRep').classList.toggle('pulse', h.includes('rep')); $('btnRec').classList.toggle('pulse', h.includes('rec')); $('btnEnd').classList.toggle('pulse', h.includes('end')); hlNow = h; }
+  { const o = PRO[TASK], k = mode === 'prac' && F && !F.over ? hlNow.find(x => o.hlp && o.hlp[x]) : null; RING.visible = !!k;
+    if (k){ RING.position.copy(o.hlp[k]()); const d = cam.position.distanceTo(RING.position), sc = d*0.07*(1 + Math.sin(now/180)*0.08); RING.scale.set(sc, sc, 1); } }
+  R.render(S, cam);
+  requestAnimationFrame(frame);
+}
+function resize(){ R.setSize(innerWidth, innerHeight, false); cam.fov = 34; const sh = 70;   /* 画面中心往上挪，让开底部面板 */
+  cam.aspect = innerWidth/(innerHeight + sh*2); cam.setViewOffset(innerWidth, innerHeight + sh*2, 0, sh*2, innerWidth, innerHeight); cam.updateProjectionMatrix(); }
+
+
+/* ============ 联机：考生 ↔ 考官（经 EMQX 免费公共 MQTT 服务器中转；只传操作和状态，不传画面） ============ */
+/* 极简 MQTT 3.1.1 客户端（WebSocket，QoS 0）：连接、订阅、发布、心跳。浏览器和 Node 22+ 都能用 */
+function MqttLite(url, clientId, onMsg, onState){
+  const te = new TextEncoder(), td = new TextDecoder();
+  const str = s => { const b = te.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+  const pkt = (type, body) => { const out = [type]; let n = body.length; do { let d = n % 128; n = Math.floor(n/128); if (n) d |= 128; out.push(d); } while (n); return new Uint8Array([...out, ...body]); };
+  let ws = null, ping = null, pid = 1, subs = [], closed = false, buf = new Uint8Array(0), retry = 1000;
+  const api = {connected:false, publish, subscribe, close};
+  function open(){
+    ws = new WebSocket(url, ['mqtt']); ws.binaryType = 'arraybuffer';
+    ws.onopen = () => { ws.send(pkt(0x10, [...str('MQTT'), 4, 0x02, 0, 60, ...str(clientId)])); };
+    ws.onmessage = ev => { const a = new Uint8Array(ev.data), m = new Uint8Array(buf.length + a.length); m.set(buf); m.set(a, buf.length); buf = m; parse(); };
+    ws.onclose = () => { api.connected = false; clearInterval(ping); onState && onState('closed'); if (!closed){ setTimeout(open, retry); retry = Math.min(retry*2, 15000); } };
+    ws.onerror = () => { onState && onState('error'); };
+  }
+  function parse(){
+    while (buf.length >= 2){
+      let mul = 1, len = 0, i = 1, d;
+      do { if (i >= buf.length) return; d = buf[i++]; len += (d & 127)*mul; mul *= 128; } while (d & 128);
+      if (buf.length < i + len) return;
+      const type = buf[0] >> 4, body = buf.slice(i, i + len); buf = buf.slice(i + len);
+      if (type === 2){ if (body[1] === 0){ api.connected = true; retry = 1000; onState && onState('ok'); for (const t of subs) sendSub(t); ping = setInterval(() => ws.readyState === 1 && ws.send(new Uint8Array([0xC0, 0])), 30000); } else onState && onState('refused'); }
+      else if (type === 3){ const tl = (body[0] << 8) | body[1], topic = td.decode(body.slice(2, 2 + tl)), qos = (buf[0] >> 1) & 3;
+        onMsg && onMsg(topic, td.decode(body.slice(2 + tl))); }
+    }
+  }
+  function sendSub(t){ const id = pid++ & 0xffff || 1; ws.send(pkt(0x82, [id >> 8, id & 255, ...str(t), 0])); }
+  function subscribe(t){ subs.push(t); if (api.connected) sendSub(t); }
+  function publish(t, s){ if (!api.connected) return false; ws.send(pkt(0x30, [...str(t), ...te.encode(s)])); return true; }
+  function close(){ closed = true; clearInterval(ping); try { ws.send(new Uint8Array([0xE0, 0])); ws.close(); } catch(e){} }
+  open(); return api;
+}
+
+const BROKER = 'wss://broker.emqx.io:8084/mqtt';
+const NET = {role:null, room:'', cli:null, lastPeer:0, lat:null, pingT:0, follow:true, prev:'', prevT:0, evs:[], snap:null, result:null, cats:null, hiT:0};
+const ntopic = s => `suitaw-k1/${NET.room}/${s}`;
+const r1 = v => Math.round(v*10)/10, r3 = v => Math.round(v*1000)/1000;
+function netOn(){ return NET.cli && NET.cli.connected; }
+function netSend(o){ if (!netOn()) return; NET.cli.publish(ntopic(NET.role === 'cand' ? 'c' : 'e'), JSON.stringify(o)); }
+function netEv(s){ if (NET.role !== 'cand' || !mode) return; netSend({t:'ev', e:{ts:Date.now(), s}}); }
+function netStatus(t){ const el = $('netbar'); el.style.display = NET.role ? 'block' : 'none';
+  const peer = performance.now() - NET.lastPeer < 10000, who = NET.role === 'cand' ? '考官' : '考生';
+  const lt = peer && NET.lat !== null ? ` · 延迟 <span style="color:${NET.lat < 300 ? '#7ee2a8' : NET.lat < 600 ? '#f0d36a' : '#f0948a'}">${(NET.lat/1000).toFixed(2)} 秒</span>` : '';   /* 单程延迟＝来回时间的一半 */
+  el.innerHTML = `🌐 房间 ${NET.room} · ${netOn() ? '<span style="color:#7ee2a8">已连接</span>' : '<span style="color:#f0a83a">连接中…</span>'} · ${peer ? who + '在线' : who + '未进入'}` + lt + (t ? ' · ' + t : ''); }
+function netConnect(role, room){
+  NET.role = role; NET.room = room; NET.lastPeer = 0;
+  try { history.replaceState(null, '', location.pathname + location.search + '#r=' + room + '&as=' + role); } catch(e){}   /* 刷新后自动回到这个房间 */
+  if (NET.cli) NET.cli.close();
+  NET.cli = MqttLite(BROKER, 'k1' + role[0] + Math.random().toString(36).slice(2, 9), onNet, st => { netStatus(); if (st === 'ok') netSend({t:'hi', role}); });
+  NET.cli.subscribe(ntopic(role === 'cand' ? 'e' : 'c'));
+  netStatus();
+}
+function onNet(topic, msg){
+  let m; try { m = JSON.parse(msg); } catch(e){ return; }
+  NET.lastPeer = performance.now();
+  if (m.t === 'ping'){ netSend({t:'pong', ts:m.ts}); return; }
+  if (m.t === 'pong'){ const rtt = performance.now() - m.ts; if (rtt >= 0 && rtt < 20000) NET.lat = NET.lat === null ? rtt/2 : NET.lat*0.6 + rtt/2*0.4; netStatus(); return; }
+  if (NET.role === 'cand'){
+    if (m.t === 'hi'){ if ($('wait').style.display !== 'none') $('waitSt').textContent = '考官在线，等他出题…'; }
+    else if (m.t === 'set'){ location.href = drawUrl(m.set, 0, 'cand'); }
+    else if (m.t === 'assign'){ $('wait').style.display = 'none'; document.querySelectorAll('.sheet').forEach(x => x.style.display = 'none'); TASK = m.task; begin('exam', m); netEv('考官出题：' + asgText(m)); toast('考官出了新题：' + asgText(m), true); }
+    else if (m.t === 'end'){ if (mode && !F.over){ toast('考官结束了考试', true); finish(); } }
+    else if (m.t === 'final'){ if (DRAW) drawSave(m.score, m.stop); $('resT').textContent = m.full ? `成绩单　考官确认：${m.score} / ${m.full}${m.stop ? '（终止）' : ''}` : '结果　考官已确认'; toast(m.full ? '考官确认成绩：<b>' + m.score + ' 分</b>' : '考官确认了结果', true); $('shRes').style.display = 'flex'; }
+  } else {
+    if (m.t === 'hi'){ netSend({t:'hi', role:'exam'}); }
+    else if (m.t === 'snap'){ applySnap(m.d); }
+    else if (m.t === 'pos'){ if (NET.snap) applyPos(m.d); }
+    else if (m.t === 'ev'){ NET.evs.push(m.e); if (NET.evs.length > 60) NET.evs.shift(); if (/^🗣 /.test(m.e.s)) speak(m.e.s.slice(2)); renderBoard(); }
+    else if (m.t === 'goto'){ if (m.d) localStorage.setItem('k1_draw', JSON.stringify(m.d)); location.href = m.i < 0 ? 'k1.html#draw' : drawUrl(m.set, m.i, 'exam'); }
+    else if (m.t === 'result'){ NET.result = m; renderBoard(); toast('考生交卷了', true); $('shBoard').style.display = 'flex'; }
+  }
+  netStatus();
+}
+const asgText = a => '考' + (TASKS[a.task] ? TASKS[a.task].name : '?') + (a.task === 'pen' ? '（插座' + (a.dut === 'live' ? '带电' : '不带电') + '）' : '');
+/* —— 考生：状态快照 —— */
+function snapshot(){ return {task:TASK, st:ST, tbv:{...TBV}, iss, F:{chk:F.chk, chkMiss:F.chkMiss, use:F.use, rec:F.rec, doneRep:F.doneRep, over:F.over, stop:F.stop || null},
+  cam:{p:cam.position.toArray().map(r1), t:ctl.target.toArray().map(r1)}}; }
+function netTick(now){
+  if (!NET.role) return;
+  if (now - NET.hiT > 4000){ NET.hiT = now; netSend({t:'hi', role:NET.role}); netStatus(); }
+  if (now - NET.pingT > 3000){ NET.pingT = now; netSend({t:'ping', ts:now}); }
+  if (NET.role !== 'cand' || !mode || !netOn() || now - NET.prevT < 60) return;
+  const sn = snapshot(), cm = JSON.stringify(sn.cam); delete sn.cam; const rest = JSON.stringify(sn);
+  if (rest !== NET.prev || now - NET.prevT > 3000){ NET.prev = rest; NET.prevPos = cm; NET.prevT = now; sn.cam = JSON.parse(cm); NET.cli.publish(ntopic('c'), '{"t":"snap","d":' + JSON.stringify(sn) + '}'); return; }
+  if (cm !== NET.prevPos){ NET.prevPos = cm; NET.prevT = now; NET.cli.publish(ntopic('c'), '{"t":"pos","d":{"cam":' + cm + '}}'); }
+}
+/* —— 考官：把考生的状态摆到自己的场景里 —— */
+let followCam = null, boardOn = true;
+function applySnap(d){
+  const chg = !NET.snap || JSON.stringify(NET.snap.st) !== JSON.stringify(d.st);
+  if (TASK !== d.task){ TASK = d.task; showTask(); view('bench'); }
+  NET.snap = d; ST = d.st; Object.assign(TBV, d.tbv); iss = d.iss || []; F = Object.assign(F || {}, d.F);
+  PRO[TASK].sync(); if (chg && NET.snap) tick();
+  if (NET.follow && d.cam) followCam = {p:new THREE.Vector3(...d.cam.p), t:new THREE.Vector3(...d.cam.t)};
+  if (mode !== 'watch'){ mode = 'watch'; $('start').style.display = 'none'; }
+  $('ttl').textContent = '考官 · ' + TK().name; renderBoard();
+}
+function applyPos(d){ if (NET.follow && d.cam) followCam = {p:new THREE.Vector3(...d.cam.p), t:new THREE.Vector3(...d.cam.t)}; }
+function renderBoard(){
+  if (NET.role !== 'exam') return; const b = $('boardFull'); $('board').style.display = boardOn ? 'block' : 'none'; const d = NET.snap;
+  if (!d){ b.innerHTML = '<b>等考生…</b><br>点下面「出题」发题后考生开考'; $('board').innerHTML = '等考生 · 点「出题」发题'; return; }
+  const T = TK(), items = allItems(), sc = d.F.stop ? 0 : scoreOf(items);
+  const ic = ok => ok ? '<span class="ok">✓</span>' : d.F.over ? '<span class="bad">✗</span>' : '<span style="color:#8b9097">○</span>';
+  let h = `<div style="font-weight:700;margin-bottom:2px">${asgText({task:TASK, dut:TBV.live ? 'live' : 'dead'})}</div>`;
+  h += T.full ? `<div>${NET.result ? '交卷：' : '目前：'}<b>${sc}</b> / ${T.full}</div>` : '<div style="color:#8b9097">讲义只考选对，没有操作分</div>';
+  for (const x of items) h += `<div>${ic(x.ok)} ${x.n}${x.pts ? `（${x.pts}）` : ''}${x.why && (x.ok || d.F.over || x.chk) ? `<div style="color:${x.ok ? '#8b9097' : '#f0948a'};margin-left:16px">${x.why}</div>` : ''}</div>`;
+  if (NET.result) h += `<button id="finalOk" class="pri" style="width:100%;margin-top:6px;pointer-events:auto">确认${T.full ? '成绩 ' + sc + ' 分' : '结果'}，发给考生</button>`;
+  h += '<div style="margin-top:6px;color:#aab1ba">过程</div>' + NET.evs.slice(-8).reverse().map(e => { const t = new Date(e.ts); return `<div><span style="color:#8b9097">${String(t.getMinutes()).padStart(2, '0')}:${String(t.getSeconds()).padStart(2, '0')}</span> ${e.s}</div>`; }).join('');
+  b.innerHTML = h;
+  const lastBad = d.F.over ? items.filter(x => !x.ok).pop() : null;
+  $('board').innerHTML = `<b>${T.name}</b>${T.full ? ` · ${NET.result ? '交卷' : '目前'} <b>${sc}</b>/${T.full}` : ''} · 做了 ${items.filter(x => x.ok).length}/${items.length} 项` + (lastBad ? `<br><span class="bad">✗ ${lastBad.n}${lastBad.why ? '：' + lastBad.why : ''}</span>` : '') + '<span style="color:#8b9097"> · 点「评分表」看全部</span>';
+  const fo = $('finalOk'); if (fo) fo.onclick = () => { netSend({t:'final', score:sc, full:T.full, stop:d.F.stop}); $('shBoard').style.display = 'none'; toast('已发给考生。点「出题」出下一题', true); };
+}
+/* —— 入口 —— */
+$('goOnline').onclick = () => {
+  const room = String(Math.floor(100000 + Math.random()*900000)); $('start').style.display = 'none'; $('wait').style.display = 'flex'; $('waitCode').textContent = room; $('waitSt').textContent = '连接服务器…';
+  netConnect('cand', room); const iv = setInterval(() => { if (NET.role !== 'cand'){ clearInterval(iv); return; } if (netOn() && $('waitSt').textContent === '连接服务器…') $('waitSt').textContent = '已连接，等考官进入…'; }, 400);
+};
+$('waitCopy').onclick = () => { const u = location.href.split('#')[0] + '#k=' + NET.room, t = `K1 防护用品联机考试：房间号 ${NET.room}\n打开 ${u} ，点「我当考官」`;
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('已复制，发给考官', true)).catch(() => prompt('复制下面这段发给考官', t)); };
+$('waitCancel').onclick = () => { if (NET.cli) NET.cli.close(); NET.cli = null; NET.role = null; netStatus(); try { history.replaceState(null, '', location.pathname + location.search); } catch(e){} $('wait').style.display = 'none'; $('start').style.display = 'flex'; };
+$('goExaminer').onclick = () => { $('shJoin').style.display = 'flex'; setTimeout(() => $('joinCode').focus(), 50); };
+$('joinOk').onclick = () => { const c = $('joinCode').value.replace(/\D/g, ''); if (c.length !== 6) return toast('房间号是 6 位数字'); $('shJoin').style.display = 'none'; examinerStart(c); };
+function examinerStart(code){
+  netConnect('exam', code); $('start').style.display = 'none'; mode = 'watch'; reset(); mode = 'watch'; F.over = false;
+  $('ttl').textContent = '考官 · ' + TK().name; $('mode').textContent = '考官';
+  $('btnRep').textContent = '出题'; $('btnRec').textContent = '评分表'; $('btnView').textContent = '跟随中'; $('btnEnd').textContent = '结束考试';
+  renderBoard(); view('bench');
+}
+if (/^#k=\d{6}$/.test(location.hash)) setTimeout(() => { $('joinCode').value = location.hash.slice(3); }, 0);
+{ const m = location.hash.match(/^#r=(\d{6})&as=(cand|exam)$/);                 /* 刷新：自动回到原来的房间 */
+  if (m) setTimeout(() => { if (m[2] === 'exam') examinerStart(m[1]); else { netConnect('cand', m[1]); $('waitHead').textContent = '回到房间'; $('start').style.display = 'none'; $('wait').style.display = 'flex'; $('waitCode').textContent = m[1]; $('waitSt').textContent = '连接服务器…'; } }, 0); }
+/* —— 出题面板：选哪一样（验电笔还能设插座带不带电） —— */
+let asg = {task:TASK, dut:'live'};
+function randAsg(){ const ks = Object.keys(TASKS); asg.task = ks[Math.floor(Math.random()*ks.length)]; asg.dut = Math.random() < 0.6 ? 'live' : 'dead'; asgUI(); }
+function asgUI(){ $('asTask').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.v === asg.task)); $('asDut').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.v === asg.dut)); $('asDutRow').style.display = $('asDut').style.display = asg.task === 'pen' ? '' : 'none'; }
+$('asTask').innerHTML = Object.entries(TASKS).map(([k, t]) => `<button data-v="${k}">${t.name}</button>`).join('');
+$('asTask').querySelectorAll('button').forEach(b => b.onclick = () => { asg.task = b.dataset.v; asgUI(); });
+$('asDut').querySelectorAll('button').forEach(b => b.onclick = () => { asg.dut = b.dataset.v; asgUI(); });
+$('asRand').onclick = () => randAsg();
+$('asSend').onclick = () => {
+  if (!netOn()) return toast('还没连上服务器，稍等一两秒再发');
+  if (performance.now() - NET.lastPeer > 10000) return toast('考生还没进房间（顶上显示「考生在线」再发）');
+  const m = {t:'assign', task:asg.task, dut:asg.dut}; netSend(m); TASK = asg.task; showTask(); view('bench');
+  NET.evs = [{ts:Date.now(), s:'出题：' + asgText(m)}]; NET.snap = null; NET.result = null; $('shAssign').style.display = 'none'; renderBoard(); toast('已发题', true);
+};
+
+/* ============ 按钮 / 开局 ============ */
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('.sheet').style.display = 'none');
+
+/* ============ AI 听口述：豆包大模型录音文件识别（极速）→ 原话；配了方舟就再让豆包写一句老师点评（判分仍按规则）
+   Key 只存在这台手机（localStorage），不写进网页：仓库是公开的，写进去会被扫走。
+   12-09 实测：密钥放网址参数 api_key（放 X-Api-Key 请求头浏览器会被跨域拦），资源 volc.seedasr.auc，12 秒录音约 1 秒出字 */
+const ASR_URL = 'https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash', ARK_URL = 'https://ark.cn-beijing.volces.com/api/v3/chat/completions';
+const LS = k => localStorage.getItem(k) || '';
+const qkey = () => LS('k1_db_asr');
+function keyUI(){ const k = qkey(); $('keySt').textContent = k ? `已设置（…${k.slice(-4)}）${LS('k1_ark_key') && LS('k1_ark_model') ? '＋AI 老师点评' : ''}：点「说」开始说` : '没设：点「说」用手机自带识别，不支持就打字'; }
+$('goKey').onclick = () => {
+  const a = prompt('① 豆包语音的 API Key（控制台「豆包语音」里那串）。只存在这台手机上；清空再确定＝删除', qkey()); if (a === null) return;
+  a.trim() ? localStorage.setItem('k1_db_asr', a.trim()) : localStorage.removeItem('k1_db_asr');
+  const b = prompt('② 选填：火山方舟 API Key（填了才有 AI 老师点评；不填直接确定）', LS('k1_ark_key')); if (b !== null) b.trim() ? localStorage.setItem('k1_ark_key', b.trim()) : localStorage.removeItem('k1_ark_key');
+  if (LS('k1_ark_key')){ const c = prompt('③ 方舟模型名或接入点 ID（ep- 开头那串）', LS('k1_ark_model')); if (c !== null) c.trim() ? localStorage.setItem('k1_ark_model', c.trim()) : localStorage.removeItem('k1_ark_model'); }
+  keyUI(); };
+keyUI();
+let recR = null, recChunks = [], recStream = null;
+async function recStart(){ recStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}}); recChunks = [];
+  recR = new MediaRecorder(recStream); recR.ondataavailable = e => e.data.size && recChunks.push(e.data); recR.start(); }
+function recStop(){ return new Promise(res => { if (!recR) return res(null); recR.onstop = () => { recStream.getTracks().forEach(t => t.stop()); res(new Blob(recChunks, {type:recR.mimeType || 'audio/webm'})); recR = null; }; recR.stop(); }); }
+/* 录音 → 16kHz 单声道 WAV → Base64（千问支持 WAV；手机录出来的 webm 它不一定认） */
+async function toWavB64(blob){
+  const ac = new AudioContext(), buf = await ac.decodeAudioData(await blob.arrayBuffer()); ac.close();
+  const sr = 16000, oc = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration*sr)), sr), src = oc.createBufferSource(); src.buffer = buf; src.connect(oc.destination); src.start();
+  const pcm = (await oc.startRendering()).getChannelData(0), dv = new DataView(new ArrayBuffer(44 + pcm.length*2)), ws = (o, t) => [...t].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0)));
+  ws(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length*2, true); ws(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, sr, true); dv.setUint32(28, sr*2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); ws(36, 'data'); dv.setUint32(40, pcm.length*2, true);
+  for (let i = 0; i < pcm.length; i++) dv.setInt16(44 + i*2, Math.max(-1, Math.min(1, pcm[i]))*32767, true);
+  const u8 = new Uint8Array(dv.buffer); let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  let ss = 0; for (let i = 0; i < pcm.length; i += 4) ss += pcm[i]*pcm[i];
+  return {b64:btoa(bin), dur:buf.duration, rms:Math.sqrt(ss/Math.max(1, pcm.length/4))};
+}
+function aiContext(){
+  const st = nextStep0(), strip = h => h.replace(/<[^>]+>/g, '');
+  return `考题：K1 防护用品「${TK().name}」：${TK().intro}\n现在这一步（标准流程）：${strip(st.t)}\n这题考生要说的话：检查口述「${TK().chk}」${TK().use ? '；使用口述「' + TK().use + '」' : ''}；最后说「操作完毕」。`;
+}
+async function asrDoubao(b64){
+  const r = await fetch(ASR_URL + '?api_key=' + encodeURIComponent(qkey()), {method:'POST', headers:{'Content-Type':'application/json', 'X-Api-Resource-Id':'volc.seedasr.auc', 'X-Api-Request-Id':crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(), 'X-Api-Sequence':'-1'},
+    body:JSON.stringify({user:{uid:'k1'}, audio:{data:b64}, request:{model_name:'bigmodel'}})});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.header && j.header.message) || r.headers.get('X-Api-Message') || ('HTTP ' + r.status));
+  return (j.result && j.result.text || '').trim();
+}
+async function teacherComment(heard){
+  if (!LS('k1_ark_key') || !LS('k1_ark_model')) return '';
+  const r = await fetch(ARK_URL, {method:'POST', headers:{'Authorization':'Bearer ' + LS('k1_ark_key'), 'Content-Type':'application/json'},
+    body:JSON.stringify({model:LS('k1_ark_model'), messages:[{role:'system', content:'你是低压电工实操考试（K1 仪器仪表）的考评员，正在现场听考生边操作边说话。用一句 30 字以内的中文点评：说得对不对、漏了哪几点、这时候说合不合适。只输出这一句。'},
+      {role:'user', content:aiContext() + '\n考生刚才说：「' + heard + '」'}]})});
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
+  return ((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '').trim();
+}
+async function aiTalkEnd(){
+  const blob = await recStop(); if (talkDiscard){ $('talk').style.display = 'none'; return; } if (!blob || blob.size < 800){ $('talk').style.display = 'none'; return toast('太短了，按住多说一会儿'); }
+  $('talkTxt').textContent = '豆包在听写…'; 
+  try { const {b64, dur, rms} = await toWavB64(blob); if (dur < 0.4){ $('talk').style.display = 'none'; return toast('太短了，按住多说一会儿'); }
+    if (rms < 0.002){ $('talk').style.display = 'none'; return toast('没录到声音：麦克风可能被通话占着。点一下「说」，用输入法的语音键说'); }
+    const heard = await asrDoubao(b64); $('talk').style.display = 'none';
+    if (!heard) return toast('没听清，再按住说一次');
+    toast(`听到：「${heard}」`, true); const ctx0 = aiContext(); sayText(heard);
+    teacherComment(heard).then(c => { if (!c) return; netEv('🤖 ' + c); if (mode === 'prac') toast(`听到：「${heard}」<br>🤖 ${c}`, true); }).catch(e => { if (mode === 'prac') toast('AI 老师点评出错：' + e.message); });
+  } catch(e){ $('talk').style.display = 'none'; toast('豆包识别出错：' + e.message + '。先点一下「说」打字'); }
+}
+
+let talkT = null, talking = null, talkHeld = false, aiRec = false;
+let talkOn = false, talkDiscard = false;   /* 12-09 他说按住老被误判成松手 → 改成点一下开始、点「说完了」结束 */
+const endTalk = () => { talkOn = false; $('talkBtns').style.display = 'none'; clearTimeout(talkT); if (aiRec){ aiRec = false; aiTalkEnd(); return; } if (talking){ const r = talking; try { r.stop(); } catch(e){}
+  setTimeout(() => { if (talking === r){ try { r.abort(); } catch(e){} talking = null; if (!talkDiscard) openTyping('这个浏览器的语音识别没反应（Brave 等不支持；打电话时麦克风也会被占），请打字（可以用输入法的语音键）'); else $('talk').style.display = 'none'; } }, 2000); } };
+$('talkDone').onclick = () => endTalk();
+$('talkCancel').onclick = () => { talkDiscard = true; endTalk(); };
+$('talkType').onclick = () => { talkDiscard = true; endTalk(); setTimeout(() => { $('talk').style.display = 'none'; $('sayIn').value = ''; $('shRep').style.display = 'flex'; setTimeout(() => $('sayIn').focus(), 50); }, 60); };
+setInterval(() => { if (talkOn && performance.now() - talkOn > 40000) endTalk(); }, 1000);   /* 最多录 40 秒 */
+function openTyping(msg){ $('talk').style.display = 'none'; talkOn = false; if (msg) toast(msg); $('sayIn').value = ''; $('shRep').style.display = 'flex'; setTimeout(() => $('sayIn').focus(), 50); }
+function startTalk(){ talkDiscard = false;
+  if (qkey() && navigator.mediaDevices && window.MediaRecorder){ aiRec = true; talkOn = performance.now(); $('talkBtns').style.display = 'flex'; $('talk').style.display = 'block'; $('talkTxt').textContent = '正在录音…说完点「说完了」'; if (navigator.vibrate) navigator.vibrate(20);
+    recStart().catch(e => { aiRec = false; $('talk').style.display = 'none'; toast('打不开麦克风：' + e.message); }); return; }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR){ talkHeld = false; return toast('这个浏览器不支持语音识别，点一下「说」打字'); }
+  const r = new SR(); r.lang = 'zh-CN'; r.interimResults = true; r.continuous = true; let txt = ''; talking = r; talkOn = performance.now(); $('talkBtns').style.display = 'flex'; $('talk').style.display = 'block'; $('talkTxt').textContent = '正在听…说完点「说完了」'; if (navigator.vibrate) navigator.vibrate(20);
+  r.onresult = e => { txt = [...e.results].map(x => x[0].transcript).join(''); $('talkTxt').textContent = txt || '正在听…'; };
+  let srErr = '';
+  r.onerror = e => { srErr = e.error || 'error'; };
+  r.onend = () => { talking = null; $('talk').style.display = 'none'; talkOn = false; if (talkDiscard) return;
+    if (srErr && !txt.trim()) return openTyping('这个浏览器的语音识别用不了（' + srErr + '），请打字（可以用输入法的语音键）');
+    if (txt.trim()){ toast('听到：「' + txt + '」', true); sayText(txt.trim()); } else toast('没听清，再点「说」说一次'); };
+  try { r.start(); } catch(e){ talking = null; openTyping('这个浏览器的语音识别用不了，请打字（可以用输入法的语音键）'); }
+}
+$('btnRep').onclick = () => { if (NET.role === 'exam'){ asg.task = TASK; asgUI(); $('shAssign').style.display = 'flex'; return; } if (!mode || F.over) return;
+  if (talkOn) return endTalk();                                              /* 录音时再点一下「说」＝说完了 */
+  if ((qkey() && navigator.mediaDevices && window.MediaRecorder) || window.SpeechRecognition || window.webkitSpeechRecognition) return startTalk(); $('sayIn').value = ''; $('shRep').style.display = 'flex'; setTimeout(() => $('sayIn').focus(), 50); };
+$('btnRec').onclick = () => { if (NET.role === 'exam'){ renderBoard(); $('shBoard').style.display = 'flex'; return; } if (mode && !F.over) openRec(); };
+const VSEQ = ['bench', 'near', 'far']; let vi = 0;
+$('btnView').onclick = () => { if (NET.role === 'exam'){ NET.follow = !NET.follow; $('btnView').textContent = NET.follow ? '跟随中' : '自由视角'; toast(NET.follow ? '跟随考生的视角' : '自己转视角', true); return; } vi = (vi + 1) % VSEQ.length; view(VSEQ[vi]); toast(['正前方', '凑近看', '俯视全景'][vi], true); };
+$('btnSteps').onclick = () => { $('stepsT').textContent = '标准流程 · ' + TK().name; $('stepList').innerHTML = stepTxt().map(s => `<li>${s}</li>`).join(''); $('shSteps').style.display = 'flex'; };
+$('btnEnd').onclick = () => { if (NET.role === 'exam'){ if (NET.snap && !NET.snap.F.over){ netSend({t:'end'}); toast('已让考生交卷', true); } return; } if (mode && !F.over) finish(); };
+$('btnBack').onclick = () => { location.href = 'k1.html'; };
+function begin(m, a){
+  if (a && TASKS[a.task]) TASK = a.task;
+  mode = m; reset(); if (a && a.task === 'pen' && a.dut) newDut(a.dut); PRO[TASK].sync(); $('start').style.display = 'none';
+  $('mode').textContent = {prac:'练习', exam:'考试'}[m];
+  view('bench');
+  setTimeout(() => toast('考官：请选择合格的<b>' + TK().name + '</b>' + (TK().full ? '，按规范操作' : '') , true), 300);
+}
+{ const paint = () => { $('stH').textContent = TK().name; $('stP').textContent = TK().intro; $('stTask').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.v === TASK)); };
+  $('stTask').innerHTML = Object.entries(TASKS).map(([k, t]) => `<button data-v="${k}">${t.name}</button>`).join('');
+  $('stTask').querySelectorAll('button').forEach(b => b.onclick = () => { TASK = b.dataset.v; try { history.replaceState(null, '', location.pathname + '?task=' + TASK + location.hash); } catch(e){} reset(); view('bench', 0.4); paint(); }); paint(); }
+$('goPrac').onclick = () => begin('prac'); $('goExam').onclick = () => begin('exam');
+addEventListener('resize', resize); resize();
+reset(); { const [p, T] = camFor('bench'); cam.position.copy(p); ctl.target.copy(T); cam.lookAt(T); }
+requestAnimationFrame(frame);
+
+/* ============ 抽签：一整套 K11-0x 连着考（几块仪表一页接一页，最后在 K1 首页看总分；联机时考官跟着换页） ============ */
+const SETS = {
+  'K11-01':[['k1-ppe.html', 'pen', '低压验电笔', 5], ['k1-dmm.html', 'V', '数字式万用表 测电压', 15], ['k1-rcd.html', '', '漏电保护测试仪', 15]],
+  'K11-02':[['k1-ppe.html', 'glove', '00 级绝缘手套', 10], ['k1-ppe.html', 'ground', '短路接地线', 0], ['k1-dmm.html', 'R', '数字式万用表 测电阻', 15], ['k1-clamp.html', '', '数字式钳形电流表', 15]],
+  'K11-03':[['k1-ppe.html', 'glove', '00 级绝缘手套', 10], ['k1-ppe.html', 'ladder', '绝缘梯', 0], ['k1-analog.html', 'I', '指针式万用表 测直流电流', 15], ['k1-megger.html', '', '兆欧表', 15]],
+  'K11-04':[['k1-ppe.html', 'goggles', '防护眼镜', 10], ['k1-ppe.html', 'mat', '绝缘垫', 0], ['k1-analog.html', 'V', '指针式万用表 测电压', 15], ['k1-earth.html', '', '接地电阻测试仪', 15]]};
+const BUILT = ['k1-dmm.html', 'k1-rcd.html', 'k1-clamp.html', 'k1-analog.html', 'k1-megger.html', 'k1-earth.html', 'k1-ppe.html'];
+const setReady = s => SETS[s].every(it => BUILT.includes(it[0]));
+const DRAW = (() => { const q = new URLSearchParams(location.search), s = q.get('set'); return SETS[s] ? {set:s, i:Math.max(0, Math.min(SETS[s].length - 1, +q.get('i') || 0))} : null; })();
+function drawUrl(set, i, role){ return SETS[set][i][0] + '?set=' + set + '&i=' + i + (NET.room && role ? '#r=' + NET.room + '&as=' + role : ''); }
+function drawRec(){ try { return JSON.parse(localStorage.getItem('k1_draw') || '{}'); } catch(e){ return {}; } }
+function drawSave(score, stop){ if (!DRAW) return; let d = drawRec(); if (d.set !== DRAW.set || DRAW.i === 0 || !d.sc) d = {set:DRAW.set, sc:[], ts:Date.now()};
+  d.sc[DRAW.i] = {score, stop:stop || null, name:SETS[DRAW.set][DRAW.i][2], full:SETS[DRAW.set][DRAW.i][3] ?? 15}; d.n = SETS[DRAW.set].length; localStorage.setItem('k1_draw', JSON.stringify(d)); }
+function drawNext(){ const n = DRAW.i + 1, d = drawRec();
+  if (NET.role === 'cand') netSend({t:'goto', set:DRAW.set, i:n < SETS[DRAW.set].length ? n : -1, d});
+  setTimeout(() => location.href = n < SETS[DRAW.set].length ? drawUrl(DRAW.set, n, NET.role) : 'k1.html#draw', NET.role ? 400 : 0); }
+function drawFinish(score, stop){ if (!DRAW || mode !== 'exam') return; drawSave(score, stop);
+  const n = DRAW.i + 1; $('resAgain').textContent = n < SETS[DRAW.set].length ? '下一项：' + SETS[DRAW.set][n][2] + ' →' : '看这套总分 →'; }
+if (DRAW){ const it = SETS[DRAW.set][DRAW.i];
+  document.title = DRAW.set + ' 第 ' + (DRAW.i + 1) + ' 项 · ' + it[2];
+  const hm = location.hash.match(/^#r=(\d{6})&as=(cand|exam)$/);
+  if (!hm || hm[2] === 'cand') setTimeout(() => { if (it[1]) TASK = it[1]; $('wait').style.display = 'none'; begin('exam', {task:it[1]});
+    setTimeout(() => toast(`抽签 ${DRAW.set} · 第 ${DRAW.i + 1}/${SETS[DRAW.set].length} 项：${it[2]}`, true), 1500); }, 700); }
+{ const box = $('asSet'); if (box) box.querySelectorAll('button').forEach(b => b.onclick = () => {
+    if (!netOn()) return toast('还没连上服务器，稍等一两秒');
+    if (performance.now() - NET.lastPeer > 10000) return toast('考生还没进房间（顶上显示「考生在线」再发）');
+    const ok = Object.keys(SETS).filter(setReady), s = b.dataset.v === 'rand' ? ok[Math.floor(Math.random()*ok.length)] : b.dataset.v;
+    if (!setReady(s)) return toast(s + ' 里还有仪表没做好，先考别的套');
+    netSend({t:'set', set:s}); $('shAssign').style.display = 'none'; toast('抽到 <b>' + s + '</b>，考生那边开考，你这边跟着换页', true);
+    setTimeout(() => location.href = drawUrl(s, 0, 'exam'), 900); }); }
+window.__dbgHits = (cx, cy) => { ndc.set(cx/innerWidth*2 - 1, -cy/innerHeight*2 + 1); ray.setFromCamera(ndc, cam); return ray.intersectObjects(picks, false).slice(0, 4).map(h => h.object.userData.tag + ':' + shown(h.object) + ':' + Math.round(h.distance)); };
+window.__G = () => ({G:G ? Object.keys(G) : null, PT:[...PTS.keys()], en:ctl.enabled, cam:cam.position.toArray().map(Math.round), tgt:ctl.target.toArray().map(Math.round)});
+window.__T = {TASK:() => TASK, chk:() => TK().chk, ST:() => ST, F:() => F, PRO, TBV, sayText, finish, begin, nextStep, iss:() => iss, view, toScreen, newDut, allItems, hitTag:(x, y) => hitAt(x, y)?.object.userData.tag, setTask:t => { TASK = t; reset(); }};
+</script>
+</body>
+</html>

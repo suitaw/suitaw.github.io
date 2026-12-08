@@ -63,13 +63,13 @@ const ITEMS = [
   ['数字式钳形电流表', '测交流电流', 'meter', ['K11-02'], 'k1-clamp.html?v=1209b'],
   ['漏电保护测试仪', '测动作电流、动作时间', 'meter', ['K11-01'], 'k1-rcd.html?v=1209b'],
   ['接地电阻测试仪', '测保护接地电阻', 'meter', ['K11-04'], 'k1-earth.html?v=1209a'],
-  ['低压验电笔', '检查与验电', 'pen', ['K11-01']],
-  ['00 级绝缘手套', '检查（充气）与穿戴', 'hand', ['K11-02', 'K11-03']],
-  ['防护眼镜', '检查与穿戴', 'hand', ['K11-04']],
-  ['绝缘垫', '检查与铺设', 'hand', ['K11-04']],
-  ['短路接地线', '检查与挂接', 'hand', ['K11-02']],
+  ['低压验电笔', '检查与验电', 'pen', ['K11-01'], 'k1-ppe.html?task=pen&v=1209a'],
+  ['00 级绝缘手套', '检查（抓气）与穿戴', 'hand', ['K11-02', 'K11-03'], 'k1-ppe.html?task=glove&v=1209a'],
+  ['防护眼镜', '检查与穿戴', 'hand', ['K11-04'], 'k1-ppe.html?task=goggles&v=1209a'],
+  ['绝缘垫', '检查与铺设', 'hand', ['K11-04'], 'k1-ppe.html?task=mat&v=1209a'],
+  ['短路接地线', '检查与挂拆', 'hand', ['K11-02'], 'k1-ppe.html?task=ground&v=1209a'],
   ['登高板', '检查与登杆', 'ladder', ['K11-01', '四套都考登杆']],
-  ['绝缘梯', '检查与使用', 'ladder', ['K11-03']],
+  ['绝缘梯', '检查与打开', 'ladder', ['K11-03'], 'k1-ppe.html?task=ladder&v=1209a'],
   ['安全标志识别', '禁止 / 指令 / 警告 / 提示 各 1 个', 'sign', ['四套都考']],
 ];
 const card = ([n, d, ic, sets, href]) => `<${href ? `a href="${href}"` : 'div'} class="card${href ? '' : ' off'}">
@@ -78,24 +78,25 @@ const card = ([n, d, ic, sets, href]) => `<${href ? `a href="${href}"` : 'div'} 
 
 /* ===== 抽签：四支签扣着，点一支翻开＝抽到哪套；考完各项回来看总分 ===== */
 const SETS = {
-  'K11-01':[['k1-dmm.html', 'V', '数字式万用表 测电压'], ['k1-rcd.html', '', '漏电保护测试仪']],
-  'K11-02':[['k1-dmm.html', 'R', '数字式万用表 测电阻'], ['k1-clamp.html', '', '数字式钳形电流表']],
-  'K11-03':[['k1-analog.html', 'I', '指针式万用表 测直流电流'], ['k1-megger.html', '', '兆欧表']],
-  'K11-04':[['k1-analog.html', 'V', '指针式万用表 测电压'], ['k1-earth.html', '', '接地电阻测试仪']]};
+  'K11-01':[['k1-ppe.html', 'pen', '低压验电笔', 5], ['k1-dmm.html', 'V', '数字式万用表 测电压', 15], ['k1-rcd.html', '', '漏电保护测试仪', 15]],
+  'K11-02':[['k1-ppe.html', 'glove', '00 级绝缘手套', 10], ['k1-ppe.html', 'ground', '短路接地线', 0], ['k1-dmm.html', 'R', '数字式万用表 测电阻', 15], ['k1-clamp.html', '', '数字式钳形电流表', 15]],
+  'K11-03':[['k1-ppe.html', 'glove', '00 级绝缘手套', 10], ['k1-ppe.html', 'ladder', '绝缘梯', 0], ['k1-analog.html', 'I', '指针式万用表 测直流电流', 15], ['k1-megger.html', '', '兆欧表', 15]],
+  'K11-04':[['k1-ppe.html', 'goggles', '防护眼镜', 10], ['k1-ppe.html', 'mat', '绝缘垫', 0], ['k1-analog.html', 'V', '指针式万用表 测电压', 15], ['k1-earth.html', '', '接地电阻测试仪', 15]]};
 const BUILT = ITEMS.filter(i => i[4]).map(i => i[4].split('?')[0]);
 const ready = k => SETS[k].every(it => BUILT.includes(it[0]));
-const OTHER = {'K11-01':'低压验电笔、登高板', 'K11-02':'00 级绝缘手套、短路接地线', 'K11-03':'00 级绝缘手套、绝缘梯', 'K11-04':'防护眼镜、绝缘垫'};
+const OTHER = {'K11-01':'登高板（5 分）、', 'K11-02':'', 'K11-03':'', 'K11-04':''};
+const FULL = it => it[3] ?? 15;
 function drawBox(){
   const d = (() => { try { return JSON.parse(localStorage.getItem('k1_draw') || '{}'); } catch(e){ return {}; } })();
-  let h = '<h2>抽签考试（仪表部分）</h2><div class="draw" id="draw">';
+  let h = '<h2>抽签考试（防护用品 + 仪表）</h2><div class="draw" id="draw">';
   if (location.hash === '#draw' && d.set && d.sc){
-    const tot = d.sc.reduce((a, x) => a + (x ? x.score : 0), 0), full = 15*(d.n || SETS[d.set].length);
-    h += `<b>${d.set} 仪表部分成绩：${tot} / ${full}</b><ul class="dlist">` + SETS[d.set].map((it, i) => { const x = d.sc[i];
-      return `<li>${it[2]}：${x ? `<span class="${x.score === 15 ? 'ok' : 'bad'}">${x.score} / 15</span>${x.stop ? '（终止：' + x.stop + '）' : ''}` : '<span class="bad">没考</span>'}</li>`; }).join('') + '</ul>'
-      + `<p style="color:var(--mu);font-size:13px;margin:6px 0 0">整套 100 分里还有登杆、${OTHER[d.set]}、安全标志、整理场地，这里只练仪表这 ${full} 分。</p>`
+    const tot = d.sc.reduce((a, x) => a + (x ? x.score : 0), 0), full = SETS[d.set].reduce((a, it) => a + FULL(it), 0);
+    h += `<b>${d.set} 防护用品 + 仪表成绩：${tot} / ${full}</b><ul class="dlist">` + SETS[d.set].map((it, i) => { const x = d.sc[i];
+      return `<li>${it[2]}：${x ? (FULL(it) ? `<span class="${x.score === FULL(it) ? 'ok' : 'bad'}">${x.score} / ${FULL(it)}</span>` : '<span class="ok">做过（讲义没有操作分）</span>') + (x.stop ? '（终止：' + x.stop + '）' : '') : '<span class="bad">没考</span>'}</li>`; }).join('') + '</ul>'
+      + `<p style="color:var(--mu);font-size:13px;margin:6px 0 0">整套 100 分里还有登杆、${OTHER[d.set]}安全标志、整理场地，这里练的是防护用品和仪表这 ${full} 分。</p>`
       + '<button class="btn" id="again">再抽一次</button>';
   } else {
-    h += '<p style="margin:0;color:var(--mu);font-size:13px">考场上四套（K11-01~04）抽一套。点一支签翻开，抽到哪套就把那套的仪表连着考完，最后看总分。</p>'
+    h += '<p style="margin:0;color:var(--mu);font-size:13px">考场上四套（K11-01~04）抽一套。点一支签翻开，抽到哪套就把那套的防护用品和仪表连着考完，最后看总分。</p>'
       + '<div class="lots">' + [0, 1, 2, 3].map(i => `<button class="lot" data-i="${i}"><div class="bk">签</div><div class="fr"></div></button>`).join('') + '</div><div id="drawInfo"></div>';
   }
   return h + '</div>';
@@ -108,8 +109,8 @@ function wireDraw(){
     const k = order[i]; b.querySelector('.fr').innerHTML = `<span style="font-size:12px;color:#8a6a2a">抽到</span>${k}`; b.classList.add('flip');
     lots.forEach(x => { if (x !== b) x.classList.add('dim'); });
     setTimeout(() => { const ok = ready(k);
-      document.getElementById('drawInfo').innerHTML = `<b>${k}</b>：仪表两项各 15 分<ul class="dlist">` + SETS[k].map(it => `<li>${it[2]}${BUILT.includes(it[0]) ? '' : ' <span class="bad">（还没做好）</span>'}</li>`).join('') + '</ul>'
-        + (ok ? `<button class="btn" id="goDraw">开始考 ${k}（考试模式，没有提示）→</button>` : '<p class="bad" style="margin:6px 0 0;font-size:13px">这套有仪表还没做好</p>') + '<button class="btn sec" id="reDraw">重新抽</button>';
+      document.getElementById('drawInfo').innerHTML = `<b>${k}</b>：防护用品 + 仪表，一项接一项<ul class="dlist">` + SETS[k].map(it => `<li>${it[2]}（${FULL(it) ? FULL(it) + ' 分' : '只考选对'}）${BUILT.includes(it[0]) ? '' : ' <span class="bad">（还没做好）</span>'}</li>`).join('') + '</ul>'
+        + (ok ? `<button class="btn" id="goDraw">开始考 ${k}（考试模式，没有提示）→</button>` : '<p class="bad" style="margin:6px 0 0;font-size:13px">这套还有没做好的</p>') + '<button class="btn sec" id="reDraw">重新抽</button>';
       const g = document.getElementById('goDraw'); if (g) g.onclick = () => { localStorage.setItem('k1_draw', JSON.stringify({set:k, sc:[], n:SETS[k].length, ts:Date.now()})); location.href = SETS[k][0][0] + '?set=' + k + '&i=0'; };
       document.getElementById('reDraw').onclick = render; }, 650); });
 }
