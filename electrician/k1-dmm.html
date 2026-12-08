@@ -53,7 +53,7 @@ button.pri{background:#2f5d9e;border-color:#4a7cc4}
 <div id="wait" style="position:fixed;inset:0;z-index:7;display:none;align-items:center;justify-content:center;background:#1b1d21ea"><div style="width:min(340px,calc(100% - 32px));text-align:center">
   <div style="color:var(--mu);font-size:14px">把房间号发给考官</div><div id="waitCode" style="font-size:44px;font-weight:800;letter-spacing:6px;margin:6px 0">------</div>
   <div id="waitSt" style="color:var(--mu);font-size:14px;margin-bottom:12px">连接中…</div><button id="waitCopy" class="pri" style="width:100%;padding:10px">复制房间号和链接</button><button id="waitCancel" style="width:100%;padding:10px;margin-top:8px">取消</button></div></div>
-<div id="board" style="position:fixed;right:6px;top:70px;width:min(220px,54%);max-height:50%;overflow:auto;z-index:5;display:none;background:#23262bee;border:1px solid #3a3f46;border-radius:12px;padding:8px 10px;font-size:12.5px;line-height:1.45"></div>
+<div id="board" style="position:fixed;right:6px;top:70px;width:min(220px,54%);max-height:50%;overflow:hidden;z-index:5;display:none;pointer-events:none;background:#23262b99;border:1px solid #3a3f46;border-radius:12px;padding:8px 10px;font-size:12.5px;line-height:1.45"></div>
 
 <div id="panel">
   <div id="tip"><span id="stepno"></span><span id="tipt">加载中…</span></div>
@@ -963,11 +963,11 @@ function renderBoard(){
   h += `<div style="font-weight:700;margin-bottom:2px">${asgText({task:d.task, dcAsk:d.tbv.dcAsk, v:d.task === 'V' ? (d.tbv.dcAsk ? d.tbv.dc : d.tbv.ac) : d.tbv.r})}</div>`;
   h += `<div style="margin-bottom:4px">${NET.result ? '交卷：' : '目前：'}<b>${sc}</b> / 15 <span style="color:#8b9097">${NET.result ? '' : '（没做的还没扣）'}</span></div>`;
   ['检查 5', '按规范测量 5', '记录 5'].forEach((cn, c) => {
-    h += `<div style="margin-top:4px;color:#aab1ba">${cn}` + (NET.result && !d.F.stop ? ` <button data-cat="${c}" style="padding:0 6px;font-size:12px">${cats[c] ? '✓ 改成扣分' : '✗ 改成不扣'}</button>` : '') + '</div>';
+    h += `<div style="margin-top:4px;color:#aab1ba">${cn}` + (NET.result && !d.F.stop ? ` <button data-cat="${c}" style="padding:0 6px;font-size:12px;pointer-events:auto">${cats[c] ? '✓ 改成扣分' : '✗ 改成不扣'}</button>` : '') + '</div>';
     for (const x of items.filter(x => x.cat === c)) h += `<div>${ic[x.st]} ${x.n}${x.why ? `<div style="color:${x.st === 'bad' ? '#f0948a' : '#8b9097'};margin-left:16px">${x.why}</div>` : ''}</div>`;
   });
-  if (NET.result) h += `<button id="finalOk" class="pri" style="width:100%;margin-top:6px">确认成绩 ${sc} 分，发给考生</button>`;
-  h += '<div style="margin-top:6px;color:#aab1ba">过程</div>' + NET.evs.slice(-14).reverse().map(e => { const t = new Date(e.ts); return `<div><span style="color:#8b9097">${String(t.getMinutes()).padStart(2, '0')}:${String(t.getSeconds()).padStart(2, '0')}</span> ${e.s}</div>`; }).join('');
+  if (NET.result) h += `<button id="finalOk" class="pri" style="width:100%;margin-top:6px;pointer-events:auto">确认成绩 ${sc} 分，发给考生</button>`;
+  h += '<div style="margin-top:6px;color:#aab1ba">过程</div>' + NET.evs.slice(-8).reverse().map(e => { const t = new Date(e.ts); return `<div><span style="color:#8b9097">${String(t.getMinutes()).padStart(2, '0')}:${String(t.getSeconds()).padStart(2, '0')}</span> ${e.s}</div>`; }).join('');
   b.innerHTML = h;
   b.querySelectorAll('[data-cat]').forEach(x => x.onclick = () => { const c = +x.dataset.cat; NET.cats = NET.cats || cats.slice(); NET.cats[c] = !NET.cats[c]; renderBoard(); });
   const fo = $('finalOk'); if (fo) fo.onclick = () => { netSend({t:'final', score:sc, stop:d.F.stop}); toast('已发给考生', true); };
