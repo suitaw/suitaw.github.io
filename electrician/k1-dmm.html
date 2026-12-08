@@ -83,6 +83,7 @@ button.pri{background:#2f5d9e;border-color:#4a7cc4}
   <div class="chips" id="taskChips"><button data-t="V" class="sel">测电压</button><button data-t="R">测电阻</button></div>
   <button class="big" id="goPrac">✋ 练习<small>下一步会亮光圈，做错当场告诉你</small></button>
   <button class="big" id="goExam">📝 考试<small>没有提示，做完交卷，照评分表扣分</small></button>
+  <button class="big" id="goKey">🔑 豆包 Key（AI 听口述）<small id="keySt">没设：按住「说」用手机自带识别，不行就打字</small></button>
   <button class="big" id="goOnline">🌐 联机：让别人考我<small>生成房间号发给考官，他出题、实时看你操作、打分</small></button>
   <button class="big" id="goExaminer">👀 我当考官（远程）<small>输入考生给你的房间号</small></button>
 </div></div>
@@ -809,7 +810,9 @@ cv.addEventListener('pointermove', e => {
     const q = rayPlaneZ(sx, sy - 40, 125); if (!q) return;                                  /* 笔尖在手指上方一点，免得被手指挡住 */
     let sn = null, tip = q;
     for (const k of Object.keys(TJ)){ if (o.at === k) continue; const js = toScreen(jackWorld(k)); if (Math.hypot(js.x - sx, js.y - (sy - 40)) < 34){ sn = k; tip = jackWorld(k).add(new THREE.Vector3(0, 0, -6)); } }
-    if (!sn && o.at === 'rest'){ const os = toScreen(o.g.position); if (Math.hypot(os.x - sx, os.y - (sy - 40)) < 30){ sn = 'short'; tip = o.g.position.clone().add(new THREE.Vector3(0, 1, 0)); } }
+    if (!sn && o.at === 'rest'){ const a0 = toScreen(o.g.position), a1 = toScreen(o.g.localToWorld(new THREE.Vector3(0, 110, 0))), fx = sx, fy = sy - 40;   /* 碰到另一支笔身任何地方都算短接，范围放宽 */
+      const vx = a1.x - a0.x, vy = a1.y - a0.y, tt = Math.max(0, Math.min(1, ((fx - a0.x)*vx + (fy - a0.y)*vy)/(vx*vx + vy*vy || 1)));
+      if (Math.hypot(fx - a0.x - vx*tt, fy - a0.y - vy*tt) < 46){ sn = 'short'; tip = o.g.localToWorld(new THREE.Vector3(0, 110*tt, 0)).add(new THREE.Vector3(0, 2, 0)); } }
     if (sn !== G.snap){ G.snap = sn; if (sn) tick(); }
     pen.tip = tip; pen.dir = sn && TJ[sn] ? new THREE.Vector3((TJ[sn].x < 0 ? -1 : 1)*0.18, 0.3, 1).normalize() : new THREE.Vector3(0.25, 0.85, 0.45).normalize();
     pen.at = 'rest'; updProbes(); return; }
@@ -1089,11 +1092,74 @@ $('asSend').onclick = () => {
 
 /* ============ 按钮 / 开局 ============ */
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('.sheet').style.display = 'none');
-let talkT = null, talking = null, talkHeld = false;
+
+/* ============ AI 听口述：豆包大模型录音文件识别（极速）→ 原话；配了方舟就再让豆包写一句老师点评（判分仍按规则）
+   Key 只存在这台手机（localStorage），不写进网页：仓库是公开的，写进去会被扫走。
+   12-09 实测：密钥放网址参数 api_key（放 X-Api-Key 请求头浏览器会被跨域拦），资源 volc.seedasr.auc，12 秒录音约 1 秒出字 */
+const ASR_URL = 'https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash', ARK_URL = 'https://ark.cn-beijing.volces.com/api/v3/chat/completions';
+const LS = k => localStorage.getItem(k) || '';
+const qkey = () => LS('k1_db_asr');
+function keyUI(){ const k = qkey(); $('keySt').textContent = k ? `已设置（…${k.slice(-4)}）${LS('k1_ark_key') && LS('k1_ark_model') ? '＋AI 老师点评' : ''}：按住「说」讲话` : '没设：按住「说」用手机自带识别，不行就打字'; }
+$('goKey').onclick = () => {
+  const a = prompt('① 豆包语音的 API Key（控制台「豆包语音」里那串）。只存在这台手机上；清空再确定＝删除', qkey()); if (a === null) return;
+  a.trim() ? localStorage.setItem('k1_db_asr', a.trim()) : localStorage.removeItem('k1_db_asr');
+  const b = prompt('② 选填：火山方舟 API Key（填了才有 AI 老师点评；不填直接确定）', LS('k1_ark_key')); if (b !== null) b.trim() ? localStorage.setItem('k1_ark_key', b.trim()) : localStorage.removeItem('k1_ark_key');
+  if (LS('k1_ark_key')){ const c = prompt('③ 方舟模型名或接入点 ID（ep- 开头那串）', LS('k1_ark_model')); if (c !== null) c.trim() ? localStorage.setItem('k1_ark_model', c.trim()) : localStorage.removeItem('k1_ark_model'); }
+  keyUI(); };
+keyUI();
+let recR = null, recChunks = [], recStream = null;
+async function recStart(){ recStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}}); recChunks = [];
+  recR = new MediaRecorder(recStream); recR.ondataavailable = e => e.data.size && recChunks.push(e.data); recR.start(); }
+function recStop(){ return new Promise(res => { if (!recR) return res(null); recR.onstop = () => { recStream.getTracks().forEach(t => t.stop()); res(new Blob(recChunks, {type:recR.mimeType || 'audio/webm'})); recR = null; }; recR.stop(); }); }
+/* 录音 → 16kHz 单声道 WAV → Base64（千问支持 WAV；手机录出来的 webm 它不一定认） */
+async function toWavB64(blob){
+  const ac = new AudioContext(), buf = await ac.decodeAudioData(await blob.arrayBuffer()); ac.close();
+  const sr = 16000, oc = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration*sr)), sr), src = oc.createBufferSource(); src.buffer = buf; src.connect(oc.destination); src.start();
+  const pcm = (await oc.startRendering()).getChannelData(0), dv = new DataView(new ArrayBuffer(44 + pcm.length*2)), ws = (o, t) => [...t].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0)));
+  ws(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length*2, true); ws(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, sr, true); dv.setUint32(28, sr*2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); ws(36, 'data'); dv.setUint32(40, pcm.length*2, true);
+  for (let i = 0; i < pcm.length; i++) dv.setInt16(44 + i*2, Math.max(-1, Math.min(1, pcm[i]))*32767, true);
+  const u8 = new Uint8Array(dv.buffer); let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  return {b64:btoa(bin), dur:buf.duration};
+}
+function aiContext(){
+  const st = nextStep0(), strip = h => h.replace(/<[^>]+>/g, '');
+  return `考题：数字式万用表${TASK === 'V' ? `测${TBV.dcAsk ? '直流' : '交流'}电压（0~36V）` : '测电阻（0~100kΩ）'}。\n` +
+    `现在这一步（标准流程）：${strip(st.t)}\n当前状态：旋钮在「${dialName()}」；红笔${JNAME[PR.R.at] ? '插在' + JNAME[PR.R.at] : PR.R.at === 'short' ? '和黑笔短接着' : '在桌上'}，黑笔${JNAME[PR.B.at] ? '插在' + JNAME[PR.B.at] : PR.B.at === 'short' ? '和红笔短接着' : '在桌上'}；液晶显示「${meterRead().t || '空白'}${meterRead().u ? ' ' + meterRead().u : ''}」。\n` +
+    `这题考生要说的话：检查口述「${REPS[0].t}」；蜂鸣档短接响了说「万用表正常」；${TASK === 'R' ? '200kΩ 档短接说「短接阻值为 0，万用表良好」；' : ''}表笔接好后报读数（带单位）；最后说「操作完毕」。`;
+}
+async function asrDoubao(b64){
+  const r = await fetch(ASR_URL + '?api_key=' + encodeURIComponent(qkey()), {method:'POST', headers:{'Content-Type':'application/json', 'X-Api-Resource-Id':'volc.seedasr.auc', 'X-Api-Request-Id':crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(), 'X-Api-Sequence':'-1'},
+    body:JSON.stringify({user:{uid:'k1'}, audio:{data:b64}, request:{model_name:'bigmodel'}})});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.header && j.header.message) || r.headers.get('X-Api-Message') || ('HTTP ' + r.status));
+  return (j.result && j.result.text || '').trim();
+}
+async function teacherComment(heard){
+  if (!LS('k1_ark_key') || !LS('k1_ark_model')) return '';
+  const r = await fetch(ARK_URL, {method:'POST', headers:{'Authorization':'Bearer ' + LS('k1_ark_key'), 'Content-Type':'application/json'},
+    body:JSON.stringify({model:LS('k1_ark_model'), messages:[{role:'system', content:'你是低压电工实操考试（K1 仪器仪表）的考评员，正在现场听考生边操作边说话。用一句 30 字以内的中文点评：说得对不对、漏了哪几点、这时候说合不合适。只输出这一句。'},
+      {role:'user', content:aiContext() + '\n考生刚才说：「' + heard + '」'}]})});
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
+  return ((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '').trim();
+}
+async function aiTalkEnd(){
+  const blob = await recStop(); if (!blob || blob.size < 800){ $('talk').style.display = 'none'; return toast('太短了，按住多说一会儿'); }
+  $('talkTxt').textContent = '豆包在听写…'; 
+  try { const {b64, dur} = await toWavB64(blob); if (dur < 0.4){ $('talk').style.display = 'none'; return toast('太短了，按住多说一会儿'); }
+    const heard = await asrDoubao(b64); $('talk').style.display = 'none';
+    if (!heard) return toast('没听清，再按住说一次');
+    toast(`听到：「${heard}」`, true); const ctx0 = aiContext(); sayText(heard);
+    teacherComment(heard).then(c => { if (!c) return; netEv('🤖 ' + c); if (mode === 'prac') toast(`听到：「${heard}」<br>🤖 ${c}`, true); }).catch(e => { if (mode === 'prac') toast('AI 老师点评出错：' + e.message); });
+  } catch(e){ $('talk').style.display = 'none'; toast('豆包识别出错：' + e.message + '。先点一下「说」打字'); }
+}
+
+let talkT = null, talking = null, talkHeld = false, aiRec = false;
 $('btnRep').addEventListener('pointerdown', () => { if (NET.role === 'exam' || !mode || F.over) return; talkHeld = false; talkT = setTimeout(() => { talkHeld = true; startTalk(); }, 260); });
-const endTalk = () => { clearTimeout(talkT); if (talking){ try { talking.stop(); } catch(e){} } };
+const endTalk = () => { clearTimeout(talkT); if (aiRec){ aiRec = false; aiTalkEnd(); return; } if (talking){ try { talking.stop(); } catch(e){} } };
 $('btnRep').addEventListener('pointerup', endTalk); $('btnRep').addEventListener('pointerleave', endTalk); $('btnRep').addEventListener('contextmenu', e => e.preventDefault());
 function startTalk(){
+  if (qkey() && navigator.mediaDevices && window.MediaRecorder){ aiRec = true; $('talk').style.display = 'block'; $('talkTxt').textContent = '正在录音…松手发送'; if (navigator.vibrate) navigator.vibrate(20);
+    recStart().catch(e => { aiRec = false; $('talk').style.display = 'none'; toast('打不开麦克风：' + e.message); }); return; }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR){ talkHeld = false; return toast('这个浏览器不支持语音识别，点一下「说」打字'); }
   const r = new SR(); r.lang = 'zh-CN'; r.interimResults = true; let txt = ''; talking = r; $('talk').style.display = 'block'; $('talkTxt').textContent = '正在听…松手发送'; if (navigator.vibrate) navigator.vibrate(20);
   r.onresult = e => { txt = [...e.results].map(x => x[0].transcript).join(''); $('talkTxt').textContent = txt || '正在听…'; };
