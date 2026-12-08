@@ -146,7 +146,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{
 <script type="module">
 import * as THREE from 'three';
 /* 12-04 他要能看出是哪个版本：改完一版就把这里 +1，跟 k3-3d.html 链接的 ?v= 一起改 */
-const VER = 'v16 · 12-08';
+const VER = 'v17 · 12-08';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -557,7 +557,10 @@ function meterFace(g, W, H, o, val){
   o.ticks.forEach(function(s, i){ const a = a0 + (a1-a0)*i/n, r = R + W*0.12; g.fillText(s, px+Math.cos(a)*r, py+Math.sin(a)*r); });
   g.font = '500 '+Math.round(W*0.19)+'px '+FONT; g.fillText(o.unit, W*0.15, H*0.17);
   g.font = 'italic 700 '+Math.round(W*0.06)+'px '+FONT; g.fillText('6L2', W*0.83, H*0.42);
-  g.font = '400 '+Math.round(W*0.03)+'px '+FONT; g.textAlign = 'left'; g.fillText(o.fine||'~ 0.5级 GB/T7676', W*0.05, H*0.93);
+  if(o.unit==='V' || o.unit==='A'){ const mx = parseFloat(o.ticks[o.ticks.length-1]), rv = Math.round(Math.max(0, val)*mx);   /* 12-08 他要：直接显示读数（练习、考试都显示） */
+    g.fillStyle = '#ffe14d'; g.strokeStyle = '#1b1b1b'; g.lineWidth = W*0.008; g.beginPath(); g.roundRect(W*0.03, H*0.855, W*0.44, H*0.125, W*0.025); g.fill(); g.stroke();   /* 左下角：指针扫不到、不挡刻度 */
+    g.fillStyle = '#111'; g.font = '800 '+Math.round(W*0.095)+'px '+FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(rv+' '+o.unit, W*0.25, H*0.92); }
+  g.font = '400 '+Math.round(W*0.03)+'px '+FONT; g.textAlign = 'left'; if(o.unit!=='V' && o.unit!=='A') g.fillText(o.fine||'~ 0.5级 GB/T7676', W*0.05, H*0.93);   /* 有读数框时小字让位 */
   /* 指针 */
   const f = Math.max(-0.02, Math.min(1.03, val)), a = a0 + (a1-a0)*f;
   g.strokeStyle = '#0d0d0d'; g.lineWidth = W*0.012; g.beginPath(); g.moveTo(px-Math.cos(a)*W*0.06, py-Math.sin(a)*W*0.06); g.lineTo(px+Math.cos(a)*(R+W*0.04), py+Math.sin(a)*(R+W*0.04)); g.stroke();
@@ -1620,7 +1623,7 @@ function rowRender(){
 function goNext(){ const s = nextStep(); if(s.v) view(s.v);
   if(s.tool && (s.tool==='hand' || ['fence','gnd','hot'].indexOf(s.tool)>=0 || S.picked.indexOf(s.tool)>=0)){ tool = s.tool; trayRender(); } }
 hintEl.onclick = function(){ if(PHASE==='run' && S.mode==='practice') goNext(); else hintEl.classList.toggle('open'); };
-function hint(){
+function hint(){ if(segCheck()) return;
   let h = '', show = false;
   document.querySelectorAll('.hl').forEach(function(b){ b.classList.remove('hl'); });
   if(PHASE==='wear' || PHASE==='tools'){ RING.visible = false; show = true;
@@ -1799,17 +1802,26 @@ function startMenu(){
 /* 12-04 他要快速模式 + 针对弱项分段练：前面的步骤程序自动做完 */
 function flowMenu(mode){
   const L = [['完整流程（从穿戴、拿工具开始）', function(){ begin(mode); }, 'go'], ['快速：直接从巡视记录开始', function(){ beginSeg(mode, 'insp'); }]];
-  if(mode==='practice') L.push(['只练：测温找发热点', function(){ beginSeg(mode, 'temp'); }], ['只练：停电（模拟屏 → 挂接地线）', function(){ beginSeg(mode, 'stop'); }],
-    ['只练：排故、除尘', function(){ beginSeg(mode, 'fix'); }], ['只练：送电、清场', function(){ beginSeg(mode, 'send'); }]);
+  const w = mode==='exam' ? '只考' : '只练';   /* 12-08 他要考试也能分段：只考这一段、只给这一段打分 */
+  L.push([w+'：测温找发热点', function(){ beginSeg(mode, 'temp'); }], [w+'：停电（模拟屏 → 挂接地线）', function(){ beginSeg(mode, 'stop'); }],
+    [w+'：排故、除尘', function(){ beginSeg(mode, 'fix'); }], [w+'：送电、清场', function(){ beginSeg(mode, 'send'); }]);
   L.push(['返回', startMenu, 'c']); menu('<h3>从哪开始？</h3>', L, true);
 }
 function fillSheetCorrect(){ Object.assign(S.sheet, {body:'正常', door:'正常', seal:'正常', noise:'无', smell:'无', vab:S.V.ab, vbc:S.V.bc, vca:S.V.ca, ia:S.I.a, ib:S.I.b, ic:S.I.c,
   vNorm:S.vNorm?'正常':'不正常', iNorm:'正常', acb:'合闸', lampOn:'合闸', spring:'储能', lampSt:'储能', capUse:'投用', steps:S.capSteps, ctrl:'正常', cos:S.cos, hot:'cap', hotWhy:HOTWHY[0]});
   for(let i=0;i<5;i++){ S.sheet['o'+i] = S.sheet['l'+i] = S.out0[i] ? '合闸' : '分闸'; } }
+/* 分段考：这一段做完（下一步落到下一段）就程序自动做完后面、出成绩；只算这一段的评分项 */
+const SEG_END = {temp:function(st){ return SEG_PRED.stop(st); }, stop:function(st){ return SEG_PRED.fix(st); }, fix:function(st){ return SEG_PRED.send(st); }, send:function(){ return false; }};
+const SEG_ITEMS = {temp:/^红外测温/, stop:/^停电/, fix:/^排故|^除尘/, send:/^送电|^整理/};
+const SEG_NAME = {temp:'测温找发热点', stop:'停电', fix:'排故、除尘', send:'送电、清场'};
+function segExam(){ return S.mode==='exam' && S.seg && S.seg!=='insp'; }
+function segCheck(){ if(!segExam() || S.done || S.segAuto) return false; const st = nextStep(); if(st.k!=='#submit' && !SEG_END[S.seg](st)) return false;
+  S.segAuto = true; for(let n=0; n<300; n++){ const s2 = nextStep(); if(s2.k==='#submit') break; autoStep(s2); }
+  sync(); finish(); return true; }
 const SEG_PRED = {insp:function(){ return true; }, temp:function(st){ return st.tool==='ir' || st.k==='door-cap'; }, stop:function(st){ return /^sim-/.test(st.k) && !at('simStop'); },
   fix:function(){ return did('sign2'); }, send:function(){ return S.fixed && S.dusted; }};
 function autoStep(st){ const k = st.k, T = st.tool;
-  if(k==='#listen') return act('listenSmell'); if(k==='#sheet') return fillSheetCorrect(); if(k==='#report') return act('report', '发现异常发热故障点'); if(k==='#glove') return act('glove');
+  if(k==='#listen') return act('listenSmell'); if(k==='#smell') return act('smell'); if(k==='#clear') return act('clear'); if(k==='#sheet') return fillSheetCorrect(); if(k==='#report') return act('report', '发现异常发热故障点'); if(k==='#glove') return act('glove');
   let m = k.match(/^(look|door|outh|outm|im|sim)-(.+)$/);
   if(m){ if(m[1]==='look') return act('look', m[2]); if(m[1]==='door') return act('door', m[2]); if(m[1]==='outh') return act('out', +m[2]); if(m[1]==='outm') return act('readOut', +m[2]); if(m[1]==='im') return act('readI', m[2]);
     const kk = m[2]; return /^out-/.test(kk) ? act('sim', 'out', +kk.slice(4)) : act('sim', kk); }
@@ -1825,7 +1837,7 @@ function beginSeg(mode, seg){
   for(let n=0; n<300; n++){ const st = nextStep(); if(SEG_PRED[seg](st) || st.k==='#submit') break; autoStep(st); }
   ['in','cap','out'].forEach(function(c){ if(S.door[c] && seg!=='fix' && seg!=='send') S.door[c] = false; });
   sync(); trayRender(); hint(); const st = nextStep(); if(st.v) view(st.v);
-  if(seg!=='insp') showMsg('前面的步骤已经自动做完，从这里开始练');
+  if(seg!=='insp') showMsg(mode==='exam' ? '只考「'+SEG_NAME[seg]+'」：前面的步骤已经自动做完，这一段做完自动出成绩' : '前面的步骤已经自动做完，从这里开始练');
 }
 let clockT = null, t0 = 0, PHASE = 'idle';
 const WEAR = {hat:'安全帽', suit:'工作服', shoe:'绝缘鞋', belt:'安全带', eye:'护目镜'};
@@ -1901,13 +1913,16 @@ function reportMenu(){
 }
 function finish(){
   showHand(null); irRelease(); S.done = true; clearInterval(clockT); RING.visible = false; toastEl.className = ''; const g = grade();
+  if(segExam()){ g.items = g.items.filter(function(it){ return SEG_ITEMS[S.seg].test(it.n); }); g.raw = g.items.reduce(function(s, x){ return s + x.got; }, 0); g.full = g.items.reduce(function(s, x){ return s + x.full; }, 0);
+    g.total = g.term ? 0 : g.raw; g.pass = !g.term && g.raw >= g.full*0.8; if(S.seg!=='stop') g.stopRows = []; if(S.seg!=='send') g.sendRows = []; }
   let h = '<h3>'+(S.mode==='exam' ? '考试成绩' : '练习结果')+'</h3><div class="big '+(g.pass?'ok':'bad')+'">'+g.total+' 分'+(g.term ? '（终止）' : '')+'</div>'+
-    '<div class="'+(g.pass?'ok':'bad')+'">'+(g.term ? '终止考试：'+g.term : g.pass ? '合格（80 分及格）' : '不合格（80 分及格）')+'</div>';
+    '<div class="'+(g.pass?'ok':'bad')+'">'+(g.term ? '终止考试：'+g.term : segExam() ? (g.pass ? '本段合格' : '本段不合格')+'（满分 '+g.full+'，按八成算及格）' : g.pass ? '合格（80 分及格）' : '不合格（80 分及格）')+'</div>';
   if(g.term) h += '<div class="st" style="color:#5b6470;font-size:12.5px">不终止的话各项能得 '+g.raw+' / '+g.full+'</div>';
-  if(S.seg && S.seg!=='insp') h += '<div class="st" style="color:#a35a00;font-size:12.5px">分段练习：前面的步骤是程序自动做的，分数只看你做的那一段</div>';
+  if(segExam()) h += '<div class="st" style="color:#a35a00;font-size:12.5px">分段考试「'+SEG_NAME[S.seg]+'」：前后的步骤是程序自动做的，只算这一段的评分项</div>';
+  else if(S.seg && S.seg!=='insp') h += '<div class="st" style="color:#a35a00;font-size:12.5px">分段练习：前面的步骤是程序自动做的，分数只看你做的那一段</div>';
   h += '<div class="sec">逐项（满分 '+g.full+'）</div><ul>'+g.items.map(function(it){ return '<li><span class="'+(it.got===it.full?'ok':'bad')+'">'+(it.got===it.full?'✓':'✗')+'</span> '+it.n+'　'+it.got+'/'+it.full+(it.why?'<span class="why">'+it.why+'</span>':'')+'</li>'; }).join('')+'</ul>';
   function seq(t, rows){ return '<div class="sec">'+t+'（讲义标准顺序）</div><ol>'+rows.map(function(r){ return '<li><span class="'+(r.ok&&!r.order?'ok':'bad')+'">'+(r.ok&&!r.order?'✓':'✗')+'</span> '+r.n+(r.ok ? (r.order?'<span class="why">顺序靠前了</span>':'') : '<span class="why">没做</span>')+'</li>'; }).join('')+'</ol>'; }
-  h += seq('停电', g.stopRows) + seq('送电', g.sendRows);
+  h += (g.stopRows.length ? seq('停电', g.stopRows) : '') + (g.sendRows.length ? seq('送电', g.sendRows) : '');
   if(g.notes.length) h += '<div class="sec">还要注意（不一定扣分）</div><ul>'+g.notes.filter(function(x, i, a){ return a.indexOf(x)===i; }).map(function(n){ return '<li>'+n+'</li>'; }).join('')+'</ul>';
   menu(h, [['再来一次', function(){ close(); startMenu(); }, 'go'], ['回到场景看看', close, 'c']], true);
   rowEl.innerHTML = '<button id="b-again" class="on">再来一次</button><button id="b-rep">成绩单</button>';
