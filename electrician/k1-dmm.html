@@ -53,7 +53,7 @@ button.pri{background:#2f5d9e;border-color:#4a7cc4}
 <div id="wait" style="position:fixed;inset:0;z-index:7;display:none;align-items:center;justify-content:center;background:#1b1d21ea"><div style="width:min(340px,calc(100% - 32px));text-align:center">
   <div style="color:var(--mu);font-size:14px">把房间号发给考官</div><div id="waitCode" style="font-size:44px;font-weight:800;letter-spacing:6px;margin:6px 0">------</div>
   <div id="waitSt" style="color:var(--mu);font-size:14px;margin-bottom:12px">连接中…</div><button id="waitCopy" class="pri" style="width:100%;padding:10px">复制房间号和链接</button><button id="waitCancel" style="width:100%;padding:10px;margin-top:8px">取消</button></div></div>
-<div id="board" style="position:fixed;right:6px;top:70px;width:min(220px,54%);max-height:50%;overflow:hidden;z-index:5;display:none;pointer-events:none;background:#23262b99;border:1px solid #3a3f46;border-radius:12px;padding:8px 10px;font-size:12.5px;line-height:1.45"></div>
+<div id="board" style="position:fixed;left:8px;right:8px;top:70px;overflow:hidden;z-index:5;display:none;pointer-events:none;background:#23262bcc;border:1px solid #3a3f46;border-radius:12px;padding:8px 10px;font-size:12.5px;line-height:1.45"></div>
 
 <div id="panel">
   <div id="tip"><span id="stepno"></span><span id="tipt">加载中…</span></div>
@@ -72,6 +72,7 @@ button.pri{background:#2f5d9e;border-color:#4a7cc4}
     <div class="row">被测电压（0~36V 可调）</div><input id="asVolt" class="in" inputmode="decimal"></div>
   <div id="asR" style="display:none"><div class="row">被测电阻（0~100kΩ 可调，单位 kΩ）</div><input id="asRes" class="in" inputmode="decimal"></div>
   <button class="opt" id="asRand">🎲 换一题（随机）</button><button class="opt pri" id="asSend">发给考生，开始考试</button><button class="opt" data-close>取消</button></div></div>
+<div class="sheet" id="shBoard"><div><h2>实时评分表</h2><div id="boardFull" style="font-size:14px;line-height:1.55"></div><button class="opt" data-close>收起</button></div></div>
 <div class="sheet" id="shRes"><div><h2 id="resT">成绩单</h2><div id="resBody"></div><button class="opt pri" id="resAgain">再来一次</button><button class="opt" data-close>回到台上看看</button></div></div>
 <div id="start"><div>
   <h2>数字式万用表</h2>
@@ -186,7 +187,9 @@ const DSTEP = Math.PI*2/DPOS.length;
 const KCZ = 12, KR = 24;
 const PW = DW - 6, PL = DL - 8;
 const JZ = PL/2 - 23, JACKX = {A10:-31, mA:-10, COM:11, VO:32};
-const panelTex = textTex((g, w, h) => {
+let panelSel = -1;
+const ZONE = {dcv:'#3d7be8', acv:'#e5483a', dca:'#2fae62', aca:'#2fae62', ohm:'#f0a22a', buzz:'#f0a22a', cap:'#9a63e0'};   /* 档位分区上色：直流蓝、交流红、电流绿、电阻橙、电容紫 */
+function drawPanel(g, w, h){
   g.fillStyle = '#1d1f22'; g.fillRect(0, 0, w, h);
   g.font = `italic 800 7px ${FONT}`; g.fillStyle = '#d8262c'; g.textBaseline = 'middle'; g.fillText('VICTOR', 8, 9);
   g.fillStyle = '#4a7fd8'; g.fillText('VC9205', 36, 9);
@@ -194,18 +197,24 @@ const panelTex = textTex((g, w, h) => {
   g.font = `500 3px ${FONT}`; g.fillText('AUTO  POWER  OFF', 28, 63);
   /* 档位圈 */
   const cx = w/2, cy = h/2 + KCZ;
+  DPOS.forEach(([t, k], i) => { const col = ZONE[k]; if (!col) return; const a0 = i*DSTEP - DSTEP/2 - Math.PI/2, a1 = a0 + DSTEP;
+    g.fillStyle = col + '55'; g.beginPath(); g.arc(cx, cy, KR + 14.5, a0, a1); g.arc(cx, cy, KR + 4.6, a1, a0, true); g.closePath(); g.fill();
+    g.strokeStyle = col; g.lineWidth = 1.1; g.beginPath(); g.arc(cx, cy, KR + 15.2, a0 + 0.02, a1 - 0.02); g.stroke(); });
   g.strokeStyle = '#c98a2a'; g.lineWidth = 1.2; g.beginPath(); g.arc(cx, cy, KR + 2.2, 0, Math.PI*2); g.stroke();
   g.textAlign = 'center';
   DPOS.forEach(([t, k], i) => { const a = i*DSTEP, r = KR + 9 + (Math.abs(Math.cos(a)) > 0.85 && t.length > 3 ? 1.6 : 0);
     g.save(); g.translate(cx + Math.sin(a)*r, cy - Math.cos(a)*r);
-    g.font = `600 ${t.length > 4 ? 2.8 : 3.2}px ${FONT}`; g.fillStyle = k === 'off' ? '#ffffff' : '#e8eaed'; g.fillText(t, 0, 0); g.restore();
+    g.font = `${i === panelSel ? 800 : 600} ${t.length > 4 ? 2.8 : 3.2}px ${FONT}`;
+    if (i === panelSel){ const tw = g.measureText(t).width + 1.6; g.fillStyle = '#ffd23a'; g.beginPath(); g.roundRect(-tw/2, -2.3, tw, 4.6, 1); g.fill(); g.fillStyle = '#111'; }   /* 当前档位：黄底 */
+    else g.fillStyle = k === 'off' ? '#ffffff' : '#e8eaed';
+    g.fillText(t, 0, 0); g.restore();
     g.fillStyle = '#e8eaed'; g.beginPath(); g.arc(cx + Math.sin(a)*(KR + 3.6), cy - Math.cos(a)*(KR + 3.6), 0.55, 0, 7); g.fill(); });
   /* 类别符号 */
-  g.font = `700 4.6px ${FONT}`; g.fillStyle = '#e8eaed';
-  const lab = (s, i, r) => { const a = i*DSTEP, rr = r || KR + 16; g.fillText(s, cx + Math.sin(a)*rr, cy - Math.cos(a)*rr); };
+  g.font = `800 4.8px ${FONT}`; g.fillStyle = '#e8eaed';
+  const lab = (s, i, r, col) => { const a = i*DSTEP, rr = r || KR + 16; g.fillStyle = col || '#e8eaed'; g.fillText(s, cx + Math.sin(a)*rr, cy - Math.cos(a)*rr); };
   const dcSym = (s, i) => { const a = i*DSTEP, rr = KR + 16, x = cx + Math.sin(a)*rr, y = cy - Math.cos(a)*rr; g.fillText(s, x - 2.4, y);
     g.strokeStyle = '#e8eaed'; g.lineWidth = 0.5; g.beginPath(); g.moveTo(x + 0.4, y - 1); g.lineTo(x + 4.6, y - 1); g.stroke(); g.setLineDash([0.8, 0.6]); g.beginPath(); g.moveTo(x + 0.4, y + 0.6); g.lineTo(x + 4.6, y + 0.6); g.stroke(); g.setLineDash([]); };
-  dcSym('V', 4.2); lab('V~', 8.6); lab('A~', 11.6); dcSym('A', 15.2); lab('F', 19.2); lab('Ω', 25.5);
+  g.fillStyle = '#7fa8f0'; dcSym('V', 4.2); lab('V~', 8.6, 0, '#f08a7f'); lab('A~', 11.6, 0, '#7fd8a0'); g.fillStyle = '#7fd8a0'; dcSym('A', 15.2); lab('F', 19.2, 0, '#c4a0f0'); lab('Ω', 25.5, 0, '#f5c26a');
   /* 插孔字 */
   g.font = `700 5px ${FONT}`;
   [['10A', 12], ['mA', 33], ['COM', 54], ['VΩ', 75]].forEach(([s, x]) => g.fillText(s, x, h - 36));
@@ -214,7 +223,9 @@ const panelTex = textTex((g, w, h) => {
   g.strokeStyle = '#b8bcc2'; g.lineWidth = 0.4; g.strokeRect(4, h - 15, PW - 8, 7);
   /* △ 警告 */
   g.fillStyle = '#f2c21a'; [44, 64].forEach(x => { g.beginPath(); g.moveTo(x, h - 30); g.lineTo(x + 2.6, h - 25.5); g.lineTo(x - 2.6, h - 25.5); g.closePath(); g.fill(); });
-}, PW, PL, 10);
+}
+const panelTex = textTex(drawPanel, PW, PL, 10);
+function setPanelSel(i){ if (i === panelSel) return; panelSel = i; const x = panelTex.image.getContext('2d'); x.setTransform(10, 0, 0, 10, 0, 0); drawPanel(x, PW, PL); panelTex.needsUpdate = true; }
 function drawLcd(g, w, h){
   g.fillStyle = '#a9b29a'; g.fillRect(0, 0, w, h);
   const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,.18)'); gr.addColorStop(1, 'rgba(0,0,0,.08)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
@@ -701,6 +712,7 @@ function ringSprite(){ const t = textTex((g, w, h) => { g.strokeStyle = '#f0a83a
   g.strokeStyle = '#ffffffaa'; g.lineWidth = 1.5; g.beginPath(); g.arc(w/2, h/2, w/2 - 11, 0, Math.PI*2); g.stroke(); }, 64, 64, 4);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:t, depthTest:false, transparent:true})); sp.renderOrder = 99; sp.visible = false; S.add(sp); return sp; }
 const RINGS = [ringSprite(), ringSprite()];
+const FLASH = ringSprite(); FLASH.material.color.set(0xffd23a); let flashT = 0;
 const HLP = {knob:() => KN.localToWorld(new THREE.Vector3(0, 14, 0)), meter:() => DM.localToWorld(new THREE.Vector3(0, FY + 10, -40)),
   penR:() => PR.R.g.localToWorld(new THREE.Vector3(0, 55, 0)), penB:() => PR.B.g.localToWorld(new THREE.Vector3(0, 55, 0)), rsw:() => TB.localToWorld(new THREE.Vector3(97, 70, BZ + 10))};
 for (const k of Object.keys(TJ)) HLP[k] = () => jackWorld(k);
@@ -734,7 +746,8 @@ function labelAt(sx, sy){
   return bd < Math.max(16, kr*0.5) ? best : -1;
 }
 let dialAnim = null;
-function dialTo(i){ clearInterval(dialAnim); const N = DPOS.length;
+function dialTo(i){ clearInterval(dialAnim); const N = DPOS.length; tick();
+  { const a = i*DSTEP, r = KR + 9; FLASH.position.copy(DM.localToWorld(new THREE.Vector3(Math.sin(a)*r, FY + 2, KCZ - Math.cos(a)*r))); flashT = 0.5; }
   dialAnim = setInterval(() => { if (dialIdx === i || F.over){ clearInterval(dialAnim); return; }
     const st = ((i - dialIdx + N) % N) <= N/2 ? 1 : -1; if (!setDial((dialIdx + st + N) % N)) clearInterval(dialAnim); }, 70); }
 let G = null, lastTap = 0; const PTS = new Map();                         /* 按着的手指：编号 → 位置（在按钮上松手也能收到） */
@@ -821,7 +834,7 @@ function frame(now){
   if (tipT <= 0 && F){ tipT = 0.15; let st = '', tt = '', h = [];
     if (mode === 'prac' && !F.over){ const s = nextStep(); st = `${s.n}/${s.N}`; tt = s.t; h = s.hl; }
     else if (mode === 'exam' && !F.over){ st = '考试'; tt = '自己做：点旋钮换档、拖表笔、「说」和「记录」，做完交卷'; }
-    else if (mode === 'watch') tt = !NET.snap ? '点「出题」发题给考生' : F.over ? '考生已交卷，右上评分表里可以改判，再确认成绩' : '考生正在做，右上是实时评分表';
+    else if (mode === 'watch') tt = !NET.snap ? '点「出题」发题给考生' : F.over ? '考生已交卷：点「评分表」可以改判，再确认成绩' : '考生正在做：顶上是评分摘要，点「评分表」看全部';
     else tt = F.over ? '看成绩单' : '选一个模式开始';
     if ($('tipt').dataset.t !== tt){ $('tipt').dataset.t = tt; $('tipt').innerHTML = tt; $('stepno').textContent = st; resize(); }
     $('btnRep').classList.toggle('pulse', h.includes('rep')); $('btnRec').classList.toggle('pulse', h.includes('rec')); hlNow = h;
@@ -832,6 +845,9 @@ function frame(now){
       const want = reading ? 'meter' : (hh.some(k => TJ[k] || k === 'rsw') || atBox) ? 'bench' : 'meter';
       if (want !== autoV){ autoV = want; view(want, 0.9); } } }
   const pos = mode === 'prac' && F && !F.over && DM.visible ? hlNow.filter(k => HLP[k]).map(k => HLP[k]()) : [];
+  setPanelSel(dialIdx);
+  FLASH.visible = flashT > 0; if (flashT > 0){ flashT -= dt; const sc = 14 + (0.5 - flashT)*30; FLASH.scale.set(sc, sc, 1); FLASH.material.opacity = Math.min(1, flashT*3); }
+  if (mode === 'watch') smoothPens(dt);
   RINGS.forEach((r, i) => { r.visible = !!pos[i]; if (pos[i]){ r.position.copy(pos[i]); const sc = 40 + Math.sin(now/180)*5; r.scale.set(sc, sc, 1); } });
   R.render(S, cam);
   requestAnimationFrame(frame);
@@ -906,7 +922,7 @@ function onNet(topic, msg){
     if (m.t === 'hi'){ netSend({t:'hi', role:'exam'}); }
     else if (m.t === 'snap'){ applySnap(m.d); }
     else if (m.t === 'ev'){ NET.evs.push(m.e); if (NET.evs.length > 60) NET.evs.shift(); if (/^🗣 /.test(m.e.s)) speak(m.e.s.slice(2)); renderBoard(); }
-    else if (m.t === 'result'){ NET.result = m; NET.cats = m.cats.slice(); renderBoard(); toast('考生交卷了', true); }
+    else if (m.t === 'result'){ NET.result = m; NET.cats = m.cats.slice(); renderBoard(); toast('考生交卷了', true); $('shBoard').style.display = 'flex'; }
   }
   netStatus();
 }
@@ -922,22 +938,26 @@ function snapshot(){
 function netTick(now){
   if (!NET.role) return;
   if (now - NET.hiT > 4000){ NET.hiT = now; netSend({t:'hi', role:NET.role}); netStatus(); }
-  if (NET.role !== 'cand' || !mode || !netOn() || now - NET.prevT < 120) return;
+  if (NET.role !== 'cand' || !mode || !netOn() || now - NET.prevT < 66) return;
   const s = JSON.stringify(snapshot()); if (s === NET.prev && now - NET.prevT < 3000) return;
   NET.prev = s; NET.prevT = now; NET.cli.publish(ntopic('c'), '{"t":"snap","d":' + s + '}');
 }
 /* —— 考官：把考生的状态摆到自己的场景里 —— */
-let followCam = null;
+let followCam = null, boardOn = true;
 function applySnap(d){
   NET.snap = d; TASK = d.task; Object.assign(TBV, d.tbv); dialIdx = d.dial;
   if (rOn !== d.rOn){ rOn = d.rOn; syncRsw(); }
-  for (const k of ['R', 'B']){ const q = d.pr[k], p = PR[k]; p.at = q.at; p.tip.fromArray(q.tip); p.dir.fromArray(q.dir); }
+  for (const k of ['R', 'B']){ const q = d.pr[k], p = PR[k]; if (p.at !== q.at && TJ[p.at]) p.tip.copy(p.g.position);   /* 从插孔拔出来：从插孔的位置开始滑 */
+    p.at = q.at; p.tTip = new THREE.Vector3(...q.tip); p.tDir = new THREE.Vector3(...q.dir); }
   updProbes(); F = Object.assign(F || {}, d.F, {sel:true}); iss = d.iss || [];
   if (NET.follow && d.cam) followCam = {p:new THREE.Vector3(...d.cam.p), t:new THREE.Vector3(...d.cam.t)};
   if (mode !== 'watch'){ mode = 'watch'; $('start').style.display = 'none'; }
   $('ttl').textContent = '考官 · 数字式万用表 · ' + (TASK === 'V' ? '测电压' : '测电阻');
   renderBoard();
 }
+function smoothPens(dt){ let moved = false; const k = Math.min(1, dt*14);
+  for (const p of Object.values(PR)){ if (!p.tTip) continue; if (p.tip.distanceTo(p.tTip) > 0.15 || p.dir.angleTo(p.tDir) > 0.002){ p.tip.lerp(p.tTip, k); p.dir.lerp(p.tDir, k).normalize(); moved = true; } }
+  if (moved) updProbes(); }
 /* 实时评分表：照交卷时的三项（检查 5、测量 5、记录 5）逐项看 */
 function liveItems(F, iss, task){
   const L = [], add = (cat, n, st, why) => L.push({cat, n, st, why:why || ''});
@@ -953,9 +973,9 @@ function liveItems(F, iss, task){
   return L;
 }
 function renderBoard(){
-  if (NET.role !== 'exam') return; const b = $('board'); b.style.display = 'block'; const d = NET.snap;
+  if (NET.role !== 'exam') return; const b = $('boardFull'); $('board').style.display = boardOn ? 'block' : 'none'; const d = NET.snap;
   let h = '';
-  if (!d){ h = '<b>等考生…</b><br>点下面「出题」发题后考生开考'; b.innerHTML = h; return; }
+  if (!d){ h = '<b>等考生…</b><br>点下面「出题」发题后考生开考'; b.innerHTML = h; $('board').innerHTML = '等考生 · 点「出题」发题'; return; }
   const ic = {ok:'<span class="ok">✓</span>', bad:'<span class="bad">✗</span>', wait:'<span style="color:#8b9097">○</span>'};
   if (d.F.stop) h += `<div class="bad" style="font-weight:700;margin-bottom:4px">⛔ 终止考试：${d.F.stop}</div>`;
   const items = liveItems(d.F, d.iss, d.task), catBad = [0, 1, 2].map(c => items.some(x => x.cat === c && x.st === 'bad'));
@@ -969,6 +989,9 @@ function renderBoard(){
   if (NET.result) h += `<button id="finalOk" class="pri" style="width:100%;margin-top:6px;pointer-events:auto">确认成绩 ${sc} 分，发给考生</button>`;
   h += '<div style="margin-top:6px;color:#aab1ba">过程</div>' + NET.evs.slice(-8).reverse().map(e => { const t = new Date(e.ts); return `<div><span style="color:#8b9097">${String(t.getMinutes()).padStart(2, '0')}:${String(t.getSeconds()).padStart(2, '0')}</span> ${e.s}</div>`; }).join('');
   b.innerHTML = h;
+  { const lastBad = items.filter(x => x.st === 'bad').pop();
+    $('board').innerHTML = `<b>${asgText({task:d.task, dcAsk:d.tbv.dcAsk, v:d.task === 'V' ? (d.tbv.dcAsk ? d.tbv.dc : d.tbv.ac) : d.tbv.r})}</b> · ${NET.result ? '交卷' : '目前'} <b>${sc}</b>/15`
+      + (d.F.stop ? `<br><span class="bad">⛔ 终止：${d.F.stop}</span>` : lastBad ? `<br><span class="bad">✗ ${lastBad.n}${lastBad.why ? '：' + lastBad.why : ''}</span>` : '') + `<span style="color:#8b9097"> · 点「评分表」看全部</span>`; }
   b.querySelectorAll('[data-cat]').forEach(x => x.onclick = () => { const c = +x.dataset.cat; NET.cats = NET.cats || cats.slice(); NET.cats[c] = !NET.cats[c]; renderBoard(); });
   const fo = $('finalOk'); if (fo) fo.onclick = () => { netSend({t:'final', score:sc, stop:d.F.stop}); toast('已发给考生', true); };
 }
@@ -1008,7 +1031,7 @@ $('asSend').onclick = () => {
 /* ============ 按钮 / 开局 ============ */
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('.sheet').style.display = 'none');
 $('btnRep').onclick = () => { if (NET.role === 'exam'){ asgUI(); randAsg(); $('shAssign').style.display = 'flex'; return; } if (!mode || F.over) return; $('sayIn').value = ''; $('shRep').style.display = 'flex'; setTimeout(() => $('sayIn').focus(), 50); };
-$('btnRec').onclick = () => { if (NET.role === 'exam'){ const b = $('board'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; return; } if (mode && !F.over && F.sel) openRec(); };
+$('btnRec').onclick = () => { if (NET.role === 'exam'){ renderBoard(); $('shBoard').style.display = 'flex'; return; } if (mode && !F.over && F.sel) openRec(); };
 const VSEQ = ['bench', 'meter', 'lcd', 'box', 'shelf']; let vi = 0;
 $('btnView').onclick = () => { if (NET.role === 'exam'){ NET.follow = !NET.follow; $('btnView').textContent = NET.follow ? '跟随中' : '自由视角'; toast(NET.follow ? '跟随考生的视角' : '自己转视角', true); return; } autoV = 'manual'; vi = (vi + 1) % VSEQ.length; view(VSEQ[vi]); toast(['工作台', '万用表', '液晶特写', '测试台', '待选的表'][vi], true); };
 $('btnSteps').onclick = () => { $('stepsT').textContent = TASK === 'V' ? '标准流程 · 测电压（讲义 p12）' : '标准流程 · 测电阻（讲义 p17）'; $('stepList').innerHTML = stepTxt().map(s => `<li>${s}</li>`).join(''); $('shSteps').style.display = 'flex'; };
