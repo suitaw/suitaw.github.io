@@ -979,7 +979,7 @@ function MqttLite(url, clientId, onMsg, onState){
 }
 
 const BROKER = 'wss://broker.emqx.io:8084/mqtt';
-const NET = {role:null, room:'', cli:null, lastPeer:0, follow:true, prev:'', prevT:0, evs:[], snap:null, result:null, cats:null, hiT:0};
+const NET = {role:null, room:'', cli:null, lastPeer:0, lat:null, pingT:0, follow:true, prev:'', prevT:0, evs:[], snap:null, result:null, cats:null, hiT:0};
 const ntopic = s => `suitaw-k1/${NET.room}/${s}`;
 const r1 = v => Math.round(v*10)/10, r3 = v => Math.round(v*1000)/1000;
 function netOn(){ return NET.cli && NET.cli.connected; }
@@ -990,7 +990,8 @@ const dialName = () => { const [l, g] = DPOS[dialIdx]; return g === 'buzz' ? '�
 let dialT = null; function netDial(){ clearTimeout(dialT); dialT = setTimeout(() => netEv('旋钮 → ' + dialName()), 450); }
 function netStatus(t){ const el = $('netbar'); el.style.display = NET.role ? 'block' : 'none';
   const peer = performance.now() - NET.lastPeer < 10000, who = NET.role === 'cand' ? '考官' : '考生';
-  el.innerHTML = `🌐 房间 ${NET.room} · ${netOn() ? '<span style="color:#7ee2a8">已连接</span>' : '<span style="color:#f0a83a">连接中…</span>'} · ${peer ? who + '在线' : who + '未进入'}` + (t ? ' · ' + t : ''); }
+  const lt = peer && NET.lat !== null ? ` · 延迟 <span style="color:${NET.lat < 300 ? '#7ee2a8' : NET.lat < 600 ? '#f0d36a' : '#f0948a'}">${(NET.lat/1000).toFixed(2)} 秒</span>` : '';   /* 单程延迟＝来回时间的一半 */
+  el.innerHTML = `🌐 房间 ${NET.room} · ${netOn() ? '<span style="color:#7ee2a8">已连接</span>' : '<span style="color:#f0a83a">连接中…</span>'} · ${peer ? who + '在线' : who + '未进入'}` + lt + (t ? ' · ' + t : ''); }
 function netConnect(role, room){
   NET.role = role; NET.room = room; NET.lastPeer = 0;
   try { history.replaceState(null, '', location.pathname + location.search + '#r=' + room + '&as=' + role); } catch(e){}   /* 刷新后自动回到这个房间 */
@@ -1002,6 +1003,8 @@ function netConnect(role, room){
 function onNet(topic, msg){
   let m; try { m = JSON.parse(msg); } catch(e){ return; }
   NET.lastPeer = performance.now();
+  if (m.t === 'ping'){ netSend({t:'pong', ts:m.ts}); return; }
+  if (m.t === 'pong'){ const rtt = performance.now() - m.ts; if (rtt >= 0 && rtt < 20000) NET.lat = NET.lat === null ? rtt/2 : NET.lat*0.6 + rtt/2*0.4; netStatus(); return; }
   if (NET.role === 'cand'){
     if (m.t === 'hi'){ if ($('wait').style.display !== 'none') $('waitSt').textContent = '考官在线，等他出题…'; }
     else if (m.t === 'assign'){ $('wait').style.display = 'none'; document.querySelectorAll('.sheet').forEach(x => x.style.display = 'none'); TASK = m.task; begin('exam', m); netEv('考官出题：' + asgText(m)); toast('考官出了新题：' + asgText(m), true); }
@@ -1028,6 +1031,7 @@ function snapshot(){
 function netTick(now){
   if (!NET.role) return;
   if (now - NET.hiT > 4000){ NET.hiT = now; netSend({t:'hi', role:NET.role}); netStatus(); }
+  if (now - NET.pingT > 3000){ NET.pingT = now; netSend({t:'ping', ts:now}); }
   if (NET.role !== 'cand' || !mode || !netOn() || now - NET.prevT < 40) return;
   const sn = snapshot(), pos = JSON.stringify({pr:sn.pr, cam:sn.cam}); delete sn.cam; const rest = JSON.stringify({...sn, pr:{R:sn.pr.R.at, B:sn.pr.B.at}});
   if (rest !== NET.prev || now - NET.prevT > 3000){ NET.prev = rest; NET.prevPos = pos; NET.prevT = now; sn.cam = JSON.parse(pos).cam; NET.cli.publish(ntopic('c'), '{"t":"snap","d":' + JSON.stringify(sn) + '}'); return; }
