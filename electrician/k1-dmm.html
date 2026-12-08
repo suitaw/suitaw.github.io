@@ -51,7 +51,8 @@ button.pri{background:#2f5d9e;border-color:#4a7cc4}
 <div id="toast"></div>
 <canvas id="leads" style="position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none"></canvas>
 <canvas id="dialPick" style="position:fixed;inset:0;width:100%;height:100%;z-index:6;display:none;pointer-events:none"></canvas>
-<div id="talk" style="position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:9;display:none;background:#1c3a2aee;border:1px solid #43b581;border-radius:16px;padding:14px 18px;min-width:220px;text-align:center;font-size:15px;pointer-events:none"><div style="font-size:26px">🎤</div><div id="talkTxt">正在听…松手发送</div></div>
+<div id="talk" style="position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:9;display:none;background:#1c3a2af2;border:1px solid #43b581;border-radius:16px;padding:14px 16px;width:min(300px,86%);box-sizing:border-box;text-align:center;font-size:15px"><div style="font-size:26px">🎤</div><div id="talkTxt" style="margin:4px 0 10px">正在录音…</div>
+  <div id="talkBtns" style="display:flex;gap:8px"><button id="talkDone" class="pri" style="flex:1;padding:10px 0">✓ 说完了</button><button id="talkType" style="padding:10px 8px">⌨ 打字</button><button id="talkCancel" style="padding:10px 8px">✕</button></div></div>
 <canvas id="lcdMag" width="384" height="204" style="position:fixed;right:8px;top:74px;width:150px;height:80px;border-radius:8px;border:3px solid #34373c;z-index:4;display:none;pointer-events:none;box-shadow:0 4px 14px #0006"></canvas>
 <div id="netbar" style="position:fixed;left:8px;top:44px;z-index:6;display:none;font-size:12px;background:#23262bdd;color:#e8eaed;border:1px solid #3a3f46;border-radius:99px;padding:2px 10px"></div>
 <div id="wait" style="position:fixed;inset:0;z-index:7;display:none;align-items:center;justify-content:center;background:#1b1d21ea"><div style="width:min(340px,calc(100% - 32px));text-align:center">
@@ -389,8 +390,8 @@ const knobHit = new THREE.Mesh(new THREE.CylinderGeometry(KR + 14, KR + 14, 20, 
 const meterHit = new THREE.Mesh(new THREE.BoxGeometry(DW + 14, DH + 8, DL + 14), M.hit); meterHit.position.y = DH/2; DM.add(meterHit); meterHit.userData.tag = 'meter';
 for (const p of picks) if (p.userData.tag === 'rsw') p.userData.tag = 'rsw';
 const PR = {
-  R:{...makeProbe(M.red),   jack:'VO',  mat:M.red,   at:'rest', rest:{p:[-10, 6, 40], d:[1, 0, 0.02]}},
-  B:{...makeProbe(M.black), jack:'COM', mat:M.black, at:'rest', rest:{p:[135, 6, 46], d:[1, 0, -0.02]}},
+  R:{...makeProbe(M.red),   jack:'VO',  mat:M.red,   at:'rest', rest:{p:[78, 6, 40], d:[-1, 0, 0.03]}},
+  B:{...makeProbe(M.black), jack:'COM', mat:M.black, at:'rest', rest:{p:[152, 6, 40], d:[1, 0, 0.03]}},
 };
 PR.R.hit.userData.tag = 'prR'; PR.B.hit.userData.tag = 'prB';
 const Yv = new THREE.Vector3(0, 1, 0);
@@ -665,7 +666,7 @@ const JNAME = {acP:'交流电压红色插孔', acN:'交流电压黑色插孔', d
 function nextStep0(){
   const N = TASK === 'V' ? 10 : 12, w = want();
   if (!F.sel) return {n:1, N, t:'桌上 5 块表有好有坏：<b>双指放大</b>凑近看，<b>双击</b>翻面看合格证；把好的那块<b>拖到工作位</b>', hl:[]};
-  if (!F.chk) return {n:2, N, t:'<b>按住「🗣 说」讲话</b>（点一下是打字），口述检查：外观、表盘、档位、表线、合格证、有效期', hl:['rep']};
+  if (!F.chk) return {n:2, N, t:'<b>点「🗣 说」开始说</b>，说完点「说完了」：口述检查——外观、表盘、档位、表线、合格证、有效期', hl:['rep']};
   if (!F.okRep){
     if (!isG('buzz')) return {n:3, N, t:'<b>点旋钮</b>转到蜂鸣档 <b>·)))</b>（按住旋钮会弹出大档位圈，手指滑到那一档松手；也可以直接点档位字）', hl:['knob']};
     if (PR.R.at !== 'short') return {n:4, N, t:'两笔短接：<b>先点红笔，再点黑笔</b>（或把红笔尖拖到黑笔尖上）', hl:['penR', 'penB']};
@@ -835,9 +836,10 @@ cv.addEventListener('pointermove', e => {
     const q = rayPlaneZ(sx, sy - 40, 30); if (!q) return;                                  /* 笔尖在手指上方一点，免得被手指挡住 */
     let sn = null, tip = q;
     for (const k of Object.keys(TJ)){ if (o.at === k) continue; const js = toScreen(jackWorld(k)); if (Math.hypot(js.x - sx, js.y - (sy - 40)) < 34){ sn = k; tip = jackWorld(k).add(new THREE.Vector3(0, 0, -6)); } }
-    if (!sn && o.at === 'rest'){ const a0 = toScreen(o.g.position), a1 = toScreen(o.g.localToWorld(new THREE.Vector3(0, 110, 0))), fx = sx, fy = sy - 40;   /* 碰到另一支笔身任何地方都算短接，范围放宽 */
-      const vx = a1.x - a0.x, vy = a1.y - a0.y, tt = Math.max(0, Math.min(1, ((fx - a0.x)*vx + (fy - a0.y)*vy)/(vx*vx + vy*vy || 1)));
-      if (Math.hypot(fx - a0.x - vx*tt, fy - a0.y - vy*tt) < 46){ sn = 'short'; tip = o.g.localToWorld(new THREE.Vector3(0, 110*tt, 0)).add(new THREE.Vector3(0, 2, 0)); } }
+    if (!sn && o.at === 'rest'){ const a0 = toScreen(o.g.position), a1 = toScreen(o.g.localToWorld(new THREE.Vector3(0, 110, 0))), vx = a1.x - a0.x, vy = a1.y - a0.y;
+      for (const [fx, fy] of [[sx, sy - 40], [sx, sy]]){                       /* 笔尖或手指碰到另一支笔身都算，范围放宽 */
+        const tt = Math.max(0, Math.min(1, ((fx - a0.x)*vx + (fy - a0.y)*vy)/(vx*vx + vy*vy || 1)));
+        if (Math.hypot(fx - a0.x - vx*tt, fy - a0.y - vy*tt) < 56){ sn = 'short'; tip = o.g.localToWorld(new THREE.Vector3(0, 110*tt, 0)).add(new THREE.Vector3(0, 2, 0)); break; } } }
     if (sn !== G.snap){ G.snap = sn; if (sn) tick(); }
     pen.tip = tip; pen.dir = sn && TJ[sn] ? new THREE.Vector3((TJ[sn].x < 0 ? -1 : 1)*0.18, 0.3, 1).normalize() : new THREE.Vector3(0.25, 0.85, 0.45).normalize();
     pen.at = 'rest'; updProbes(); return; }
@@ -929,7 +931,8 @@ function frame(now){
     if (on){ HR.position.copy(hlNow.includes('knob') ? KN.localToWorld(new THREE.Vector3(0, 14, 0)) : DM.localToWorld(new THREE.Vector3(0, FY + 10, -40))); const sc = (70 + Math.sin(now/180)*8)*DM.scale.x; HR.scale.set(sc, sc, 1); } }
   const pos = mode === 'prac' && F && !F.over && DM.visible ? hlNow.filter(k => HLP[k] && k !== 'knob' && k !== 'meter').map(k => HLP[k]()) : [];
   setPanelSel(dialIdx);
-  SELR.visible = !!selPen; if (selPen){ SELR.position.copy(selPen.g.localToWorld(new THREE.Vector3(0, 55, 0))); const sc = 44 + Math.sin(now/150)*5; SELR.scale.set(sc, sc, 1); }
+  const snapPen = G && G.pen && G.snap === 'short' ? (G.pen === PR.R ? PR.B : PR.R) : null, ringPen = snapPen || selPen;   /* 拖着碰上另一支笔：那支亮圈 */
+  SELR.visible = !!ringPen; if (ringPen){ SELR.position.copy(ringPen.g.localToWorld(new THREE.Vector3(0, 55, 0))); const sc = 44 + Math.sin(now/150)*5; SELR.scale.set(sc, sc, 1); }
   FLASH.visible = flashT > 0; if (flashT > 0){ flashT -= dt; const sc = (14 + (0.5 - flashT)*30)*DM.scale.x; FLASH.scale.set(sc, sc, 1); FLASH.material.opacity = Math.min(1, flashT*3); }
   if (mode === 'watch') smoothPens(dt);
   RINGS.forEach((r, i) => { r.visible = !!pos[i]; if (pos[i]){ r.position.copy(pos[i]); const sc = 40 + Math.sin(now/180)*5; r.scale.set(sc, sc, 1); } });
@@ -1127,7 +1130,7 @@ document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.close
 const ASR_URL = 'https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash', ARK_URL = 'https://ark.cn-beijing.volces.com/api/v3/chat/completions';
 const LS = k => localStorage.getItem(k) || '';
 const qkey = () => LS('k1_db_asr');
-function keyUI(){ const k = qkey(); $('keySt').textContent = k ? `已设置（…${k.slice(-4)}）${LS('k1_ark_key') && LS('k1_ark_model') ? '＋AI 老师点评' : ''}：按住「说」讲话` : '没设：按住「说」用手机自带识别，不行就打字'; }
+function keyUI(){ const k = qkey(); $('keySt').textContent = k ? `已设置（…${k.slice(-4)}）${LS('k1_ark_key') && LS('k1_ark_model') ? '＋AI 老师点评' : ''}：点「说」开始说` : '没设：点「说」用手机自带识别，不支持就打字'; }
 $('goKey').onclick = () => {
   const a = prompt('① 豆包语音的 API Key（控制台「豆包语音」里那串）。只存在这台手机上；清空再确定＝删除', qkey()); if (a === null) return;
   a.trim() ? localStorage.setItem('k1_db_asr', a.trim()) : localStorage.removeItem('k1_db_asr');
@@ -1172,7 +1175,7 @@ async function teacherComment(heard){
   return ((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '').trim();
 }
 async function aiTalkEnd(){
-  const blob = await recStop(); if (!blob || blob.size < 800){ $('talk').style.display = 'none'; return toast('太短了，按住多说一会儿'); }
+  const blob = await recStop(); if (talkDiscard){ $('talk').style.display = 'none'; return; } if (!blob || blob.size < 800){ $('talk').style.display = 'none'; return toast('太短了，按住多说一会儿'); }
   $('talkTxt').textContent = '豆包在听写…'; 
   try { const {b64, dur, rms} = await toWavB64(blob); if (dur < 0.4){ $('talk').style.display = 'none'; return toast('太短了，按住多说一会儿'); }
     if (rms < 0.002){ $('talk').style.display = 'none'; return toast('没录到声音：麦克风可能被通话占着。点一下「说」，用输入法的语音键说'); }
@@ -1184,21 +1187,30 @@ async function aiTalkEnd(){
 }
 
 let talkT = null, talking = null, talkHeld = false, aiRec = false;
-$('btnRep').addEventListener('pointerdown', () => { if (NET.role === 'exam' || !mode || F.over) return; talkHeld = false; talkT = setTimeout(() => { talkHeld = true; startTalk(); }, 260); });
-const endTalk = () => { clearTimeout(talkT); if (aiRec){ aiRec = false; aiTalkEnd(); return; } if (talking){ const r = talking; try { r.stop(); } catch(e){}
-  setTimeout(() => { if (talking === r){ try { r.abort(); } catch(e){} talking = null; $('talk').style.display = 'none'; toast('这个浏览器的语音识别没反应（Brave 等不支持；打电话时麦克风也会被占）。点一下「说」打字，可以用输入法的语音键'); } }, 2000); } };
-$('btnRep').addEventListener('pointerup', endTalk); $('btnRep').addEventListener('pointerleave', endTalk); $('btnRep').addEventListener('contextmenu', e => e.preventDefault());
-function startTalk(){
-  if (qkey() && navigator.mediaDevices && window.MediaRecorder){ aiRec = true; $('talk').style.display = 'block'; $('talkTxt').textContent = '正在录音…松手发送'; if (navigator.vibrate) navigator.vibrate(20);
+let talkOn = false, talkDiscard = false;   /* 12-09 他说按住老被误判成松手 → 改成点一下开始、点「说完了」结束 */
+const endTalk = () => { talkOn = false; $('talkBtns').style.display = 'none'; clearTimeout(talkT); if (aiRec){ aiRec = false; aiTalkEnd(); return; } if (talking){ const r = talking; try { r.stop(); } catch(e){}
+  setTimeout(() => { if (talking === r){ try { r.abort(); } catch(e){} talking = null; if (!talkDiscard) openTyping('这个浏览器的语音识别没反应（Brave 等不支持；打电话时麦克风也会被占），请打字（可以用输入法的语音键）'); else $('talk').style.display = 'none'; } }, 2000); } };
+$('talkDone').onclick = () => endTalk();
+$('talkCancel').onclick = () => { talkDiscard = true; endTalk(); };
+$('talkType').onclick = () => { talkDiscard = true; endTalk(); setTimeout(() => { $('talk').style.display = 'none'; $('sayIn').value = ''; $('shRep').style.display = 'flex'; setTimeout(() => $('sayIn').focus(), 50); }, 60); };
+setInterval(() => { if (talkOn && performance.now() - talkOn > 40000) endTalk(); }, 1000);   /* 最多录 40 秒 */
+function openTyping(msg){ $('talk').style.display = 'none'; talkOn = false; if (msg) toast(msg); $('sayIn').value = ''; $('shRep').style.display = 'flex'; setTimeout(() => $('sayIn').focus(), 50); }
+function startTalk(){ talkDiscard = false;
+  if (qkey() && navigator.mediaDevices && window.MediaRecorder){ aiRec = true; talkOn = performance.now(); $('talkBtns').style.display = 'flex'; $('talk').style.display = 'block'; $('talkTxt').textContent = '正在录音…说完点「说完了」'; if (navigator.vibrate) navigator.vibrate(20);
     recStart().catch(e => { aiRec = false; $('talk').style.display = 'none'; toast('打不开麦克风：' + e.message); }); return; }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR){ talkHeld = false; return toast('这个浏览器不支持语音识别，点一下「说」打字'); }
-  const r = new SR(); r.lang = 'zh-CN'; r.interimResults = true; let txt = ''; talking = r; $('talk').style.display = 'block'; $('talkTxt').textContent = '正在听…松手发送'; if (navigator.vibrate) navigator.vibrate(20);
+  const r = new SR(); r.lang = 'zh-CN'; r.interimResults = true; r.continuous = true; let txt = ''; talking = r; talkOn = performance.now(); $('talkBtns').style.display = 'flex'; $('talk').style.display = 'block'; $('talkTxt').textContent = '正在听…说完点「说完了」'; if (navigator.vibrate) navigator.vibrate(20);
   r.onresult = e => { txt = [...e.results].map(x => x[0].transcript).join(''); $('talkTxt').textContent = txt || '正在听…'; };
-  r.onerror = e => { toast('语音识别出错（' + e.error + '）：网络连不上识别服务时会这样，点一下「说」打字'); };
-  r.onend = () => { talking = null; $('talk').style.display = 'none'; if (txt.trim()){ toast('听到：「' + txt + '」', true); sayText(txt.trim()); } else toast('没听清，再按住说一次'); };
-  try { r.start(); } catch(e){ $('talk').style.display = 'none'; talking = null; }
+  let srErr = '';
+  r.onerror = e => { srErr = e.error || 'error'; };
+  r.onend = () => { talking = null; $('talk').style.display = 'none'; talkOn = false; if (talkDiscard) return;
+    if (srErr && !txt.trim()) return openTyping('这个浏览器的语音识别用不了（' + srErr + '），请打字（可以用输入法的语音键）');
+    if (txt.trim()){ toast('听到：「' + txt + '」', true); sayText(txt.trim()); } else toast('没听清，再点「说」说一次'); };
+  try { r.start(); } catch(e){ talking = null; openTyping('这个浏览器的语音识别用不了，请打字（可以用输入法的语音键）'); }
 }
-$('btnRep').onclick = () => { if (talkHeld){ talkHeld = false; return; } if (NET.role === 'exam'){ asgUI(); randAsg(); $('shAssign').style.display = 'flex'; return; } if (!mode || F.over) return; $('sayIn').value = ''; $('shRep').style.display = 'flex'; setTimeout(() => $('sayIn').focus(), 50); };
+$('btnRep').onclick = () => { if (NET.role === 'exam'){ asgUI(); randAsg(); $('shAssign').style.display = 'flex'; return; } if (!mode || F.over) return;
+  if (talkOn) return endTalk();                                              /* 录音时再点一下「说」＝说完了 */
+  if ((qkey() && navigator.mediaDevices && window.MediaRecorder) || window.SpeechRecognition || window.webkitSpeechRecognition) return startTalk(); $('sayIn').value = ''; $('shRep').style.display = 'flex'; setTimeout(() => $('sayIn').focus(), 50); };
 $('btnRec').onclick = () => { if (NET.role === 'exam'){ renderBoard(); $('shBoard').style.display = 'flex'; return; } if (mode && !F.over && F.sel) openRec(); };
 const VSEQ = ['bench', 'meter', 'lcd', 'box', 'shelf']; let vi = 0;
 $('btnView').onclick = () => { if (NET.role === 'exam'){ NET.follow = !NET.follow; $('btnView').textContent = NET.follow ? '跟随中' : '自由视角'; toast(NET.follow ? '跟随考生的视角' : '自己转视角', true); return; } autoV = 'manual'; vi = (vi + 1) % VSEQ.length; view(VSEQ[vi]); toast(['工作台', '万用表', '液晶特写', '测试台', '待选的表'][vi], true); };
