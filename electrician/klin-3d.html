@@ -138,6 +138,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{
 <div id="toast"></div>
 <div id="err"></div>
 
+<script src="k3-net.js?v=1209a"></script>
 <script type="importmap">
 {"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
@@ -1710,6 +1711,14 @@ window.__T = {probe:function(k){ const m = KEYM[k]; if(!m) return 'nokey'; const
   begin:begin, beginSeg:beginSeg, sync:sync, act:doAct, finish:finish, view2:function(k){ view(k, true); }, tap:function(k){ HITO = KEYM[k]; onTap(k); },
   nextSay:function(){ return sayOf(nextStep()); }, wireLabel:function(ce, co){ return S.w[ce+':'+co] ? '拆下 '+CABLES[cableOf(ce)].n+' · '+CORE_NAME[co] : CABLES[cableOf(ce)].n+' · '+CORE_NAME[co]+'线'; },
   say:function(){ const t = SAY.filter(function(x){ return !S.said[x]; })[0]; doAct('report', t); return t; }, VIEWS:Object.keys(VIEWS), BAKED:BAKED};
+/* 联机（k3-net.js）：考官出题、看评分、收成绩单；没开联机时什么都不做 */
+if(window.K3NET){
+  { const b = finish; finish = function(){ const r = b.apply(this, arguments); K3NET.sheet(menuEl.innerHTML); return r; }; }
+  { const b = log; log = function(){ const r = b.apply(this, arguments); K3NET.dirty(); return r; }; }
+  K3NET.attach({name:document.title.split(' · ')[0], enter:function(){ close(); begin('exam'); }, submit:function(){ if(S.mode && !S.done) finish(); },
+    live:function(){ if(!S.mode || PHASE==='idle') return null; const g = grade();
+      return {mode:S.mode, phase:PHASE, score:g.total, full:g.full, term:g.term || '', rows:g.items.map(function(it){ return [it.n+'　'+it.got+'/'+it.full, it.got<it.full ? (it.why || '扣分') : '', 0]; })}; }});
+}
 </script>
 </body>
 </html>

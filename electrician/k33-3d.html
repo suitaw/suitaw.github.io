@@ -143,6 +143,7 @@ ol.steps li.bad{color:#c0392b}
 <div id="ov"><div id="menu"></div></div>
 <div id="err"></div>
 
+<script src="k3-net.js?v=1209a"></script>
 <script type="importmap">
 {"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
@@ -2945,6 +2946,14 @@ if(Q.has('wire')) setMode(true);
 if(Q.has('exam')) exEnter();
 window.K3 = {SIM:SIM, UI:UI, EX:EX, view:view, tog:simTog, qf:simQF};
 refresh(); requestAnimationFrame(frame);
+/* 联机（k3-net.js）：考官出题、看操作记录、收成绩单；没开联机时什么都不做 */
+if(window.K3NET){
+  { const b = exSheet; exSheet = function(){ const r = b.apply(this, arguments); K3NET.sheet(menuEl.innerHTML); return r; }; }
+  { const b = exLog; exLog = function(){ const e = b.apply(this, arguments); K3NET.dirty(); return e; }; }
+  K3NET.attach({name:CFG.name, enter:function(){ if(EX.on) exExit(); closeMenu(); exEnter('exam'); }, submit:function(){ if(EX.on) exSheet(); },
+    live:function(){ if(!EX.on) return null; const R = exGrade();
+      return {mode:EX.mode, phase:EX.phase, msg:EX.msg || '', lost:R.lost, fail:R.fail, rows:R.F.rows.map(function(r){ return [r.t, r.bad.join('；'), r.n ? 1 : 0]; })}; }});
+}
 </script>
 </body>
 </html>
