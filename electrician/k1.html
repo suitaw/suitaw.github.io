@@ -25,6 +25,19 @@ a.card:active{filter:brightness(1.25)}
 .todo{background:#2c3036;color:var(--mu)}
 .card.off{opacity:.55}
 .sets{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.draw{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px 14px;margin:8px 0}
+.lots{display:flex;gap:10px;justify-content:center;margin:10px 0 6px;perspective:600px}
+.lot{width:22%;aspect-ratio:3/5;position:relative;transform-style:preserve-3d;transition:transform .6s;cursor:pointer;border:0;padding:0;background:none}
+.lot>div{position:absolute;inset:0;border-radius:10px;backface-visibility:hidden;display:flex;align-items:center;justify-content:center;flex-direction:column;font-weight:700}
+.lot .bk{background:repeating-linear-gradient(45deg,#7a2a22 0 6px,#8c332a 6px 12px);border:2px solid #c9a35a;color:#f3dca6;font-size:22px}
+.lot .fr{background:#f4efe2;color:#222;transform:rotateY(180deg);border:2px solid #c9a35a;font-size:15px}
+.lot.flip{transform:rotateY(180deg)}
+.lot.dim{opacity:.35}
+.dlist{margin:8px 0 0;padding-left:18px;font-size:14px}
+.dlist li{margin:2px 0}
+.btn{display:block;width:100%;margin-top:10px;padding:11px;border-radius:12px;border:1px solid var(--ln);background:#1f3d63;color:#e8f0ff;font:inherit;font-weight:600}
+.btn.sec{background:#2c3036;color:var(--tx)}
+.ok{color:#7ee2a8}.bad{color:#f0948a}
 .sets i{font-style:normal;font-size:12px;color:var(--mu);border:1px solid var(--ln);border-radius:6px;padding:0 6px}
 </style>
 </head>
@@ -45,10 +58,10 @@ const I = {
 };
 const ITEMS = [
   ['兆欧表', '测 380V 电动机相间绝缘电阻', 'meter', ['K11-03']],
-  ['数字式万用表', '测电压 / 测电阻', 'meter', ['K11-01', 'K11-02'], 'k1-dmm.html?v=1209g'],
+  ['数字式万用表', '测电压 / 测电阻', 'meter', ['K11-01', 'K11-02'], 'k1-dmm.html?v=1209h'],
   ['指针式万用表', '测直流电流 / 测电压', 'meter', ['K11-03', 'K11-04']],
-  ['数字式钳形电流表', '测交流电流', 'meter', ['K11-02'], 'k1-clamp.html?v=1209a'],
-  ['漏电保护测试仪', '测动作电流、动作时间', 'meter', ['K11-01'], 'k1-rcd.html?v=1209a'],
+  ['数字式钳形电流表', '测交流电流', 'meter', ['K11-02'], 'k1-clamp.html?v=1209b'],
+  ['漏电保护测试仪', '测动作电流、动作时间', 'meter', ['K11-01'], 'k1-rcd.html?v=1209b'],
   ['接地电阻测试仪', '测保护接地电阻', 'meter', ['K11-04']],
   ['低压验电笔', '检查与验电', 'pen', ['K11-01']],
   ['00 级绝缘手套', '检查（充气）与穿戴', 'hand', ['K11-02', 'K11-03']],
@@ -62,9 +75,51 @@ const ITEMS = [
 const card = ([n, d, ic, sets, href]) => `<${href ? `a href="${href}"` : 'div'} class="card${href ? '' : ' off'}">
   <div class="ico">${I[ic]}</div><div class="t"><b>${n}</b><span>${d}</span><div class="sets">${sets.map(s => `<i>${s}</i>`).join('')}</div></div>
   <span class="tag ${href ? 'live' : 'todo'}">${href ? '可用' : '待做'}</span></${href ? 'a' : 'div'}>`;
-document.getElementById('m').innerHTML =
-  '<h2>仪器仪表</h2>' + ITEMS.filter(i => i[2] === 'meter').map(card).join('') +
-  '<h2>防护用品与登高</h2>' + ITEMS.filter(i => i[2] !== 'meter').map(card).join('');
+
+/* ===== 抽签：四支签扣着，点一支翻开＝抽到哪套；考完各项回来看总分 ===== */
+const SETS = {
+  'K11-01':[['k1-dmm.html', 'V', '数字式万用表 测电压'], ['k1-rcd.html', '', '漏电保护测试仪']],
+  'K11-02':[['k1-dmm.html', 'R', '数字式万用表 测电阻'], ['k1-clamp.html', '', '数字式钳形电流表']],
+  'K11-03':[['k1-analog.html', 'I', '指针式万用表 测直流电流'], ['k1-megger.html', '', '兆欧表']],
+  'K11-04':[['k1-analog.html', 'V', '指针式万用表 测电压'], ['k1-earth.html', '', '接地电阻测试仪']]};
+const BUILT = ITEMS.filter(i => i[4]).map(i => i[4].split('?')[0]);
+const ready = k => SETS[k].every(it => BUILT.includes(it[0]));
+const OTHER = {'K11-01':'低压验电笔、登高板', 'K11-02':'00 级绝缘手套、短路接地线', 'K11-03':'00 级绝缘手套、绝缘梯', 'K11-04':'防护眼镜、绝缘垫'};
+function drawBox(){
+  const d = (() => { try { return JSON.parse(localStorage.getItem('k1_draw') || '{}'); } catch(e){ return {}; } })();
+  let h = '<h2>抽签考试（仪表部分）</h2><div class="draw" id="draw">';
+  if (location.hash === '#draw' && d.set && d.sc){
+    const tot = d.sc.reduce((a, x) => a + (x ? x.score : 0), 0), full = 15*(d.n || SETS[d.set].length);
+    h += `<b>${d.set} 仪表部分成绩：${tot} / ${full}</b><ul class="dlist">` + SETS[d.set].map((it, i) => { const x = d.sc[i];
+      return `<li>${it[2]}：${x ? `<span class="${x.score === 15 ? 'ok' : 'bad'}">${x.score} / 15</span>${x.stop ? '（终止：' + x.stop + '）' : ''}` : '<span class="bad">没考</span>'}</li>`; }).join('') + '</ul>'
+      + `<p style="color:var(--mu);font-size:13px;margin:6px 0 0">整套 100 分里还有登杆、${OTHER[d.set]}、安全标志、整理场地，这里只练仪表这 ${full} 分。</p>`
+      + '<button class="btn" id="again">再抽一次</button>';
+  } else {
+    h += '<p style="margin:0;color:var(--mu);font-size:13px">考场上四套（K11-01~04）抽一套。点一支签翻开，抽到哪套就把那套的仪表连着考完，最后看总分。</p>'
+      + '<div class="lots">' + [0, 1, 2, 3].map(i => `<button class="lot" data-i="${i}"><div class="bk">签</div><div class="fr"></div></button>`).join('') + '</div><div id="drawInfo"></div>';
+  }
+  return h + '</div>';
+}
+function wireDraw(){
+  const ag = document.getElementById('again'); if (ag) ag.onclick = () => { history.replaceState(null, '', location.pathname); render(); };
+  const lots = [...document.querySelectorAll('.lot')]; let done = false;
+  const order = Object.keys(SETS).sort(() => Math.random() - 0.5);                /* 每支签背后是哪套：打乱 */
+  lots.forEach((b, i) => b.onclick = () => { if (done) return; done = true; if (navigator.vibrate) navigator.vibrate(20);
+    const k = order[i]; b.querySelector('.fr').innerHTML = `<span style="font-size:12px;color:#8a6a2a">抽到</span>${k}`; b.classList.add('flip');
+    lots.forEach(x => { if (x !== b) x.classList.add('dim'); });
+    setTimeout(() => { const ok = ready(k);
+      document.getElementById('drawInfo').innerHTML = `<b>${k}</b>：仪表两项各 15 分<ul class="dlist">` + SETS[k].map(it => `<li>${it[2]}${BUILT.includes(it[0]) ? '' : ' <span class="bad">（还没做好）</span>'}</li>`).join('') + '</ul>'
+        + (ok ? `<button class="btn" id="goDraw">开始考 ${k}（考试模式，没有提示）→</button>` : '<p class="bad" style="margin:6px 0 0;font-size:13px">这套有仪表还没做好</p>') + '<button class="btn sec" id="reDraw">重新抽</button>';
+      const g = document.getElementById('goDraw'); if (g) g.onclick = () => { localStorage.setItem('k1_draw', JSON.stringify({set:k, sc:[], n:SETS[k].length, ts:Date.now()})); location.href = SETS[k][0][0] + '?set=' + k + '&i=0'; };
+      document.getElementById('reDraw').onclick = render; }, 650); });
+}
+function render(){
+  document.getElementById('m').innerHTML = drawBox() +
+    '<h2>仪器仪表</h2>' + ITEMS.filter(i => i[2] === 'meter').map(card).join('') +
+    '<h2>防护用品与登高</h2>' + ITEMS.filter(i => i[2] !== 'meter').map(card).join('');
+  wireDraw(); if (location.hash === '#draw') setTimeout(() => scrollTo(0, 0), 60);   /* 别让浏览器按 #draw 锚点滚到一半 */
+}
+render();
 </script>
 </body>
 </html>

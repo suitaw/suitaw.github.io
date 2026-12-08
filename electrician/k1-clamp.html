@@ -73,6 +73,7 @@ button.pri{background:#2f5d9e;border-color:#4a7cc4}
   <button class="opt pri" id="joinOk">连接</button><button class="opt" data-close>取消</button></div></div>
 <div class="sheet" id="shAssign"><div><h2>出题（照讲义和评分表）</h2>
   <div class="row">被测交流电流（讲义：0~3000mA 可调，单位 mA）</div><input id="asCur" class="in" inputmode="numeric">
+  <div class="row">或者考一整套（几块仪表连着考，最后算总分）</div><div class="chips" id="asSet"><button data-v="K11-01">K11-01</button><button data-v="K11-02">K11-02</button><button data-v="K11-03">K11-03</button><button data-v="K11-04">K11-04</button><button data-v="rand">🎲 抽签</button></div>
   <button class="opt" id="asRand">🎲 换一题（随机）</button><button class="opt pri" id="asSend">发给考生，开始考试</button><button class="opt" data-close>取消</button></div></div>
 <div class="sheet" id="shBoard"><div><h2>实时评分表</h2><div id="boardFull" style="font-size:14px;line-height:1.55"></div><button class="opt" data-close>收起</button></div></div>
 <div class="sheet" id="shRes"><div><h2 id="resT">成绩单</h2><div id="resBody"></div><button class="opt pri" id="resAgain">再来一次</button><button class="opt" data-close>回到台上看看</button></div></div>
@@ -476,10 +477,10 @@ function finish(){
   }
   $('resT').textContent = `成绩单　${score} / 15${F.stop ? '（终止）' : ''}`;
   $('resBody').innerHTML = `<p style="margin:0 0 6px;color:var(--mu)">被测电流 ${Math.round(TBV.I*1000)} mA → ACA 200 档液晶 ${fmtA(TBV.I, 1)} A</p><ul id="res" style="padding-left:18px;margin:0">` + L.map(([c, t]) => `<li class="${c}">${t}</li>`).join('') + '</ul>';
-  $('shRes').style.display = 'flex';
+  $('shRes').style.display = 'flex'; drawFinish(score, F.stop);
   if (NET.role === 'cand'){ NET.prev = ''; NET.prevT = 0; netTick(performance.now() + 1e5); netSend({t:'result', score, cats, stop:F.stop || null}); netEv('交卷：' + score + ' 分' + (F.stop ? '（终止）' : '')); }
 }
-$('resAgain').onclick = () => { $('shRes').style.display = 'none'; if (NET.role === 'cand'){ candWait(); return; } $('start').style.display = 'flex'; };
+$('resAgain').onclick = () => { $('shRes').style.display = 'none'; if (DRAW && mode === 'exam' && F.over) return drawNext(); if (NET.role === 'cand'){ candWait(); return; } $('start').style.display = 'flex'; };
 function candWait(){ $('start').style.display = 'none'; $('wait').style.display = 'flex'; $('waitCode').textContent = NET.room; $('waitHead').textContent = '还在房间里'; $('waitSt').textContent = performance.now() - NET.lastPeer < 10000 ? '等考官出下一题…' : '等考官进入…'; }
 $('sayOk').onclick = () => { const t = $('sayIn').value.trim(); $('shRep').style.display = 'none'; if (t) sayText(t); };
 { const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -815,14 +816,16 @@ function onNet(topic, msg){
   if (m.t === 'pong'){ const rtt = performance.now() - m.ts; if (rtt >= 0 && rtt < 20000) NET.lat = NET.lat === null ? rtt/2 : NET.lat*0.6 + rtt/2*0.4; netStatus(); return; }
   if (NET.role === 'cand'){
     if (m.t === 'hi'){ if ($('wait').style.display !== 'none') $('waitSt').textContent = '考官在线，等他出题…'; }
+    else if (m.t === 'set'){ location.href = drawUrl(m.set, 0, 'cand'); }
     else if (m.t === 'assign'){ $('wait').style.display = 'none'; document.querySelectorAll('.sheet').forEach(x => x.style.display = 'none'); TASK = m.task; begin('exam', m); netEv('考官出题：' + asgText(m)); toast('考官出了新题：' + asgText(m), true); }
     else if (m.t === 'end'){ if (mode && !F.over){ toast('考官结束了考试', true); finish(); } }
-    else if (m.t === 'final'){ $('resT').textContent = `成绩单　考官确认：${m.score} / 15${m.stop ? '（终止）' : ''}`; toast('考官确认成绩：<b>' + m.score + ' 分</b>', true); $('shRes').style.display = 'flex'; }
+    else if (m.t === 'final'){ if (DRAW) drawSave(m.score, m.stop); $('resT').textContent = `成绩单　考官确认：${m.score} / 15${m.stop ? '（终止）' : ''}`; toast('考官确认成绩：<b>' + m.score + ' 分</b>', true); $('shRes').style.display = 'flex'; }
   } else {
     if (m.t === 'hi'){ netSend({t:'hi', role:'exam'}); }
     else if (m.t === 'snap'){ applySnap(m.d); }
     else if (m.t === 'pos'){ if (NET.snap) applyPos(m.d); }
     else if (m.t === 'ev'){ NET.evs.push(m.e); if (NET.evs.length > 60) NET.evs.shift(); if (/^🗣 /.test(m.e.s)) speak(m.e.s.slice(2)); renderBoard(); }
+    else if (m.t === 'goto'){ if (m.d) localStorage.setItem('k1_draw', JSON.stringify(m.d)); location.href = m.i < 0 ? 'k1.html#draw' : drawUrl(m.set, m.i, 'exam'); }
     else if (m.t === 'result'){ NET.result = m; NET.cats = m.cats.slice(); renderBoard(); toast('考生交卷了', true); $('shBoard').style.display = 'flex'; }
   }
   netStatus();
@@ -1040,6 +1043,37 @@ $('goPrac').onclick = () => begin('prac'); $('goExam').onclick = () => begin('ex
 addEventListener('resize', resize); resize();
 { const [p, T] = camFor('bench'); cam.position.copy(p); ctl.target.copy(T); }
 reset(); requestAnimationFrame(frame);
+
+/* ============ 抽签：一整套 K11-0x 连着考（几块仪表一页接一页，最后在 K1 首页看总分；联机时考官跟着换页） ============ */
+const SETS = {
+  'K11-01':[['k1-dmm.html', 'V', '数字式万用表 测电压'], ['k1-rcd.html', '', '漏电保护测试仪']],
+  'K11-02':[['k1-dmm.html', 'R', '数字式万用表 测电阻'], ['k1-clamp.html', '', '数字式钳形电流表']],
+  'K11-03':[['k1-analog.html', 'I', '指针式万用表 测直流电流'], ['k1-megger.html', '', '兆欧表']],
+  'K11-04':[['k1-analog.html', 'V', '指针式万用表 测电压'], ['k1-earth.html', '', '接地电阻测试仪']]};
+const BUILT = ['k1-dmm.html', 'k1-rcd.html', 'k1-clamp.html'];
+const setReady = s => SETS[s].every(it => BUILT.includes(it[0]));
+const DRAW = (() => { const q = new URLSearchParams(location.search), s = q.get('set'); return SETS[s] ? {set:s, i:Math.max(0, Math.min(SETS[s].length - 1, +q.get('i') || 0))} : null; })();
+function drawUrl(set, i, role){ return SETS[set][i][0] + '?set=' + set + '&i=' + i + (NET.room && role ? '#r=' + NET.room + '&as=' + role : ''); }
+function drawRec(){ try { return JSON.parse(localStorage.getItem('k1_draw') || '{}'); } catch(e){ return {}; } }
+function drawSave(score, stop){ if (!DRAW) return; let d = drawRec(); if (d.set !== DRAW.set || DRAW.i === 0 || !d.sc) d = {set:DRAW.set, sc:[], ts:Date.now()};
+  d.sc[DRAW.i] = {score, stop:stop || null, name:SETS[DRAW.set][DRAW.i][2]}; d.n = SETS[DRAW.set].length; localStorage.setItem('k1_draw', JSON.stringify(d)); }
+function drawNext(){ const n = DRAW.i + 1, d = drawRec();
+  if (NET.role === 'cand') netSend({t:'goto', set:DRAW.set, i:n < SETS[DRAW.set].length ? n : -1, d});
+  setTimeout(() => location.href = n < SETS[DRAW.set].length ? drawUrl(DRAW.set, n, NET.role) : 'k1.html#draw', NET.role ? 400 : 0); }
+function drawFinish(score, stop){ if (!DRAW || mode !== 'exam') return; drawSave(score, stop);
+  const n = DRAW.i + 1; $('resAgain').textContent = n < SETS[DRAW.set].length ? '下一项：' + SETS[DRAW.set][n][2] + ' →' : '看这套总分 →'; }
+if (DRAW){ const it = SETS[DRAW.set][DRAW.i];
+  document.title = DRAW.set + ' 第 ' + (DRAW.i + 1) + ' 项 · ' + it[2];
+  const hm = location.hash.match(/^#r=(\d{6})&as=(cand|exam)$/);
+  if (!hm || hm[2] === 'cand') setTimeout(() => { if (it[1]) TASK = it[1]; $('wait').style.display = 'none'; begin('exam');
+    setTimeout(() => toast(`抽签 ${DRAW.set} · 第 ${DRAW.i + 1}/${SETS[DRAW.set].length} 项：${it[2]}`, true), 1500); }, 700); }
+{ const box = $('asSet'); if (box) box.querySelectorAll('button').forEach(b => b.onclick = () => {
+    if (!netOn()) return toast('还没连上服务器，稍等一两秒');
+    if (performance.now() - NET.lastPeer > 10000) return toast('考生还没进房间（顶上显示「考生在线」再发）');
+    const ok = Object.keys(SETS).filter(setReady), s = b.dataset.v === 'rand' ? ok[Math.floor(Math.random()*ok.length)] : b.dataset.v;
+    if (!setReady(s)) return toast(s + ' 里还有仪表没做好，先考别的套');
+    netSend({t:'set', set:s}); $('shAssign').style.display = 'none'; toast('抽到 <b>' + s + '</b>，考生那边开考，你这边跟着换页', true);
+    setTimeout(() => location.href = drawUrl(s, 0, 'exam'), 900); }); }
 window.__dbgHits = (cx, cy) => { ndc.set(cx/innerWidth*2 - 1, -cy/innerHeight*2 + 1); ray.setFromCamera(ndc, cam); return ray.intersectObjects(picks, false).slice(0, 4).map(h => h.object.userData.tag + ':' + shown(h.object) + ':' + Math.round(h.distance)); };
 window.__G = () => ({G:G ? Object.keys(G) : null, PT:[...PTS.keys()], en:ctl.enabled, cam:cam.position.toArray().map(Math.round), tgt:ctl.target.toArray().map(Math.round)});
 window.__T = {F:() => F, PR, TBV, SHELF:() => SHELF, choose, onMat, setDial, setProbe, tapRsw, sayText, report, readVal, meterRead, realStr, recWant, finish, begin, nextStep, iss:() => iss, view,
