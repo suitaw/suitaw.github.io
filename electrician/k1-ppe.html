@@ -216,6 +216,63 @@ function hitBox(w, h, d, tag, par, pos){ const m = new THREE.Mesh(new THREE.BoxG
 function label(txt, w, h, par, pos, o={}){ const t = textTex((g, W, H) => { g.fillStyle = o.bg || '#fbfbf8'; g.fillRect(0, 0, W, H); if (o.bd){ g.strokeStyle = o.bd; g.lineWidth = 1; g.strokeRect(0.5, 0.5, W - 1, H - 1); }
     g.fillStyle = o.fg || '#1f2328'; g.textAlign = 'center'; g.textBaseline = 'middle'; const ls = txt.split('\n'); ls.forEach((s, i) => { g.font = `${i ? 600 : 800} ${i ? (o.fs2 || o.fs*0.7 || 7) : (o.fs || 10)}px ${FONT}`; g.fillText(s, W/2, H/2 + (i - (ls.length - 1)/2)*(o.lh || 12)); }); }, w, h, 8);
   const d = decal(t, w, h, par); d.position.set(...pos); if (o.flat) d.rotation.x = -Math.PI/2; return d; }
+/* ===== 距离场造型（Surface Nets）：把几个基本形平滑融合成一整块有机曲面，用于手套、人头模特、安全帽、腿脚 =====
+   sdf(x,y,z) 返回到表面的有符号距离（mm，里面为负）；box = [[x0,y0,z0],[x1,y1,z1]]；step 网格间距 */
+const SD = {
+  smin(a, b, k){ const h = Math.max(k - Math.abs(a - b), 0)/k; return Math.min(a, b) - h*h*k*0.25; },
+  smax(a, b, k){ return -SD.smin(-a, -b, k); },
+  ell(x, y, z, cx, cy, cz, rx, ry, rz){ const px = (x - cx)/rx, py = (y - cy)/ry, pz = (z - cz)/rz, k0 = Math.hypot(px, py, pz), k1 = Math.hypot(px/rx, py/ry, pz/rz); return k1 ? k0*(k0 - 1)/k1 : -Math.min(rx, ry, rz); },
+  cone(x, y, z, a, b, r1, r2){ const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], px = x - a[0], py = y - a[1], pz = z - a[2], L2 = bx*bx + by*by + bz*bz;
+    const t = Math.max(0, Math.min(1, (px*bx + py*by + pz*bz)/L2)); return Math.hypot(px - bx*t, py - by*t, pz - bz*t) - (r1 + (r2 - r1)*t); },
+  box(x, y, z, cx, cy, cz, hx, hy, hz, r){ const qx = Math.abs(x - cx) - hx + r, qy = Math.abs(y - cy) - hy + r, qz = Math.abs(z - cz) - hz + r;
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r; }
+};
+/* 懒计算：先给空几何体并登记，切到用它的那一样（showTask → ensureLazy）才真算、原地填进去，打开页面只算当前这一样 */
+function sdfGeo(sdf, box, step, name){ const geo = new THREE.BufferGeometry(); geo.userData.lazy = {sdf, box, step, name}; return geo; }
+function ensureLazy(task){ PRO[task]?.g.traverse(o => { const L = o.isMesh && o.geometry.userData.lazy; if (!L) return; o.geometry.userData.lazy = null;
+  const t0 = performance.now(), b = sdfGeo0(L.sdf, L.box, L.step), geo = o.geometry; (window.__SDFT = window.__SDFT || {})[L.name || '?'] = [Math.round(performance.now() - t0), b.attributes.position.count];
+  geo.setAttribute('position', b.attributes.position); geo.setAttribute('normal', b.attributes.normal); geo.setIndex(b.index); geo.computeBoundingBox(); geo.computeBoundingSphere(); }); }
+function sdfGeo0(sdf, box, step){
+  const [x0, y0, z0] = box[0], nx = Math.ceil((box[1][0] - x0)/step) + 1, ny = Math.ceil((box[1][1] - y0)/step) + 1, nz = Math.ceil((box[1][2] - z0)/step) + 1;
+  const V = new Float32Array(nx*ny*nz), I = (i, j, k) => i + nx*(j + ny*k);
+  /* 窄带：先按 4 倍粗网格算一遍；离表面远（粗格角点到表面都超过一个粗格对角线）的细点只插值拿符号，只有贴近表面的才精确算 */
+  const Cf = 4, cx = Math.ceil((nx - 1)/Cf) + 1, cy = Math.ceil((ny - 1)/Cf) + 1, cz = Math.ceil((nz - 1)/Cf) + 1, VC = new Float32Array(cx*cy*cz), IC = (i, j, k) => i + cx*(j + cy*k);
+  for (let k = 0; k < cz; k++) for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) VC[IC(i, j, k)] = sdf(x0 + i*Cf*step, y0 + j*Cf*step, z0 + k*Cf*step);
+  const far = Cf*step*1.9;
+  for (let k = 0; k < nz; k++){ const ck = Math.min(cz - 2, Math.floor(k/Cf)), fk = k/Cf - ck;
+    for (let j = 0; j < ny; j++){ const cj = Math.min(cy - 2, Math.floor(j/Cf)), fj = j/Cf - cj;
+      for (let i = 0; i < nx; i++){ const ci = Math.min(cx - 2, Math.floor(i/Cf)), fi = i/Cf - ci;
+        const c000 = VC[IC(ci, cj, ck)], c100 = VC[IC(ci + 1, cj, ck)], c010 = VC[IC(ci, cj + 1, ck)], c110 = VC[IC(ci + 1, cj + 1, ck)], c001 = VC[IC(ci, cj, ck + 1)], c101 = VC[IC(ci + 1, cj, ck + 1)], c011 = VC[IC(ci, cj + 1, ck + 1)], c111 = VC[IC(ci + 1, cj + 1, ck + 1)];
+        const mn = Math.min(Math.abs(c000), Math.abs(c100), Math.abs(c010), Math.abs(c110), Math.abs(c001), Math.abs(c101), Math.abs(c011), Math.abs(c111));
+        V[I(i, j, k)] = mn > far ? ((c000*(1 - fi) + c100*fi)*(1 - fj) + (c010*(1 - fi) + c110*fi)*fj)*(1 - fk) + ((c001*(1 - fi) + c101*fi)*(1 - fj) + (c011*(1 - fi) + c111*fi)*fj)*fk
+                                 : sdf(x0 + i*step, y0 + j*step, z0 + k*step); } } }
+  const vid = new Int32Array(nx*ny*nz).fill(-1), pos = [], idx = [], nxy = nx*ny;
+  const E = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]], C = [[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
+  const g = (x, y, z) => { const e = step*0.5, gx = sdf(x + e, y, z) - sdf(x - e, y, z), gy = sdf(x, y + e, z) - sdf(x, y - e, z), gz = sdf(x, y, z + e) - sdf(x, y, z - e), l = Math.hypot(gx, gy, gz) || 1; return [gx/l, gy/l, gz/l]; };
+  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++){
+    const b0 = I(i, j, k), v0 = V[b0], v1 = V[b0 + 1], v2 = V[b0 + nx], v3 = V[b0 + nx + 1], v4 = V[b0 + nxy], v5 = V[b0 + nxy + 1], v6 = V[b0 + nxy + nx], v7 = V[b0 + nxy + nx + 1];
+    const neg = (v0 < 0) + (v1 < 0) + (v2 < 0) + (v3 < 0) + (v4 < 0) + (v5 < 0) + (v6 < 0) + (v7 < 0); if (neg === 0 || neg === 8) continue; const v = [v0, v1, v2, v3, v4, v5, v6, v7];
+    let sx = 0, sy = 0, sz = 0, n = 0;
+    for (const [a, b] of E){ if ((v[a] < 0) === (v[b] < 0)) continue; const t = v[a]/(v[a] - v[b]); sx += C[a][0] + (C[b][0] - C[a][0])*t; sy += C[a][1] + (C[b][1] - C[a][1])*t; sz += C[a][2] + (C[b][2] - C[a][2])*t; n++; }
+    const px = x0 + (i + sx/n)*step, py = y0 + (j + sy/n)*step, pz = z0 + (k + sz/n)*step; vid[I(i, j, k)] = pos.length/3; pos.push(px, py, pz); }
+  const quad = (a, b, c, d, flip) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (flip) idx.push(a, d, c, a, c, b); else idx.push(a, b, c, a, c, d); };
+  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++){
+    const s0 = V[I(i, j, k)] < 0;
+    if ((V[I(i + 1, j, k)] < 0) !== s0) quad(vid[I(i, j - 1, k - 1)], vid[I(i, j, k - 1)], vid[I(i, j, k)], vid[I(i, j - 1, k)], !s0);
+    if ((V[I(i, j + 1, k)] < 0) !== s0) quad(vid[I(i - 1, j, k - 1)], vid[I(i - 1, j, k)], vid[I(i, j, k)], vid[I(i, j, k - 1)], !s0);
+    if ((V[I(i, j, k + 1)] < 0) !== s0) quad(vid[I(i - 1, j - 1, k)], vid[I(i, j - 1, k)], vid[I(i, j, k)], vid[I(i - 1, j, k)], !s0); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
+  /* 法线：用网格上已算好的值做中心差分得梯度，再三线性插值到顶点（不额外求距离场，表面比按三角面算的平滑） */
+  const GV = (i, j, k) => { i = Math.max(1, Math.min(nx - 2, i)); j = Math.max(1, Math.min(ny - 2, j)); k = Math.max(1, Math.min(nz - 2, k)); const b = I(i, j, k);
+    return [V[b + 1] - V[b - 1], V[b + nx] - V[b - nx], V[b + nxy] - V[b - nxy]]; };
+  const nor = new Float32Array(pos.length);
+  for (let n = 0; n < pos.length; n += 3){ const fx = (pos[n] - x0)/step, fy = (pos[n + 1] - y0)/step, fz = (pos[n + 2] - z0)/step, i = Math.floor(fx), j = Math.floor(fy), k = Math.floor(fz), u = fx - i, v = fy - j, w = fz - k;
+    let gx = 0, gy = 0, gz = 0;
+    for (let c = 0; c < 8; c++){ const di = c & 1, dj = (c >> 1) & 1, dk = c >> 2, wt = (di ? u : 1 - u)*(dj ? v : 1 - v)*(dk ? w : 1 - w), gg = GV(i + di, j + dj, k + dk); gx += gg[0]*wt; gy += gg[1]*wt; gz += gg[2]*wt; }
+    const l = Math.hypot(gx, gy, gz) || 1; nor[n] = gx/l; nor[n + 1] = gy/l; nor[n + 2] = gz/l; }
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.computeBoundingBox(); geo.computeBoundingSphere();
+  return geo;
+}
 /* —— 低压验电笔：验电测量台（带电点 + 转换开关 + 五孔插座，照讲义 p10 图的说明画） —— */
 { const g = grp(), o = PRO.pen = {g, hlp:{}};
   const BD = new THREE.Group(); BD.position.set(0, 0, -70); g.add(BD);
@@ -294,34 +351,59 @@ function label(txt, w, h, par, pos, o={}){ const t = textTex((g, W, H) => { g.fi
 }
 /* —— 00 级绝缘手套：立在桌上的一只手套（抓气：卷袖口三下、捏手指不漏气）+ 穿戴（袖口套在工作服袖子外面） —— */
 /* 照常见 00 级款：红色天然橡胶，五指分开，袖口外翻成喇叭口，手腕处贴白底标签（尺码 / 级别） */
-const RUB = P(0xd42a1e, 0.5, {clearcoat:0.35});
+const RUB = P(0xb32019, 0.45, {clearcoat:0.25, clearcoatRoughness:0.5, sheen:0.5, sheenColor:new THREE.Color(0xff7a60), bumpMap:noise, bumpScale:0.04});
+/* 手掌 + 五指：一整块距离场曲面（手背朝镜头，手指微微往手心弯、略张开）；只算一次，几只手套共用几何 */
+let GLOVE_HAND = null;
+function gloveHandGeo(){
+  if (GLOVE_HAND) return GLOVE_HAND;
+  const F = [[-26, 72, -0.08, 10.6, 9.0], [-8.5, 82, -0.015, 10.8, 9.2], [9, 77, 0.05, 10.5, 9.0], [26, 60, 0.13, 9.6, 7.9]];   /* x、长、张角、根半径、尖半径 */
+  const fingers = F.map(([x, L, a, r1, r2]) => { const b = [x, 214, -1], m = [x + Math.sin(a)*L*0.55, 214 + Math.cos(a)*L*0.55, -5], t = [x + Math.sin(a)*L, 214 + Math.cos(a)*L, -13]; return {b, m, t, r1, r2}; });
+  const sdf = (x, y, z) => {
+    let d = SD.ell(x, y, z, 0, 168, 0, 47, 52, 17.5);                                   /* 手掌 */
+    d = SD.smin(d, SD.ell(x, y, z, 0, 124, 0, 35, 32, 20), 16);                          /* 手腕 */
+    d = SD.smin(d, SD.cone(x, y, z, [0, 60, 0], [0, 118, 0], 34, 33), 12);               /* 伸进袖口那段 */
+    for (const f of fingers){ const rm = (f.r1 + f.r2)/2;
+      d = SD.smin(d, Math.min(SD.cone(x, y, z, f.b, f.m, f.r1, rm), SD.cone(x, y, z, f.m, f.t, rm, f.r2)), 7); }
+    d = SD.smin(d, Math.min(SD.cone(x, y, z, [-36, 150, 6], [-60, 182, 12], 13.5, 12), SD.cone(x, y, z, [-60, 182, 12], [-76, 210, 10], 12, 10.4)), 10);   /* 大拇指 */
+    return d; };
+  GLOVE_HAND = sdfGeo(sdf, [[-96, 56, -40], [64, 318, 40]], 2.3, 'hand'); return GLOVE_HAND;
+}
+/* 袖口：车削曲面，往下喇叭口，底边外卷一圈厚边 */
+function gloveCuffGeo(){
+  const pr = [[0.1, 1.5], [46, 0], [51, 1.2], [53.5, 4.5], [52.5, 8], [50, 11], [47.5, 30], [44.5, 60], [42, 90], [40, 112], [38.5, 126]].map(([r, y]) => new THREE.Vector2(r, y - 46));
+  return new THREE.LatheGeometry(pr, 56);
+}
 function makeGlove(mat){
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  mesh(new RoundedBoxGeometry(76, 84, 26, 4, 12), mat, body).position.y = 132;
-  [[-27, 196, 46], [-9, 202, 54], [9, 200, 52], [26, 192, 42]].forEach(([x, y, l]) => { const f = mesh(new THREE.CapsuleGeometry(9, l - 18, 6, 14), mat, body); f.position.set(x, y + 2, 0); });
-  { const t = mesh(new THREE.CapsuleGeometry(10, 26, 6, 14), mat, body); t.position.set(-48, 130, 2); t.rotation.z = 0.75; }
-  const cuff = mesh(new THREE.CylinderGeometry(36, 47, 92, 32, 1, true), mat, g); cuff.position.y = 46; cuff.material.side = THREE.DoubleSide;
-  const roll = mesh(new THREE.TorusGeometry(40, 5, 10, 32), mat, g); roll.rotation.x = Math.PI/2; roll.position.y = 2; roll.visible = false;
+  mesh(gloveHandGeo(), mat, body);
+  const cuff = mesh(gloveCuffGeo(), mat, g); cuff.position.y = 46;
+  const roll = mesh(new THREE.TorusGeometry(49, 6, 12, 48), mat, g); roll.rotation.x = Math.PI/2; roll.position.y = 2; roll.visible = false;
   return {g, body, cuff, roll};
 }
 { const g = grp(), o = PRO.glove = {g};
   const GL = makeGlove(RUB); GL.g.position.set(-80, 0, 20); g.add(GL.g); o.GL = GL;
-  label('00 级　AC 2.5kV　9 号\n合格证 2026.06 · 有效期 1 年', 60, 22, GL.g, [0, 46, 44], {fs:6, fs2:4.4, lh:7, bg:'#ffffff', bd:'#c9a646'});
+  label('00 级　AC 2.5kV　9 号\n合格证 2026.06 · 有效期 1 年', 48, 20, GL.g, [0, 40, 49.6], {fs:5.2, fs2:3.7, lh:7, bg:'#ffffff', bd:'#c9a646'});
   pickable(hitBox(100, 60, 90, 'gl:cuff', GL.g, [0, 40, 0]), 'gl:cuff');
-  pickable(hitBox(110, 150, 60, 'gl:hand', GL.g, [0, 150, 0]), 'gl:hand');
+  pickable(hitBox(150, 200, 70, 'gl:hand', GL.g, [-15, 210, 0]), 'gl:hand');
   /* 穿戴后：两只前臂（蓝工作服袖）戴着手套，竖着举在胸前 */
+  /* 工作服袖子：布料（藏青、粗糙、细纹），几道自然褶皱 + 袖口收边，距离场一整块 */
+  const CLOTH = P(0x2b3c5e, 0.93, {sheen:0.6, sheenColor:new THREE.Color(0x6d82a8), bumpMap:noise, bumpScale:0.5});
+  let SLV = null; function sleeveGeo(){ if (SLV) return SLV; const tor = (x, y, z, cy, R, r, tilt) => Math.hypot(Math.hypot(x, z) - R, y - cy - x*tilt) - r;
+    SLV = sdfGeo((x, y, z) => { let d = SD.cone(x, y, z, [0, -60, -3], [0, 86, 0], 42, 37.5);
+      d = SD.smin(d, tor(x, y + z*0.15, z, -22, 39.5, 2.4, 0.3), 9); d = SD.smin(d, tor(x, y - z*0.2, z, 18, 38.3, 2.0, -0.22), 9); d = SD.smin(d, tor(x, y + z*0.1, z, 50, 37.6, 1.6, 0.18), 8);
+      d = SD.smin(d, tor(x, y, z, 84, 37, 5.2, 0), 3); return SD.smax(d, y - 90, 2); }, [[-52, -64, -52], [52, 94, 52]], 2.2, 'sleeve'); return SLV; }
   const ARM = new THREE.Group(); ARM.position.set(70, 0, 20); g.add(ARM); o.ARM = ARM;
-  o.arms = [-1, 1].map(s => { const a = new THREE.Group(); a.position.x = s*62; ARM.add(a);
-    const sl = mesh(new THREE.CylinderGeometry(33, 36, 120, 28), M.blue, a); sl.position.y = 30;
+  o.arms = [-1, 1].map(s => { const a = new THREE.Group(); a.position.x = s*88; a.rotation.z = -s*0.06; ARM.add(a);
+    const sl = mesh(sleeveGeo(), CLOTH, a); sl.position.y = 0;
     const gv = makeGlove(RUB); gv.g.scale.set(s*0.82, 0.82, 0.82); gv.g.position.y = 40; a.add(gv.g);
     return {a, sl, gv}; });
-  pickable(hitBox(260, 110, 90, 'gl:sleeve', ARM, [0, 75, 0]), 'gl:sleeve');
+  pickable(hitBox(330, 130, 100, 'gl:sleeve', ARM, [0, 50, 0]), 'gl:sleeve');
   label('工作服袖口', 60, 14, ARM, [0, 6, 48], {fs:8, bg:'#e8eaed'});
   o.st0 = () => ({rolls:0, air:false, worn:false, cuff:false, airAfter:false});
   o.sync = () => { const s = ST, k = Math.min(3, s.rolls), inf = 1 + 0.09*k;
     GL.body.scale.set(inf, 1 + 0.03*k, inf*1.25); GL.roll.visible = k > 0; GL.roll.position.y = 2 + k*14; GL.cuff.scale.y = 1 - k*0.15; GL.cuff.position.y = 46 + k*7;
     GL.g.visible = !s.worn; ARM.visible = s.worn;
-    for (const r of o.arms){ r.gv.g.position.y = s.cuff ? 18 : 62; r.sl.position.y = s.cuff ? 30 : 30; r.gv.cuff.scale.set(s.cuff ? 1.12 : 0.86, 1, s.cuff ? 1.12 : 0.86); r.sl.renderOrder = 0; } };
+    for (const r of o.arms){ r.gv.g.position.y = s.cuff ? 18 : 62; r.sl.position.y = s.cuff ? 30 : 30; r.gv.cuff.scale.set(s.cuff ? 1.3 : 0.84, 1, s.cuff ? 1.3 : 0.84); r.sl.renderOrder = 0; } };
   o.tap = t => { const s = ST;
     if (t === 'gl:cuff'){ if (s.worn) return; if (s.rolls >= 3) return toast('袖口已经卷紧，手套鼓起来了：捏一捏手指看漏不漏气', true);
       s.rolls++; tick(); netEv('抓气：卷袖口第 ' + s.rolls + ' 下'); if (s.rolls === 3) toast('袖口卷紧，空气封在手套里，手套鼓起来了。再<b>捏一捏手指</b>', true); return; }
@@ -348,33 +430,53 @@ function makeGlove(mat){
 /* —— 防护眼镜：桌上一副防护眼镜 + 人头模型；点眼镜戴上，点镜腿调到贴合 —— */
 { const g = grp(), o = PRO.goggles = {g};
   const HD = new THREE.Group(); HD.position.set(40, 0, -30); g.add(HD); o.HD = HD;
-  mesh(new THREE.CylinderGeometry(70, 90, 40, 32), M.blue, HD).position.y = 20;            /* 肩 */
-  mesh(new THREE.CylinderGeometry(26, 30, 50, 24), M.skin, HD).position.y = 62;
-  { const h = mesh(new THREE.SphereGeometry(58, 40, 28), M.skin, HD); h.position.y = 140; h.scale.set(0.9, 1.12, 1); }
-  { const n = mesh(new THREE.ConeGeometry(9, 22, 12), M.skin, HD); n.position.set(0, 134, 56); n.rotation.x = Math.PI/2; }
-  for (const s of [-1, 1]){ const e = mesh(new THREE.SphereGeometry(5, 12, 10), P(0x2a2a2c, 0.3), HD); e.position.set(s*20, 150, 50); }
-  { const hat = mesh(new THREE.SphereGeometry(63, 36, 18, 0, Math.PI*2, 0, Math.PI*0.5), M.yel, HD); hat.position.y = 168; }
+  /* 展示用人头模特（哑光浅灰，五官只有起伏、不画眼珠嘴巴）+ 胸肩；距离场一整块 */
+  const MANNE = P(0xd8d4cc, 0.78, {sheen:0.3, sheenColor:new THREE.Color(0xffffff)});
+  mesh(sdfGeo((x, y, z) => {
+    let d = SD.ell(x, y, z, 0, 150, -4, 54, 64, 60);                                        /* 颅 */
+    d = SD.smin(d, SD.ell(x, y, z, 0, 118, 12, 41, 40, 42), 14);                           /* 脸下半、下巴 */
+    d = SD.smin(d, SD.ell(x, y, z, 0, 96, 24, 18, 12, 18), 10);                            /* 下巴尖 */
+    d = SD.smin(d, SD.ell(x, y, z, 0, 156, 44, 40, 8, 13), 8);                             /* 眉弓 */
+    d = SD.smin(d, SD.cone(x, y, z, [0, 152, 52], [0, 129, 60], 3.5, 7.5), 5);             /* 鼻梁到鼻头 */
+    d = SD.smin(d, SD.ell(x, y, z, 0, 128, 56, 11, 6, 7), 4);                              /* 鼻翼 */
+    d = SD.smax(d, -SD.ell(x, y, z, 0, 113, 57, 13, 1.6, 6), 2.5);                         /* 嘴缝 */
+    for (const sx of [-1, 1]){
+      d = SD.smax(d, -SD.ell(x, y, z, sx*20, 147, 58, 11, 7, 7), 5);                        /* 眼窝 */
+      d = SD.smin(d, SD.ell(x, y, z, sx*20, 147, 51, 9, 6, 6), 3);                          /* 眼球起伏 */
+      d = SD.smin(d, SD.ell(x, y, z, sx*30, 125, 42, 14, 12, 12), 10);                      /* 颧骨 */
+      d = SD.smin(d, SD.ell(x, y, z, sx*55, 140, -6, 6, 17, 11), 4); }                      /* 耳朵 */
+    d = SD.smin(d, SD.cone(x, y, z, [0, 52, -8], [0, 112, -6], 28, 25), 14);              /* 脖子 */
+    d = SD.smin(d, SD.smax(SD.ell(x, y, z, 0, 8, -8, 112, 48, 62), -y, 3), 26);            /* 胸肩（底下切平） */
+    return d; }, [[-118, -2, -74], [118, 220, 74]], 2.9, 'head'), MANNE, HD);
+  /* 安全帽（ABS 黄）：帽壳 + 顶部三道加强筋 + 前帽檐 + 一圈窄边 */
+  mesh(sdfGeo((x, y, z) => {
+    const ox = 63, oy = 54, oz = 71, c = [0, 166, -4];
+    let d = SD.smax(SD.ell(x, y, z, c[0], c[1], c[2], ox, oy, oz), -SD.ell(x, y, z, c[0], c[1] + 2, c[2], ox - 6, oy - 6, oz - 6), 1);
+    for (const sx of [-14, 0, 14]) d = SD.smin(d, SD.smax(SD.ell(x, y, z, sx, c[1], c[2], 5 + (sx ? 0 : 1), oy + 4, oz + 2), -SD.ell(x, y, z, c[0], c[1] + 2, c[2], ox - 6, oy - 6, oz - 6), 1), 3);
+    d = SD.smin(d, SD.smax(SD.ell(x, y, z, 0, 170, 44, 56, 3.2, 40), -(z - 34), 2), 4);   /* 前帽檐 */
+    d = SD.smin(d, Math.hypot(Math.hypot(x/ox, (z - c[2])/oz)*Math.min(ox, oz) - Math.min(ox, oz) - 1, y - 170) - 2.6, 2);   /* 下沿一圈 */
+    return SD.smax(d, 168 - y, 1.5); }, [[-72, 160, -82], [72, 226, 90]], 1.9, 'hat'), P(0xf2c116, 0.32, {clearcoat:0.6, clearcoatRoughness:0.25}), HD);
   /* 照常见款（霍尼韦尔 S200A 一类）：一片式透明包覆镜片、上沿蓝色眉框、可伸缩镜腿（前段蓝、后段黑，拉出来调长短） */
   const GG = new THREE.Group(); g.add(GG); o.GG = GG;
   const blue = P(0x1f4fa8, 0.4, {clearcoat:0.5}), blk = P(0x1d1f23, 0.6);
-  const lens = new THREE.MeshPhysicalMaterial({color:0xeef6ff, roughness:0.05, transmission:0, transparent:true, opacity:0.35, clearcoat:1, side:THREE.DoubleSide, depthWrite:false});
+  const lens = new THREE.MeshPhysicalMaterial({color:0xcfe3f5, roughness:0.04, transmission:0, transparent:true, opacity:0.55, clearcoat:1, side:THREE.DoubleSide, depthWrite:false});
   mesh(new THREE.CylinderGeometry(68, 66, 40, 40, 1, true, -0.78, 1.56), lens, GG).position.y = -4;
   { const bw = new THREE.Group(); bw.rotation.y = -(Math.PI/2 - 0.8); GG.add(bw);
     const b = mesh(new THREE.TorusGeometry(69, 3.6, 8, 40, 1.6), blue, bw); b.rotation.x = Math.PI/2; b.position.y = 16; }
-  mesh(new RoundedBoxGeometry(14, 10, 8, 2, 3), P(0x9aa3ad, 0.5), GG).position.set(0, -14, 64);   /* 鼻托 */
+  mesh(new RoundedBoxGeometry(12, 9, 7, 2, 3), new THREE.MeshPhysicalMaterial({color:0xdde6ee, roughness:0.3, transparent:true, opacity:0.7}), GG).position.set(0, -3, 61);   /* 鼻托（透明软胶） */
   o.tmp = [];
   for (const sx of [-1, 1]){ const t = new THREE.Group(); t.position.set(sx*50, 13, 46); GG.add(t);
     mesh(new THREE.BoxGeometry(5, 9, 62), blue, t).position.z = -31;                           /* 前段（蓝） */
     const r = mesh(new RoundedBoxGeometry(4, 8, 56, 2, 2), blk, t); o.tmp.push(r);             /* 后段（黑，能拉出） */
     for (let k = 0; k < 4; k++) mesh(new THREE.BoxGeometry(5.4, 1.2, 2), P(0x6a7380, 0.4), t).position.set(0, 4.6, -48 + k*6);   /* 调节卡位 */
     t.rotation.y = sx * 0.06; }
-  label('合格证 · 有效期至 2027.06', 46, 8, GG, [-30, 6, 50], {fs:4.5, bg:'#fff6e6'});
+  { const l = label('合格证 · 有效期至 2027.06', 38, 6, GG, [-53.2, 13, 18], {fs:3.8, bg:'#fff6e6'}); l.rotation.y = -Math.PI/2 - 0.06; }   /* 印在左镜腿外侧 */
   pickable(hitBox(120, 50, 60, 'gg:gg', GG, [0, 0, 50]), 'gg:gg');
   for (const x of [-66, 66]) hitBox(36, 70, 130, 'gg:strap', HD, [x, 150, -10]);              /* tag 沿用 strap，现在是镜腿 */
   o.st0 = () => ({on:false, tight:false, crooked:true});
   const setLen = L => o.tmp.forEach(r => r.position.z = -62 - L/2 + 28);                       /* L：后段露出多长 */
   o.sync = () => { const s = ST;
-    if (s.on){ GG.position.copy(HD.localToWorld(new THREE.Vector3(0, s.tight ? 146 : 140, s.tight ? 2 : 6))); GG.rotation.set(s.tight ? 0 : 0.08, 0, s.tight ? 0 : 0.14); setLen(s.tight ? 20 : 52); }
+    if (s.on){ GG.position.copy(HD.localToWorld(new THREE.Vector3(0, s.tight ? 140 : 134, s.tight ? 2 : 6))); GG.rotation.set(s.tight ? 0 : 0.08, 0, s.tight ? 0 : 0.14); setLen(s.tight ? 20 : 52); }
     else { GG.position.set(-150, 22, 40); GG.rotation.set(0, 0.55, 0); setLen(52); } };
   o.tap = t => { const s = ST;
     if (t === 'gg:gg' && s.on && !s.tight) t = 'gg:strap';
@@ -391,27 +493,59 @@ function makeGlove(mat){
 }
 /* —— 绝缘垫：配电柜前地面；先清掉地上的尖锐硬物，再把卷着的垫子铺开 —— */
 { const g = grp(), o = PRO.mat = {g};
-  const CAB = mesh(new RoundedBoxGeometry(600, 700, 300, 3, 6), P(0xc9cdd2, 0.55), g); CAB.position.set(0, 350, -330);
-  label('低压配电柜', 140, 30, g, [0, 640, -175], {fs:16, bg:'#c9cdd2'});
-  for (const x of [-150, 150]){ const d = mesh(new THREE.BoxGeometry(280, 560, 4), P(0xbfc4ca, 0.5), g); d.position.set(x, 330, -178); }
-  o.bolt = new THREE.Group(); g.add(o.bolt); o.bolt.position.set(140, 4, -60);
-  mesh(new THREE.CylinderGeometry(4, 4, 34, 10), M.steel, o.bolt).rotation.z = Math.PI/2; mesh(new THREE.CylinderGeometry(8, 8, 6, 6), M.steel, o.bolt).rotation.z = Math.PI/2; o.bolt.children[1].position.x = -18;
+  /* GGD 低压配电柜（800 宽 × 2200 高 × 600 深，RAL7035 浅灰）：上门仪表 + 指示灯、中门断路器手柄窗、下门百叶；门缝、把手、底座、柜顶铭牌。
+     柜子上半截不参与取景（noFit），镜头只框住柜子下部 + 地面 */
+  const CB = new THREE.Group(); CB.position.set(0, 0, -760); g.add(CB);
+  const gray = P(0xb9bbb5, 0.55, {clearcoat:0.15}), dark = P(0x2a2c30, 0.6), seam = P(0x7c8086, 0.7);
+  const nf = m => { m.userData.noFit = true; return m; };
+  nf(mesh(new THREE.BoxGeometry(800, 2100, 600), gray, CB)).position.set(0, 1150, 0);
+  mesh(new THREE.BoxGeometry(810, 100, 610), dark, CB).position.set(0, 50, 0);                           /* 底座 */
+  const front = 300.5;
+  const door = (y0, y1, x0 = -385, x1 = 385) => { nf(mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, 6), gray, CB)).position.set((x0 + x1)/2, (y0 + y1)/2, front + 3);
+    for (const [w, h, x, y] of [[x1 - x0 + 4, 3, (x0 + x1)/2, y1 + 1.5], [x1 - x0 + 4, 3, (x0 + x1)/2, y0 - 1.5], [3, y1 - y0, x0 - 1.5, (y0 + y1)/2], [3, y1 - y0, x1 + 1.5, (y0 + y1)/2]])
+      nf(mesh(new THREE.BoxGeometry(w, h, 2), seam, CB)).position.set(x, y, front + 1); };
+  door(110, 1080); door(1090, 1500); door(1510, 2100);
+  for (const [y0, y1] of [[110, 1080], [1090, 1500], [1510, 2100]]){                                      /* 黑色旋转把手 + 锁芯 */
+    const h = new THREE.Group(); h.position.set(330, Math.min(y1 - 120, (y0 + y1)/2 + 40), front + 6); CB.add(h);
+    nf(mesh(new RoundedBoxGeometry(34, 120, 10, 2, 4), dark, h)); nf(mesh(new THREE.CylinderGeometry(9, 9, 14, 16), M.chrome, h)).rotation.x = Math.PI/2; h.children.at(-1).position.set(0, 40, 5); }
+  { const t = textTex((x, W, H) => { x.fillStyle = '#1d1f23'; x.fillRect(0, 0, W, H); for (let i = 0; i < 9; i++){ const g2 = x.createLinearGradient(0, i*H/9, 0, (i + 1)*H/9); g2.addColorStop(0, '#d2d3cd'); g2.addColorStop(0.55, '#9a9c97'); g2.addColorStop(1, '#2a2c30'); x.fillStyle = g2; x.fillRect(4, i*H/9 + 2, W - 8, H/9 - 6); } }, 60, 90, 4);
+    for (const y of [300, 780]) { const d = decal(t, 300, 200, CB); d.position.set(-120, y, front + 6.2); d.userData.noFit = y > 500; } }         /* 下门百叶通风窗 */
+  { const w = nf(mesh(new THREE.BoxGeometry(220, 160, 4), dark, CB)); w.position.set(-60, 1300, front + 6.5);                      /* 中门：断路器手柄窗 */
+    nf(mesh(new RoundedBoxGeometry(60, 90, 30, 2, 6), P(0x1a1a1a, 0.5), CB)).position.set(-60, 1300, front + 16);
+    const ttex = textTex((x, W, H) => { x.fillStyle = '#f2f2ef'; x.fillRect(0, 0, W, H); x.strokeStyle = '#222'; x.lineWidth = 2; x.strokeRect(4, 4, W - 8, H - 8);
+      x.fillStyle = '#111'; x.font = `700 9px ${FONT}`; x.textAlign = 'center'; x.fillText('A', W/2, H - 12); x.beginPath(); x.arc(W/2, H*0.75, W*0.38, Math.PI*1.2, Math.PI*1.8); x.stroke();
+      for (let k = 0; k <= 10; k++){ const a = Math.PI*1.2 + k*Math.PI*0.06; x.beginPath(); x.moveTo(W/2 + Math.cos(a)*W*0.38, H*0.75 + Math.sin(a)*W*0.38); x.lineTo(W/2 + Math.cos(a)*W*0.31, H*0.75 + Math.sin(a)*W*0.31); x.stroke(); }
+      x.strokeStyle = '#c0261e'; x.beginPath(); x.moveTo(W/2, H*0.75); x.lineTo(W/2 - 14, H*0.4); x.stroke(); }, 60, 60, 4);
+    for (const xx of [-260, -150, -40, 70]){ const d = decal(ttex, 96, 96, CB); d.position.set(xx, 1880, front + 6.2); d.userData.noFit = true; nf(mesh(new THREE.BoxGeometry(100, 100, 8), dark, CB)).position.set(xx, 1880, front + 3); }   /* 上门：三块电流表 + 电压表 */
+    [[0xd23a2e, -240], [0x2ea44f, -170], [0xe0b21f, -100]].forEach(([c, xx]) => { nf(mesh(new THREE.CylinderGeometry(14, 14, 16, 20), P(c, 0.3, {emissive:c, emissiveIntensity:0.25}), CB)).rotation.x = Math.PI/2; CB.children.at(-1).position.set(xx, 1700, front + 10); });
+    nf(mesh(new THREE.CylinderGeometry(24, 24, 18, 24), dark, CB)).rotation.x = Math.PI/2; CB.children.at(-1).position.set(60, 1700, front + 10); }   /* 转换开关 */
+  { const d = label('低压配电柜  GGD  AC 380V', 300, 40, CB, [0, 2150, front + 0.6], {fs:14, bg:'#e8e9e4'}); d.userData.noFit = true; }
+  label('⚡ 有电危险', 120, 40, CB, [-120, 960, front + 6.4], {fs:13, bg:'#f2c116'}).userData.noFit = true;
+  o.bolt = new THREE.Group(); g.add(o.bolt); o.bolt.position.set(180, 4, -180);
+  { const zn = P(0xc9ccd0, 0.35, {metalness:0.85}); mesh(new THREE.CylinderGeometry(6, 6, 60, 14), zn, o.bolt).rotation.z = Math.PI/2; o.bolt.children[0].position.y = 6;   /* M12×60 镀锌螺栓 */
+    const hd = mesh(new THREE.CylinderGeometry(10.5, 10.5, 8, 6), zn, o.bolt); hd.rotation.z = Math.PI/2; hd.position.set(-34, 10.5, 0);
+    for (let k = 0; k < 12; k++){ const th = mesh(new THREE.TorusGeometry(6, 0.7, 4, 14), zn, o.bolt); th.rotation.y = Math.PI/2; th.position.set(-2 + k*2.6, 6, 0); } }
   pickable(hitBox(80, 40, 80, 'mat:bolt', o.bolt, [0, 10, 0]), 'mat:bolt');
-  const ROLL = mesh(new THREE.CylinderGeometry(45, 45, 600, 32), M.grn, g); ROLL.rotation.z = Math.PI/2; ROLL.position.set(0, 45, 220); o.roll = ROLL;
-  label('绝缘垫 5mm · 10kV\n合格证 · 2026.06 检验', 120, 30, g, [0, 91, 220], {fs:10, fs2:7, bg:'#2f8f4e', fg:'#fff', flat:true});
-  pickable(hitBox(620, 100, 100, 'mat:roll', g, [0, 45, 220]), 'mat:roll');
-  const MAT = new THREE.Group(); g.add(MAT); o.MAT = MAT; MAT.position.set(0, 0, -40);
-  mesh(new THREE.BoxGeometry(600, 5, 300), M.grn, MAT).position.y = 2.5;
-  { const t = textTex((x, W, H) => { x.fillStyle = '#2f8f4e'; x.fillRect(0, 0, W, H); x.strokeStyle = '#3aa35c'; x.lineWidth = 2; for (let i = 6; i < W; i += 12){ x.beginPath(); x.moveTo(i, 0); x.lineTo(i, H); x.stroke(); }
-      x.fillStyle = '#e8f5ec'; x.font = `700 12px ${FONT}`; x.textAlign = 'center'; x.fillText('绝缘垫 5mm 10kV', W/2, H - 10); }, 300, 150, 4);
-    const d = decal(t, 600, 300, MAT); d.rotation.x = -Math.PI/2; d.position.y = 5.2; }
+  /* 绝缘垫：绿色橡胶，表面细条纹（凹凸贴图），1m 宽 × 5mm；卷着时端面画螺旋 */
+  const ribT = textTex((x, W, H) => { x.fillStyle = '#777'; x.fillRect(0, 0, W, H); for (let i = 0; i < W; i += 8){ x.fillStyle = '#fff'; x.fillRect(i, 0, 3, H); } }, 64, 8, 4); ribT.wrapS = ribT.wrapT = THREE.RepeatWrapping;
+  const RUBG = P(0x2c8a4a, 0.62, {bumpMap:ribT, bumpScale:1.2, sheen:0.2});
+  const endT = textTex((x, W, H) => { x.fillStyle = '#2c8a4a'; x.fillRect(0, 0, W, H); x.strokeStyle = '#1b5e31'; x.lineWidth = 1.4; x.beginPath(); for (let a = 0; a < Math.PI*2*14; a += 0.08){ const r = 6 + a*0.78; x.lineTo(W/2 + Math.cos(a)*r, H/2 + Math.sin(a)*r); } x.stroke(); }, 160, 160, 4);
+  const ROLL = new THREE.Group(); ROLL.position.set(0, 86, 420); g.add(ROLL); o.roll = ROLL;
+  { const rt = ribT.clone(); rt.repeat.set(1, 30); rt.needsUpdate = true; const c = mesh(new THREE.CylinderGeometry(86, 86, 1000, 48, 1, true), P(0x2c8a4a, 0.62, {bumpMap:rt, bumpScale:1.2}), ROLL); c.rotation.z = Math.PI/2;
+    for (const sx of [-1, 1]){ const e = mesh(new THREE.CircleGeometry(86, 48), new THREE.MeshStandardMaterial({map:endT, roughness:0.7}), ROLL); e.position.x = sx*500; e.rotation.y = sx*Math.PI/2; }
+    const tail = mesh(new THREE.BoxGeometry(1000, 5, 160), RUBG, ROLL); tail.position.set(0, -83.5, 80); }   /* 卷头搭在地上 */
+  label('绝缘垫 5mm · 10kV\n合格证 · 2026.06 检验', 130, 34, ROLL, [-300, 0, 87], {fs:10, fs2:7, bg:'#ffffff'});
+  pickable(hitBox(1040, 190, 260, 'mat:roll', ROLL, [0, 0, 30]), 'mat:roll');
+  const MAT = new THREE.Group(); g.add(MAT); o.MAT = MAT; MAT.position.set(0, 0, -50);
+  { const rt = ribT.clone(); rt.repeat.set(16, 1); rt.needsUpdate = true; mesh(new RoundedBoxGeometry(1000, 5, 800, 1, 2), P(0x2c8a4a, 0.62, {bumpMap:rt, bumpScale:1.2}), MAT).position.y = 2.5; }
+  label('绝缘垫 5mm 10kV', 140, 22, MAT, [-330, 5.4, 360], {fs:11, bg:'#2c8a4a', fg:'#e8f5ec', flat:true});
   o.st0 = () => ({boltOff:false, laid:false, early:false});
   o.sync = () => { const s = ST; o.bolt.visible = !s.boltOff; ROLL.visible = !s.laid; MAT.visible = s.laid; o.bolt.position.y = s.laid && !s.boltOff ? 9 : 4; };
   o.tap = t => { const s = ST;
     if (t === 'mat:bolt'){ if (s.boltOff) return; s.boltOff = true; tick(); netEv('清掉地上的螺栓（尖锐硬物）'); toast('地上的螺栓捡掉了：铺垫的地面要平整、没有尖锐硬物 ✓', true); return; }
     if (t === 'mat:roll'){ if (s.laid) return; if (!s.boltOff){ s.early = true; issue('use', '地上有尖锐硬物（螺栓）没清就铺了绝缘垫'); } s.laid = true; tick(); netEv('铺开绝缘垫');
       toast(s.early ? '垫子下面压着螺栓：铺之前地面要清干净' : '铺好了：平整、不卷边，人站在垫上操作 ✓', !s.early); } };
-  o.hlp = {bolt:() => o.bolt.localToWorld(new THREE.Vector3(0, 10, 0)), roll:() => ROLL.position.clone().add(new THREE.Vector3(0, 50, 0))};
+  o.hlp = {bolt:() => o.bolt.localToWorld(new THREE.Vector3(0, 10, 0)), roll:() => ROLL.position.clone().add(new THREE.Vector3(0, 80, 40))};
   o.steps = N => { const s = ST;
     if (!s.boltOff && !s.laid) return {n:3, N, t:'铺之前看地面：有<b>螺栓</b>（尖锐硬物），点它清掉', hl:['bolt']};
     if (!s.laid) return {n:4, N, t:'<b>点卷着的绝缘垫</b>，铺到配电柜前面', hl:['roll']};
@@ -526,33 +660,45 @@ function makeGlove(mat){
 /* —— 绝缘梯（人字梯）：合着立在地上；点梯子打开，点限位拉带拉紧 —— */
 { const g = grp(), o = PRO.ladder = {g};
   /* 照常见玻璃钢绝缘人字梯：黄色梯框 + 黄色扁踏板（面上防滑纹）、黑色顶帽、黑色防滑脚套、中间红色限位拉带 */
-  const rail = P(0xf3c614, 0.42, {clearcoat:0.35}), rung = P(0xe8bb10, 0.5, {bumpMap:noise, bumpScale:0.3}), foot = P(0x1b1b1d, 0.8);
+  const rail = P(0xf3c614, 0.42, {clearcoat:0.35}), foot = P(0x1b1b1d, 0.85), alu = P(0xc6cacf, 0.35, {metalness:0.85});
+  const stT = textTex((x, W, H) => { x.fillStyle = '#888'; x.fillRect(0, 0, W, H); for (let i = 2; i < H; i += 6){ x.fillStyle = '#fff'; x.fillRect(0, i, W, 2.4); } }, 8, 64, 4);
+  const stepM = P(0xe7b80f, 0.55, {bumpMap:stT, bumpScale:1.4});
+  const HL = 1150, WL = 400;                                                                  /* 梯高、梯宽（mm） */
   const LD = new THREE.Group(); g.add(LD); LD.position.set(0, 0, -40); LD.rotation.y = -0.95;   /* 斜着摆，看得出张开和拉带 */
   function leg(rungs){ const l = new THREE.Group();
-    for (const x of [-170, 170]){ const r = mesh(new THREE.BoxGeometry(22, 760, 50), rail, l); r.position.set(x*0.5 + (x < 0 ? -10 : 10)*0, 380, 0); r.position.x = x/2*(1 + 0) ; }
-    l.children.forEach((r, i) => r.position.x = i ? 95 : -95);
-    if (rungs) for (let i = 0; i < 4; i++){ const s = mesh(new THREE.BoxGeometry(190, 14, 60), rung, l); s.position.set(0, 150 + i*170, 0); }
-    for (const x of [-95, 95]){ const f = mesh(new THREE.BoxGeometry(34, 30, 64), foot, l); f.position.set(x, 15, 0); }
+    for (const sx of [-1, 1]){ const r = new THREE.Group(); r.position.x = sx*WL/2; l.add(r);     /* C 型梯框：腹板在外、两道翼缘朝里 */
+      mesh(new THREE.BoxGeometry(6, HL, 70), rail, r).position.y = HL/2;
+      for (const sz of [-1, 1]) mesh(new THREE.BoxGeometry(26, HL, 5), rail, r).position.set(-sx*13, HL/2, sz*32.5);
+      const f = mesh(new RoundedBoxGeometry(40, 46, 82, 2, 6), foot, r); f.position.set(-sx*10, 23, 0);   /* 防滑脚套 */
+      for (let k = 0; k < 5; k++) mesh(new THREE.BoxGeometry(42, 2, 6), P(0x0e0e0f, 0.9), r).position.set(-sx*10, 1, -32 + k*16); }
+    if (rungs) for (let i = 0; i < 4; i++){ const y = 250 + i*250;
+      mesh(new THREE.BoxGeometry(WL - 14, 14, 86), stepM, l).position.y = y;
+      for (const sx of [-1, 1]){ mesh(new THREE.BoxGeometry(4, 50, 76), alu, l).position.set(sx*(WL/2 - 9), y - 10, 0);   /* 铝支架 + 铆钉 */
+        for (const rz of [-24, 24]) mesh(new THREE.CylinderGeometry(4, 4, 4, 10), alu, l).position.set(sx*(WL/2 + 4), y - 10, rz) && l.children.at(-1).rotation.set(0, 0, Math.PI/2); } }
+    else for (const y of [380, 760]) mesh(new THREE.BoxGeometry(WL - 14, 30, 8), rail, l).position.set(0, y, 0);   /* 后腿横撑 */
     return l; }
   const front = leg(true), back = leg(false); LD.add(front, back);
-  const piv = new THREE.Group(); piv.position.y = 760; LD.add(piv);
-  front.position.y = -760; back.position.y = -760; piv.add(front); piv.add(back);
-  mesh(new RoundedBoxGeometry(236, 44, 124, 3, 8), foot, LD).position.y = 772;   /* 黑色顶帽 */
-  label('⚠ 警告 · 使用说明 · 合格证', 120, 50, front, [0, 520, 26], {fs:8, bg:'#fff6e6', bd:'#c8241e'});
-  o.strap = mesh(new THREE.BoxGeometry(6, 4, 1), P(0xc8231c, 0.7), LD);
+  const piv = new THREE.Group(); piv.position.y = HL; LD.add(piv);
+  front.position.y = -HL; back.position.y = -HL; piv.add(front); piv.add(back);
+  mesh(new RoundedBoxGeometry(WL + 50, 110, 170, 3, 12), foot, LD).position.y = HL - 6;      /* 黑色顶帽（往下包住梯框顶端） */
+  mesh(new RoundedBoxGeometry(WL - 80, 14, 80, 2, 5), P(0x0b0b0c, 0.9), LD).position.y = HL + 46;   /* 顶帽工具槽 */
+  label('⚠ 警告 · 使用说明 · 合格证', 150, 64, front, [0, 830, 40], {fs:9, bg:'#fff6e6', bd:'#c8241e'});
+  const STRAP = P(0xc8231c, 0.75), YS = 560;
+  o.strapG = new THREE.Group(); LD.add(o.strapG);
   o.front = front; o.back = back; o.piv = piv;
-  pickable(hitBox(260, 780, 120, 'ld:ladder', LD, [0, 390, 0]), 'ld:ladder');
-  pickable(hitBox(220, 70, 340, 'ld:strap', LD, [0, 300, -90]), 'ld:strap');
+  pickable(hitBox(WL + 80, HL + 60, 200, 'ld:ladder', LD, [0, HL/2, 0]), 'ld:ladder');
+  pickable(hitBox(WL + 80, 140, 520, 'ld:strap', LD, [0, YS - 40, 0]), 'ld:strap');
   o.st0 = () => ({open:false, strap:false});
-  o.sync = () => { const s = ST, a = s.open ? 0.3 : 0.02; front.rotation.x = a; back.rotation.x = -a;
-    const fz = Math.sin(a)*460, sy = 760 - Math.cos(a)*460, sag = s.strap ? 0 : 50;
-    o.strap.visible = s.open; o.strap.scale.set(1, 1, Math.max(1, fz*2)); o.strap.position.set(-95, sy - sag/2, 0);
-    o.strap2 = o.strap2 || (() => { const m = o.strap.clone(); LD.add(m); return m; })(); o.strap2.visible = s.open; o.strap2.scale.copy(o.strap.scale); o.strap2.position.set(95, sy - sag/2, 0); };
+  o.sync = () => { const s = ST, a = s.open ? 0.27 : 0.015; front.rotation.x = a; back.rotation.x = -a;
+    o.strapG.clear(); if (!s.open) return;
+    const dy = (YS - HL)*Math.cos(a) + HL, dz = (YS - HL)*Math.sin(a), sag = s.strap ? 0 : 120;      /* 限位拉带：没拉紧往下垂 */
+    for (const sx of [-1, 1]){ const x = sx*(WL/2 - 20), c = new THREE.CatmullRomCurve3([new THREE.Vector3(x, dy, dz), new THREE.Vector3(x, dy - sag*0.75, dz*0.5), new THREE.Vector3(x, dy - sag, 0), new THREE.Vector3(x, dy - sag*0.75, -dz*0.5), new THREE.Vector3(x, dy, -dz)]);
+      const t = mesh(new THREE.TubeGeometry(c, 30, 7, 8), STRAP, o.strapG); t.scale.x = 0.3; t.position.x = x*0.7; } };   /* 织带：压扁的管子 */
   o.tap = t => { const s = ST;
     if (t === 'ld:ladder' && s.open && !s.strap) t = 'ld:strap';
     if (t === 'ld:ladder'){ if (s.open) return toast(s.strap ? '已经打开、拉带拉紧了' : '打开了：两侧<b>限位拉带</b>要拉紧（点拉带）', !!s.strap); s.open = true; tick(); netEv('打开人字梯'); if (mode === 'prac') toast('打开了。点两腿之间的<b>限位拉带</b>拉紧', true); return; }
     if (t === 'ld:strap'){ if (!s.open) return warn('先把梯子打开'); if (s.strap) return; s.strap = true; tick(); netEv('限位拉带拉紧 ✓'); toast('限位拉带拉紧：梯子张开到位、四脚着地、不会再张开 ✓', true); } };
-  o.hlp = {ladder:() => LD.localToWorld(new THREE.Vector3(0, 450, 60)), strap:() => LD.localToWorld(new THREE.Vector3(0, 300, -60))};
+  o.hlp = {ladder:() => LD.localToWorld(new THREE.Vector3(0, 700, -60)), strap:() => LD.localToWorld(new THREE.Vector3(WL/2 - 20, YS - 60, 0))};
   o.steps = N => { const s = ST;
     if (!s.open) return {n:3, N, t:'<b>点梯子打开</b>', hl:['ladder']};
     if (!s.strap) return {n:4, N, t:'点两腿之间的<b>限位拉带</b>拉紧', hl:['strap']};
@@ -568,7 +714,7 @@ TASKS.board = {name:'登高板', set:'K11-01', full:5, view:{t:[0, 600, 0], el:8
 if (new URLSearchParams(location.search).get('task') === 'board') TASK = 'board';
 { const g = grp(), o = PRO.board = {g};
   const PR = 110, PX = 0, PZ = -80;
-  const pole = mesh(new THREE.CylinderGeometry(PR - 12, PR, 1700, 40), P(0xb9b6ae, 0.85, {bumpMap:noise, bumpScale:0.05}), g); pole.position.set(PX, 850, PZ);
+  const pole = mesh(new THREE.CylinderGeometry(PR - 12, PR, 1700, 40), P(0xb9b6ae, 0.85, {bumpMap:noise, bumpScale:0.05}), g); pole.position.set(PX, 850, PZ); pole.userData.noFit = true;   /* 电杆太高，取景只框刻度尺以下 */
   /* 杆上刻度尺：0~100cm */
   { const t = textTex((x, W, H) => { x.fillStyle = '#fbfbf8'; x.fillRect(0, 0, W, H); x.fillStyle = '#c8241e'; x.fillRect(0, H - 300*H/1000, W, 100*H/1000);   /* 20~30cm 标红 */
       x.fillStyle = '#1f2328'; x.textAlign = 'left'; x.textBaseline = 'middle';
@@ -598,8 +744,23 @@ if (new URLSearchParams(location.search).get('task') === 'board') TASK = 'board'
   pickable(hitBox(120, 120, 120, 'bd:hook', HK, [0, 0, 0]), 'bd:hook');
   /* 双脚（绝缘鞋） */
   const FEET = new THREE.Group(); g.add(FEET); o.FEET = FEET;
-  for (const s of [-1, 1]){ const f = mesh(new RoundedBoxGeometry(110, 60, 270, 3, 18), P(0x2a2c30, 0.6), FEET); f.position.set(s*90, 30, 0);
-    const l = mesh(new THREE.CylinderGeometry(48, 52, 400, 20), M.blue, FEET); l.position.set(s*90, 260, -50); }
+  /* 双脚：劳保鞋（黑皮面 + 橡胶底 + 鞋带区）+ 藏青工装裤腿（裤脚几道褶），距离场造型，一只算好左右共用 */
+  { const shoe = sdfGeo((x, y, z) => {
+      let d = SD.ell(x, y, z, 0, 36, 70, 50, 32, 66);                                   /* 鞋头 */
+      d = SD.smin(d, SD.ell(x, y, z, 0, 50, -70, 46, 50, 56), 30);                       /* 鞋跟、后帮 */
+      d = SD.smin(d, SD.cone(x, y, z, [0, 70, -40], [0, 128, -52], 47, 44), 24);        /* 鞋帮到脚踝 */
+      d = SD.smin(d, SD.ell(x, y, z, 0, 72, 20, 30, 20, 50), 16);                        /* 鞋舌、鞋带区 */
+      return SD.smax(d, 14 - y, 2); }, [[-60, 10, -135], [60, 140, 145]], 2.6, 'shoe');
+    const sole = sdfGeo((x, y, z) => SD.smax(SD.smin(SD.ell(x, y, z, 0, 8, 72, 55, 30, 72), SD.ell(x, y, z, 0, 8, -76, 50, 30, 62), 40), Math.abs(y - 8) - 8, 1.5), [[-60, -2, -142], [60, 18, 148]], 2.4, 'sole');
+    const pants = sdfGeo((x, y, z) => { const tor = (cy, R, r, t) => Math.hypot(Math.hypot(x, z + 55) - R, y - cy - x*t) - r;
+      let d = SD.cone(x, y, z, [0, 112, -55], [0, 520, -85], 54, 64);
+      d = SD.smin(d, tor(130, 55, 4.5, 0.15), 10); d = SD.smin(d, tor(165, 56, 3.5, -0.2), 10); d = SD.smin(d, tor(205, 57, 2.6, 0.1), 9);
+      return SD.smax(d, 112 - y, 2); }, [[-72, 104, -154], [72, 525, 10]], 3, 'pants');
+    const leather = P(0x1d1b19, 0.42, {clearcoat:0.5, clearcoatRoughness:0.35, bumpMap:noise, bumpScale:0.15}), rub = P(0x2b2b2b, 0.85);
+    const twill = P(0x2b3c5e, 0.93, {sheen:0.6, sheenColor:new THREE.Color(0x6d82a8), bumpMap:noise, bumpScale:0.5});
+    for (const sx of [-1, 1]){ const f = new THREE.Group(); f.position.x = sx*95; f.rotation.y = -sx*0.08; FEET.add(f);
+      mesh(shoe, leather, f); mesh(sole, rub, f); mesh(pants, twill, f);
+      for (let k = 0; k < 4; k++) mesh(new THREE.BoxGeometry(44, 3, 4), P(0x8a7a5a, 0.7), f).position.set(0, 80 - k*5, 40 - k*17).rotation && f.children.at(-1).rotation.set(-0.45, 0, 0);   /* 鞋带 */ } }
   o.st0 = () => ({hung:false, h:600, hookUp:false, stepped:false, tried:null});
   function tube(pts, r){ ropeG.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, r, 8), rope)); }
   o.sync = () => { const s = ST; ropeG.clear();
@@ -641,7 +802,7 @@ if (new URLSearchParams(location.search).get('task') === 'board') TASK = 'board'
 let dirty = true, ST = {}, mode = null, F, iss = [];
 const TBV = {live:true};                                                      /* 验电笔：插座带不带电（考官可设） */
 function newDut(kind){ TBV.live = kind ? kind === 'live' : Math.random() < 0.6; }
-function showTask(){ for (const [k, o] of Object.entries(PRO)) o.g.visible = k === TASK; $('ttl').textContent = (NET.role === 'exam' ? '考官 · ' : '') + TK().name; }
+function showTask(){ ensureLazy(TASK); for (const [k, o] of Object.entries(PRO)) o.g.visible = k === TASK; $('ttl').textContent = (NET.role === 'exam' ? '考官 · ' : '') + TK().name; }
 function reset(){
   F = {chk:false, chkMiss:[], use:false, rec:null, doneRep:false, back:false, over:false, stop:null};
   iss = []; ST = PRO[TASK].st0(); newDut(); showTask(); PRO[TASK].sync();
@@ -655,7 +816,7 @@ $('btnSnd').onclick = () => { snd = !snd; $('btnSnd').textContent = snd ? '🔊'
 function speak(t){ return new Promise(res => { const done = () => res(); const tm = setTimeout(done, 1200 + t.length*230); if (!snd || !window.speechSynthesis) return;
   speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/……$/, '')); u.lang = 'zh-CN'; u.rate = 1.1; u.onend = () => { clearTimeout(tm); setTimeout(done, 250); }; speechSynthesis.speak(u); }); }
 let actx = null;
-function tick(){ dirty = true; if (PRO[TASK]) PRO[TASK].sync(); if (navigator.vibrate) navigator.vibrate(12); if (!snd) return;
+function tick(){ dirty = true; if (PRO[TASK]) PRO[TASK].sync(); if (typeof autoRefit === 'function') autoRefit(); if (navigator.vibrate) navigator.vibrate(12); if (!snd) return;
   try { actx = actx || new AudioContext(); const o = actx.createOscillator(), g = actx.createGain(); o.type = 'square'; o.frequency.value = 1900; g.gain.setValueAtTime(0.06, actx.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.03); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.035); } catch(e){} }
 const REPS = [{id:'done', t:'操作完毕'}];
 function report(id){ if (id === 'done'){ F.doneRep = true; speak('操作完毕'); if (mode === 'prac') toast('说了「操作完毕」。点「交卷」看结果', true); } }
@@ -706,13 +867,31 @@ function stepTxt(){ return PRO[TASK].stepTxt.concat(['（注：考场实物没�
 cam.far = 20000; cam.updateProjectionMatrix();   /* 竖屏看大场景（接地线、登高板）相机会退得很远 */
 /* ============ 视角 ============ */
 let camT = null;
+/* 自动取景：按这一样当前可见的模型算包围盒，同时卡宽和高，塞满顶栏与底栏之间的空白（他要「默认这么大、空间利用率拉满」） */
+function fitBox(){ const b = new THREE.Box3(), t = new THREE.Box3(), root = PRO[TASK].g; root.updateWorldMatrix(true, true);
+  root.traverse(o => { if (!o.isMesh || o.material === M.hit || o.userData.noFit || !o.geometry.attributes.position) return; for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); t.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld); b.union(t); });
+  return b; }
 function camFor(name){
-  const v = name === 'bench' ? TK().view : name === 'near' ? {...TK().view, w:TK().view.w*0.6} : {...TK().view, el:50, w:TK().view.w*1.3};
-  const T = new THREE.Vector3(...v.t), vf = cam.fov*Math.PI/180, hf = 2*Math.atan(Math.tan(vf/2)*cam.aspect);
-  const d = Math.max(v.w/2/Math.tan(hf/2), v.w*0.75/2/Math.tan(vf/2)) * 1.08, el = v.el*Math.PI/180;
-  return [T.clone().add(new THREE.Vector3(0, Math.sin(el), Math.cos(el)).multiplyScalar(d)), T];
+  const v = TK().view, mult = name === 'near' ? 0.6 : name === 'far' ? 1.3 : 1, el = (name === 'far' ? 50 : v.el)*Math.PI/180;
+  const vf = cam.fov*Math.PI/180, hf = 2*Math.atan(Math.tan(vf/2)*cam.aspect), b = fitBox();
+  const up = new THREE.Vector3(0, Math.cos(el), -Math.sin(el)), dir = new THREE.Vector3(0, Math.sin(el), Math.cos(el));
+  if (b.isEmpty()){ const T = new THREE.Vector3(...v.t), d = v.w*mult/2/Math.tan(hf/2)*1.08; return [T.clone().addScaledVector(dir, d), T]; }
+  const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), H = innerHeight;
+  const top = (document.getElementById('top')?.getBoundingClientRect().bottom || 50) + 34, pr = document.getElementById('panel')?.getBoundingClientRect(), bot = Math.min(pr && pr.height > 20 ? pr.top : H, H - 230) - 6;   /* 底栏提示字会变多，至少按 230px 让开 */
+  const frac = Math.max(0.3, (bot - top)/H), offPx = H/2 - (top + bot)/2;
+  const pw = s.x, ph = s.y*Math.cos(el) + s.z*Math.sin(el);
+  const d = (Math.max(pw/2/Math.tan(hf/2), ph/2/(Math.tan(vf/2)*frac))*1.06 + s.z*Math.cos(el)*0.5) * mult;
+  const T = c.clone().addScaledVector(up, -offPx*2*d*Math.tan(vf/2)/H);
+  return [T.clone().addScaledVector(dir, d), T];
 }
-function view(name, dur=0.7){ const [p, T] = camFor(name); camT = {p0:cam.position.clone(), t0:ctl.target.clone(), p, t:T, k:0, d:dur}; }
+let lastFit = null;
+function view(name, dur=0.7){ const [p, T] = camFor(name); camT = {p0:cam.position.clone(), t0:ctl.target.clone(), p, t:T, k:0, d:dur};
+  const fb = fitBox(); lastFit = name === 'bench' ? {p:p.clone(), sz:fb.getSize(new THREE.Vector3()).length(), c:fb.getCenter(new THREE.Vector3())} : null; }
+/* 状态一变模型大小差两成以上（手套戴上、梯子打开…），而且他没自己转过视角 → 重新取景 */
+function autoRefit(){ if (!lastFit || camT) return; if (cam.position.distanceTo(lastFit.p) > 3) return;
+  const fb = fitBox(), sz = fb.getSize(new THREE.Vector3()).length(), mv = fb.getCenter(new THREE.Vector3()).distanceTo(lastFit.c);
+  if (Math.abs(sz/lastFit.sz - 1) > 0.2 || mv > lastFit.sz*0.15) view('bench', 0.6); }
 /* ============ 光圈（练习：下一步点哪） ============ */
 function ringSprite(){ const t = textTex((g, w, h) => { g.strokeStyle = '#f0a83a'; g.lineWidth = 5; g.beginPath(); g.arc(w/2, h/2, w/2 - 6, 0, Math.PI*2); g.stroke();
   g.strokeStyle = '#ffffffaa'; g.lineWidth = 1.5; g.beginPath(); g.arc(w/2, h/2, w/2 - 11, 0, Math.PI*2); g.stroke(); }, 64, 64, 4);
@@ -779,7 +958,7 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 function resize(){ R.setSize(innerWidth, innerHeight, false); cam.fov = 34; const sh = 70;   /* 画面中心往上挪，让开底部面板 */
-  cam.aspect = innerWidth/(innerHeight + sh*2); cam.setViewOffset(innerWidth, innerHeight + sh*2, 0, sh*2, innerWidth, innerHeight); cam.updateProjectionMatrix(); }
+  cam.aspect = innerWidth/innerHeight; cam.clearViewOffset(); cam.updateProjectionMatrix(); }   /* 让开顶栏/底栏交给 camFor 自动取景 */
 
 
 /* ============ 联机：考生 ↔ 考官（经 EMQX 免费公共 MQTT 服务器中转；只传操作和状态，不传画面） ============ */
@@ -1070,7 +1249,7 @@ if (DRAW){ const it = SETS[DRAW.set][DRAW.i];
     setTimeout(() => location.href = drawUrl(s, 0, 'exam'), 900); }); }
 window.__dbgHits = (cx, cy) => { ndc.set(cx/innerWidth*2 - 1, -cy/innerHeight*2 + 1); ray.setFromCamera(ndc, cam); return ray.intersectObjects(picks, false).slice(0, 4).map(h => h.object.userData.tag + ':' + shown(h.object) + ':' + Math.round(h.distance)); };
 window.__G = () => ({G:G ? Object.keys(G) : null, PT:[...PTS.keys()], en:ctl.enabled, cam:cam.position.toArray().map(Math.round), tgt:ctl.target.toArray().map(Math.round)});
-window.__T = {TASK:() => TASK, chk:() => TK().chk, ST:() => ST, F:() => F, PRO, TBV, sayText, finish, begin, nextStep, iss:() => iss, view, toScreen, newDut, allItems, hitTag:(x, y) => hitAt(x, y)?.object.userData.tag, setTask:t => { TASK = t; reset(); }};
+window.__T = {fit:() => { const b = fitBox(); return [b.min.toArray().map(Math.round), b.max.toArray().map(Math.round), camFor('bench').map(v => v.toArray().map(Math.round)), innerHeight]; }, TASK:() => TASK, chk:() => TK().chk, ST:() => ST, F:() => F, PRO, TBV, sayText, finish, begin, nextStep, iss:() => iss, view, toScreen, newDut, allItems, hitTag:(x, y) => hitAt(x, y)?.object.userData.tag, setTask:t => { TASK = t; reset(); }};
 </script>
 </body>
 </html>
