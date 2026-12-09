@@ -91,6 +91,7 @@ button.on{background:var(--blue);border-color:var(--blue);color:#fff}
 .pin button{position:absolute;right:-8px;top:-8px;width:26px;height:26px;padding:0;border-radius:50%;font-size:14px;line-height:1;background:#fff}
 #hand{position:fixed;z-index:3;border:2px solid #fff;border-radius:10px;outline:1px solid rgba(0,0,0,.25);box-shadow:0 4px 16px rgba(0,0,0,.3);touch-action:none;-webkit-user-select:none;user-select:none}
 #hand[hidden]{display:none}
+#hand .hsz{position:absolute;right:6px;top:6px;z-index:1;padding:4px 10px;font-size:14px;border-radius:8px;background:rgba(255,255,255,.92);border:1px solid rgba(0,0,0,.2)}
 #detail{position:fixed;left:6px;right:6px;z-index:4;background:transparent;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.2);display:flex;flex-direction:column;overflow:hidden}
 #detail[hidden]{display:none}
 #detail .dhd{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #eee;background:#fff}
@@ -148,7 +149,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{
 <script type="module">
 import * as THREE from 'three';
 /* 12-04 他要能看出是哪个版本：改完一版就把这里 +1，跟 k3-3d.html 链接的 ?v= 一起改 */
-const VER = 'v4 · 12-08';
+const VER = 'v5 · 12-10';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -1154,20 +1155,34 @@ function hpad(w, h, d, key, x, y, z, par){ return hpick(box(w, h, d, HIDE, x, y,
 const HI = {};
 { let g = grp(0, 0, 0, HS); HI.vc = mkVC(g); hpad(8.6, 9, 1.5, 'vc-dial', VC_DIAL.x, VC_DIAL.y+0.3, 4.4, g);
   Object.keys(VC_JACK).forEach(function(k){ hpad(1.5, 1.5, 3, 'vc-j-'+k, VC_JACK[k][0], VC_JACK[k][1], 4.5, g); });
-  { const pr = grp(0, -13.5, 3, g); [[-2.2, 0xc8202a, 0.5], [2.2, 0x18191b, -0.5]].forEach(function(q){ const pb = grp(q[0], 0, 0, pr); pb.rotation.z = q[2]; cyl(0.45, 6, M(q[1], {roughness:0.45}), 0, -3, 0, pb, 12); cyl(0.15, 2, STEEL, 0, 0.9, 0, pb, 8); });
-    hpad(9, 8, 3, 'vc-short', 0, -15, 3, g); }
-  g.visible = false; HI.vc.cam = {p:[0, -3, 52], t:[0, -3, 0]};
+  { const pr = HAND.vcPr = grp(0, -13.5, 3, g); [[-2.2, 0xc8202a, 0.5], [2.2, 0x18191b, -0.5]].forEach(function(q){ const pb = grp(q[0], 0, 0, pr); pb.rotation.z = q[2]; cyl(0.45, 6, M(q[1], {roughness:0.45}), 0, -3, 0, pb, 12); cyl(0.15, 2, STEEL, 0, 0.9, 0, pb, 8); });
+    HAND.vcPad = hpad(9, 8, 3, 'vc-short', 0, -15, 3, g); }
+  g.visible = false; HI.vc.cam = {p:[0, -3, 52], t:[0, -3, 0]}; HI.vc.fit = {cx:4.6, cy:-0.2, w:19.5, h:20, z:4, d:[0, 0, 1]};   /* 大窗：表笔挪到右边，按这个框取景 */
   g = grp(0, 0, 0, HS); HI.meg = mkMegHand(g); hpad(5, 10, 5, 'meg-crank', 11.5, -6, 4, g); hpad(11, 5, 3, 'meg-clip', 0, -11, 13, g);
-  g.visible = false; HI.meg.cam = {p:[10, 5, 72], t:[1, -3, 4]}; }
+  g.visible = false; HI.meg.cam = {p:[10, 5, 72], t:[1, -3, 4]}; HI.meg.fit = {cx:2.2, cy:-4.4, w:24, h:26.5, z:8, d:[0.14, 0.1, 1]}; }
 function showHand(inst){
   Object.keys(HI).forEach(function(k){ HI[k].g.visible = k===inst; }); HAND.inst = inst || null;
   if(!HAND.el){ HAND.el = document.createElement('div'); HAND.el.id = 'hand'; document.body.appendChild(HAND.el); bindHand(HAND.el); }
-  HAND.el.hidden = !inst; if(inst){ const c = HI[inst].cam; HAND.cam.position.fromArray(c.p); HAND.cam.lookAt(new THREE.Vector3().fromArray(c.t)); }
-  layoutHand(); dirty = true; }
+  HAND.el.hidden = !inst; layoutHand(); camOffset(); if(typeof floatLayout==='function') floatLayout(); dirty = true; }
+/* 12-10 他嫌小、读数看不清：默认大窗（几乎全屏宽，按框取景，表笔挪到表右边），主画面往上让；右上角「缩小」回到原来的小窗 */
+HAND.big = localStorage.getItem('klin_hand_small')!=='1';
 function layoutHand(){ if(!HAND.el || !HAND.inst) return; const W = innerWidth, bh = botEl.getBoundingClientRect().height, hb = hintEl.hidden ? 0 : hintEl.offsetHeight + 6;
-  const w = Math.min(W*0.52, 250), h = w*(HAND.inst==='vc' ? 1.35 : 1.0);
+  const big = HAND.big, w = big ? W - 16 : Math.min(W*0.52, 250), h = big ? Math.min(innerHeight*0.44, w*0.95) : w*(HAND.inst==='vc' ? 1.35 : 1.0);
   HAND.r = {x:W - w - 8, y:innerHeight - bh - hb - 8 - h, w:w, h:h}; Object.assign(HAND.el.style, {left:HAND.r.x+'px', top:HAND.r.y+'px', width:w+'px', height:h+'px'});
-  HAND.cam.aspect = w/h; HAND.cam.updateProjectionMatrix(); }
+  HAND.cam.aspect = w/h; HAND.cam.updateProjectionMatrix();
+  HAND.vcPr.position.set(big ? 10 : 0, big ? -3 : -13.5, 3); HAND.vcPad.position.set(big ? 10 : 0, big ? -5 : -15, 3); HAND.vcPad.updateMatrixWorld();
+  const I = HI[HAND.inst], F = I.fit;
+  if(big && F){ const th = Math.tan(THREE.MathUtils.degToRad(HAND.cam.fov/2)), dist = Math.max(F.h/2/th, F.w/2/(th*HAND.cam.aspect))*1.04, d = new THREE.Vector3().fromArray(F.d).normalize(), t = new THREE.Vector3(F.cx, F.cy, F.z);
+    HAND.cam.position.copy(t).addScaledVector(d, dist); HAND.cam.lookAt(t); }
+  else { HAND.cam.position.fromArray(I.cam.p); HAND.cam.lookAt(new THREE.Vector3().fromArray(I.cam.t)); }
+  if(!HAND.sz){ HAND.sz = document.createElement('button'); HAND.sz.className = 'hsz'; HAND.el.appendChild(HAND.sz);
+    HAND.sz.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+    HAND.sz.addEventListener('click', function(e){ e.stopPropagation(); HAND.big = !HAND.big; localStorage.setItem('klin_hand_small', HAND.big ? '0' : '1'); floatLayout(); camOffset(); dirty = true; }); }
+  HAND.sz.textContent = big ? '缩小' : '放大'; }
+/* 底下被挡住多高：底栏；大手持窗开着时到窗顶 */
+function bottomCover(){ const bb = botEl.getBoundingClientRect().height; return HAND.inst && HAND.big && HAND.r ? Math.max(bb, innerHeight - HAND.r.y) : bb; }
+function camOffset(){ if(typeof camera==='undefined' || typeof topEl==='undefined') return; const w = innerWidth, h = innerHeight, tb = typeof topEdge==='function' ? topEdge() : topEl.getBoundingClientRect().bottom;
+  camera.setViewOffset(w, h, 0, (bottomCover() - tb)/2, w, h); camera.updateProjectionMatrix(); dirty = true; }
 function renderHand(){ if(!HAND.inst) return; const r = HAND.r, H = innerHeight; renderer.setScissorTest(true);
   renderer.setViewport(r.x, H - r.y - r.h, r.w, r.h); renderer.setScissor(r.x, H - r.y - r.h, r.w, r.h); renderer.render(HS, HAND.cam);
   renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, H); }
@@ -1298,8 +1313,7 @@ const topEl = document.querySelector('.top'), botEl = document.querySelector('.b
 let dirty = true, tween = null;
 function resize(){
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false);
-  const tb = typeof topEdge==='function' ? topEdge() : topEl.getBoundingClientRect().bottom, bb = botEl.getBoundingClientRect().height;
-  camera.aspect = w/h; camera.setViewOffset(w, h, 0, (bb - tb)/2, w, h); camera.updateProjectionMatrix(); dirty = true;
+  camera.aspect = w/h; camOffset();
   if(typeof floatLayout==='function' && typeof PHASE!=='undefined') floatLayout();
 }
 addEventListener('resize', function(){ resize(); });
@@ -1319,7 +1333,7 @@ const VIEWS = {
 function view(k, now){
   if(camera.zoom!==1){ camera.zoom = 1; camera.updateProjectionMatrix(); if(typeof zoomEl!=='undefined') zoomEl.classList.remove('on'); }
   const V = VIEWS[k]; if(!V) return; const c = new THREE.Vector3().fromArray(V.c), d = new THREE.Vector3().fromArray(V.d).normalize();
-  const tb = topEdge(), bb = botEl.getBoundingClientRect().height, f = Math.max(0.35, (innerHeight - tb - bb)/innerHeight);
+  const tb = topEdge(), bb = bottomCover(), f = Math.max(0.25, (innerHeight - tb - bb)/innerHeight);
   const th = Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
   const dist = Math.max(V.H/2/(th*f), V.W/2/(th*camera.aspect))*1.06 + 10;
   const to = c.clone().addScaledVector(d, dist);
@@ -1344,10 +1358,10 @@ const zoomEl = document.getElementById('b-zoom');
 zoomEl.onclick = function(){ camera.zoom = camera.zoom > 1 ? 1 : 2.2; camera.updateProjectionMatrix(); zoomEl.classList.toggle('on', camera.zoom > 1); dirty = true; };
 backvEl.onclick = function(){ view('wide'); };
 function floatLayout(){ const bh = botEl.getBoundingClientRect().height;
-  hintEl.style.bottom = (bh + 8) + 'px';
-  backvEl.style.bottom = (bh + 8 + (hintEl.hidden ? 0 : hintEl.offsetHeight + 6)) + 'px';
+  hintEl.style.bottom = (bh + 8) + 'px'; if(typeof layoutHand==='function') layoutHand();
+  backvEl.style.bottom = (bh + 8 + (hintEl.hidden ? 0 : hintEl.offsetHeight + 6) + (HAND.inst && HAND.big && HAND.r ? HAND.r.h + 8 : 0)) + 'px';
   zoomEl.style.bottom = (parseFloat(backvEl.style.bottom) + (backvEl.hidden ? 0 : 50)) + 'px'; zoomEl.hidden = PHASE!=='run';
-  backvEl.hidden = !(PHASE==='run' && CLOSE_VIEWS[curView]); if(typeof layoutHand==='function') layoutHand(); }
+  backvEl.hidden = !(PHASE==='run' && CLOSE_VIEWS[curView]); }
 
 /* 练习模式的提示光环 */
 const RING = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 48), new THREE.MeshBasicMaterial({color:0xff9f1a, depthTest:false, transparent:true, toneMapped:false, side:THREE.DoubleSide}));   /* 12-04 他说圈穿模：开深度测试，被柜子挡住就看不到 */
