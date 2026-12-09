@@ -149,7 +149,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input{
 <script type="module">
 import * as THREE from 'three';
 /* 12-04 他要能看出是哪个版本：改完一版就把这里 +1，跟 k3-3d.html 链接的 ?v= 一起改 */
-const VER = 'v5 · 12-10';
+const VER = 'v6 · 12-10';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -467,7 +467,7 @@ function cyl(r, h, mat, x, y, z, par, seg, r2){ const m = new THREE.Mesh(new THR
 /* 朝 +z 的圆柱（面板上的旋钮、按钮、螺钉） */
 function zcyl(r, h, mat, x, y, z, par, seg, r2){ const m = cyl(r, h, mat, x, y, z + h/2, par, seg, r2); m.rotation.x = Math.PI/2; return m; }
 function grp(x, y, z, par){ const g = new THREE.Group(); g.position.set(x||0, y||0, z||0); (par||scene).add(g); return g; }
-const picks = [], KEYM = {};
+const picks = [], KEYM = {}, FIRM_A = {};
 function pick(m, key){ m.userData.key = key; picks.push(m); if(!KEYM[key]) KEYM[key] = m; return m; }
 const HIDE = new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false});
 function pad(w, h, d, key, x, y, z, par){ return pick(box(w, h, d, HIDE, x, y, z, par), key); }
@@ -863,7 +863,7 @@ function mccb(par, id, x, y, poles, sz, o){ o = o||{}; if(o.box==='zb') sz *= 1.
   const hd = grp(hx, h*0.03, D - 1.4*sz, g);
   rbox(2.2*sz, 1.5*sz, 3.6*sz, 0.4, M(0xd8231c, {roughness:0.35}), 0, 0, 1.8*sz, hd); rbox(2.5*sz, 2.0*sz, 0.9*sz, 0.4, M(0xc81d17, {roughness:0.35}), 0, 0, 3.5*sz, hd);
   hd.userData.spd = 12; hd.userData.rock = true; hd.userData.amp = 0.42; ROT2[id] = hd;
-  pad(3.4*sz, 5*sz, 4*sz, 'b-'+id, hx, h*0.03, D + 1.5*sz, g); if(BOXN[o.box]) pick(g.children[0], 'firm-'+o.box);
+  pad(3.4*sz, 5*sz, 4*sz, 'b-'+id, hx, h*0.03, D + 1.5*sz, g); if(BOXN[o.box]){ const fk = 'firm-'+o.box; pick(g.children[0], fk); if(id!=='qs' && !(FIRM_A[fk] >= w*h)){ FIRM_A[fk] = w*h; KEYM[fk] = g.children[0]; } }   /* 12-10 提示圈套箱里最大的那个断路器（原来套第一个=电能表旁的小断路器） */
   const T = {}; for(let i=0;i<poles;i++){ const px = -w/2 + pw*(i+0.5); [[1, 'top'], [-1, 'bot']].forEach(function(s){ T[s[1]+i] = [x+px, y + s[0]*h*0.42, 1.5 + 5.4*sz + 0.4]; }); }
   return T; }
 function bar(par, x, y, n, mat){ shadow(box(n*2.2+1, 1.6, 1.2, mat, x, y, 2.2, par)); for(let i=0;i<n;i++) zcyl(0.45, 0.6, STEEL, x - n*1.1 + 1.1 + i*2.2, y, 2.6, par, 6); return [x, y]; }
@@ -1372,7 +1372,7 @@ RING.renderOrder = 99; RING.visible = false; scene.add(RING);
 /* ══ 点选 ══ */
 /* 光圈：目标被别的东西（柜门、柜体）挡住就不画；看得见就整圈画在最上层（12-04 他说圈被隔板切掉一半） */
 const ringRay = new THREE.Raycaster();
-function ringBlocked(){ const b = RING.userData.base, key = RING.userData.key; const d = b.clone().sub(camera.position), L = d.length(); ringRay.set(camera.position, d.normalize()); ringRay.camera = camera;
+function ringBlocked(){ const b = RING.userData.base, key = RING.userData.key; if(/^firm-/.test(key)) return false;   /* 12-10 查牢固：圈套整个断路器，底板被自己的面板挡住不算 */ const d = b.clone().sub(camera.position), L = d.length(); ringRay.set(camera.position, d.normalize()); ringRay.camera = camera;
   const h = ringRay.intersectObjects(scene.children, true).filter(function(q){ const o = q.object; return o.isMesh && o!==RING && shown(o) && o.material!==HIDE && !o.material.transparent; })[0];   /* 合并后的柜体、隔板也算遮挡 */
   return !!(h && h.distance < L - 4 && h.object.userData.key!==key); }
 /* 12-04 他说误触：看不见的放大点击块互相盖住（高压验电器长杆最严重）→ 先认看得见的零件，没点中才用点击块 */
@@ -1476,7 +1476,9 @@ function rowRender(){
 function goNext(){ const s = nextStep(); if(s.v) view(s.v); if(s.tool && s.tool!==tool && (s.tool==='hand' || S.picked.indexOf(s.tool)>=0)) setTool(s.tool); }
 hintEl.onclick = function(){ if(PHASE==='run' && S.mode==='practice') goNext(); else hintEl.classList.toggle('open'); };
 function ringOn(key, obj){ RING.userData.key = key; const bb = new THREE.Box3().setFromObject(obj); bb.getCenter(RING.userData.base); const z = bb.getSize(new THREE.Vector3());
-  RING.userData.size = Math.min(22, Math.max(3.4, Math.max(z.x, z.y)*0.75)); RING.visible = true; }
+  RING.userData.size = Math.min(22, Math.max(3.4, Math.max(z.x, z.y)*0.75));
+  if(/^firm-/.test(key)){ RING.userData.base.y += z.y*0.27; RING.userData.size = Math.max(3.4, z.x*0.5); }   /* 查牢固：圈在断路器上半截外壳（正中间是拨杆，点了是拉合闸） */
+  RING.visible = true; }
 function hint(){
   let h = '', show = false;
   document.querySelectorAll('.hl').forEach(function(b){ b.classList.remove('hl'); });
@@ -1541,6 +1543,7 @@ function onTap(key){
   if((m = key.match(/^firm-(.+)$/))){ wobble(HITO); return doAct('shake', m[1]); }
   if(key==='qs' || key==='b-qs'){ if(tool==='s2') return S.sign ? doAct('qsCheck') : doAct('sign'); if(key==='qs') return doAct('qsCheck'); }
   if(key==='sign') return doAct('sign');
+  if(key==='b-qs' && !S.qs && !S.said[SAY[5]]){ doAct('qsCheck'); return showMsg('还没申请送电，总开关不能合：保持<b>分闸</b>'); }   /* 12-10 他挂牌时空手点到拨杆就合上了，后面接线检测全被跳过 */
   if((m = key.match(/^b-(.+)$/)) && BRKS.indexOf(m[1])>=0){ return doAct('tog', m[1]); }
   if(key==='mot-on'){ pressFx(DEV.btnOn); return S.devM ? showMsg('电动机已经在转') : doAct('tog', 'devM'); }
   if(key==='mot-off'){ pressFx(DEV.btnOff); return S.devM ? doAct('tog', 'devM') : showMsg('电动机没在转'); }
