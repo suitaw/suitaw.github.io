@@ -1,5 +1,5 @@
 /* 电工站 · App 式底部导航栏（2026-12-06，他要「做成 App 的界面」，选了「底部导航栏 + 能装桌面」）
-   五个入口：首页 / 全书 / 题库 / 实操 / 速查。当前在哪一类，那一格是墨色。
+   入口：首页 / 全书 / 实操（12-10 前还有题库、速查）。当前在哪一类，那一格是墨色。
 
    用法：<script src="elec-appbar.js" defer></script>（子目录里写 ../elec-appbar.js，链接会自己按脚本位置算）
    页面自己已经有吸底栏的（第 0 课 .dock、题库 .nav、K3 入口 .tabbar、速查 nav），
@@ -26,10 +26,8 @@ const IC = {
 const TABS = [
   ['home','首页','index.html', /\/electrician\/(index\.html)?$/],
   ['book','全书','book.html',  /\/(book|c\d[\w-]*|circuit-basics|magnet-field|lab-circuit|parts)\.html$/],
-  ['quiz','题库','quiz/quiz.html', /\/quiz\//],
-  ['wire','实操','k3-3d.html', /\/(k3-3d|schema-to-wire|lighting-wire|three-phase)\.html$/],
-  ['bolt','速查','kaoqian.html', /\/(kaoqian|subei)\.html$/]
-];
+  ['wire','实操','schema-to-wire.html', /\/(schema-to-wire|lighting-wire|three-phase)\.html$/]
+];  /* 12-10 证考下来了：题库、速查两格和 K3 考场入口撤掉（文件还在，网址能打开） */
 
 const CSS = `
 :root{--ab-h:calc(58px + env(safe-area-inset-bottom))}
