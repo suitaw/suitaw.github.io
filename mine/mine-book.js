@@ -1,0 +1,60 @@
+/* 矿山低压电工上岗课 · 课表 + 各页共用的小工具
+   加新课：BOOK 里那一课写上 f（文件名），首页和翻页按钮都读这一份。
+   出处标签：src('GB 16423-2020 6.7.1.4') 已核实；chk('…') = 需核实（没找到原文或只是我的建议）。 */
+const BOOK = [
+  {n:0,  t:'先认清你的岗位',        d:'地面还是井下，要什么证，第一周问什么', f:'m0.html'},
+  {n:1,  t:'电是怎么送到井下的',    d:'变电所一级级往下送，拉一个闸看哪里停电', f:'m1.html'},
+  {n:2,  t:'看懂矿上的图',          d:'供电系统单线图；原理图、接线图链到电工课'},
+  {n:3,  t:'停送电与倒闸操作',      d:'工作票、停电验电挂接地挂牌，送电反着来'},
+  {n:4,  t:'三大保护：漏电、接地、过流', d:'漏电怎么试，接地电阻怎么量，整定值是什么'},
+  {n:5,  t:'井下电缆',              d:'种类、吊挂、接线盒，坏了怎么找故障点'},
+  {n:6,  t:'你会碰到的设备',        d:'水泵、风机、提升机、电机车、铲运机的电气部分'},
+  {n:7,  t:'巡检',                  d:'看、听、摸、闻，怎么记录'},
+  {n:8,  t:'排故障',                d:'不启动、跳闸、漏电跳、电机发烫，从现象往回找'},
+  {n:9,  t:'防爆和电气火灾',        d:'铁矿和煤矿不一样；着火了怎么办'},
+  {n:10, t:'避灾与急救',            d:'自救器、避灾路线、触电急救'}
+];
+
+const MB = {
+  src(s){ return '<span class="src">出处 · '+s+'</span>'; },
+  chk(s){ return '<span class="src chk">需核实 · '+s+'</span>'; },
+
+  /* 自测：qs = [{q, o:[...], a:正确下标, e:解释}] */
+  quiz(el, qs, key){
+    let st = {};
+    try{ st = JSON.parse(localStorage.getItem(key)||'{}'); }catch(e){}
+    function draw(){
+      let ok = 0, done = 0;
+      el.innerHTML = qs.map(function(x,i){
+        const p = st[i];
+        if(p!==undefined){ done++; if(p===x.a) ok++; }
+        return '<div class="q"><div class="qq"><b>'+(i+1)+'.</b> '+x.q+'</div>'+
+          x.o.map(function(o,j){
+            let c = 'opt';
+            if(p!==undefined){ if(j===x.a) c+=' right'; else if(j===p) c+=' wrong'; }
+            return '<button class="'+c+'" data-i="'+i+'" data-j="'+j+'"'+(p!==undefined?' disabled':'')+'>'+o+'</button>';
+          }).join('')+
+          (p!==undefined ? '<div class="qe">'+(p===x.a?'✓ 对。':'✗ 不对。')+x.e+'</div>' : '')+
+        '</div>';
+      }).join('') +
+      '<div class="qsum">做了 '+done+' / '+qs.length+' 题，对 '+ok+' 题'+
+      (done ? ' <button class="btn sm" id="qreset">重做</button>' : '')+'</div>';
+    }
+    el.addEventListener('click', function(ev){
+      const b = ev.target.closest('.opt');
+      if(b){ st[b.dataset.i] = +b.dataset.j; localStorage.setItem(key, JSON.stringify(st)); draw(); return; }
+      if(ev.target.id==='qreset'){ st = {}; localStorage.removeItem(key); draw(); }
+    });
+    draw();
+  },
+
+  /* 底部翻页 */
+  pager(el, n){
+    const live = BOOK.filter(function(b){ return b.f; });
+    const i = live.findIndex(function(b){ return b.n===n; });
+    const prev = live[i-1], next = live[i+1];
+    el.innerHTML =
+      (prev ? '<a href="'+prev.f+'">‹ 第 '+prev.n+' 课</a>' : '<a href="index.html">‹ 课表</a>') +
+      (next ? '<a class="next" href="'+next.f+'">第 '+next.n+' 课 ›</a>' : '<a class="next" href="index.html">回课表 ›</a>');
+  }
+};
