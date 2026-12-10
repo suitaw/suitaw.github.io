@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>背给 AI 听 · 矿山低压电工上岗课</title>
+<link rel="stylesheet" href="mine.css">
+<style>
+.scope{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+.scope .btn{min-height:36px;font-size:.85rem;padding:0 12px}
+.qcard{border:2px solid var(--tx);background:#fff;padding:14px 16px;margin:12px 0}
+.qcard .dk{font-size:.78rem;color:var(--tx3)}
+.qcard .qt{font-size:1.2rem;font-weight:800;line-height:1.5;margin-top:4px}
+.qcard .st{font-size:.78rem;color:var(--tx2);margin-top:6px}
+.log{margin:10px 0}
+.msg{margin:10px 0;display:flex}
+.msg .b{max-width:86%;padding:10px 12px;border:1px solid var(--line);font-size:.95rem;line-height:1.6}
+.msg.ai .b{background:var(--card)}
+.msg.ai .b::before{content:'班长';display:block;font-size:.72rem;font-weight:700;color:var(--tx3)}
+.msg.me{justify-content:flex-end}
+.msg.me .b{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.msg .v{display:inline-block;font-size:.75rem;font-weight:700;padding:0 6px;margin-right:6px}
+.v.ok{background:var(--okbg);color:var(--ok);border:1px solid var(--ok)}
+.v.part{background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.v.no{background:var(--errbg);color:var(--err);border:1px solid var(--err)}
+.wr{font-size:.85rem;color:var(--err);margin-top:4px}
+.inp textarea{width:100%;min-height:88px;font:inherit;font-size:1rem;padding:10px 12px;border:1px solid var(--line);background:#fff;color:var(--tx);resize:vertical}
+.inp .hint{font-size:.8rem;color:var(--tx3);margin:4px 0 8px}
+.inp .row .btn{flex:1}
+.pts{list-style:none;padding:0;margin:8px 0}
+.pts li{padding:6px 0 6px 28px;position:relative;border-bottom:1px solid var(--line2)}
+.pts li::before{position:absolute;left:4px;top:6px;font-weight:800}
+.pts li.y::before{content:'✓';color:var(--ok)}
+.pts li.n::before{content:'○';color:var(--err)}
+.pts li.n{color:var(--err)}
+.keybox input{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);background:#fff;margin:8px 0}
+.busy{font-size:.9rem;color:var(--tx2);margin:8px 0}
+.busy::after{content:'…';animation:dots 1s steps(3) infinite}
+@keyframes dots{0%{content:''}33%{content:'.'}66%{content:'..'}}
+details.set{margin-top:30px;font-size:.85rem;color:var(--tx2)}
+details.set input{width:100%;font:inherit;padding:8px;border:1px solid var(--line2);background:#fff;margin:4px 0 8px}
+</style>
+</head>
+<body>
+<div class="top"><a href="index.html">‹ 课表</a><span class="t">背给 AI 听</span></div>
+<div class="wrap">
+<div class="kick">必记 · 口头考</div>
+<h1>背给 AI 听</h1>
+<p class="sub">AI 当班长出题，你说出来，它按要点判：意思对就算对，漏了会追问你，说反了会直接指出来。题目跟 Anki 卡是同一份。</p>
+
+<div id="keybox" class="card keybox" hidden>
+  <div class="h">第一次用：填豆包的 API key</div>
+  <div class="sub">在火山方舟控制台的「API Key 管理」里复制。key 只存在这台手机的浏览器里，不会传到别处。</div>
+  <input id="keyin" type="password" placeholder="粘贴 API key" autocomplete="off">
+  <button class="btn go" id="keysave">保存</button>
+</div>
+
+<div id="main" hidden>
+  <div class="scope" id="scope"></div>
+  <div class="qcard" id="qcard"></div>
+  <div class="log" id="log"></div>
+  <div class="inp" id="inp">
+    <textarea id="ans" placeholder="把答案说出来或打出来"></textarea>
+    <div class="hint">点输入法上的话筒，直接说就行，错别字不要紧。</div>
+    <div class="row"><button class="btn go" id="send">交给班长</button><button class="btn" id="show">看答案</button></div>
+  </div>
+  <div id="after" hidden>
+    <div class="card"><div class="h">标准答案</div><ul class="pts" id="pts"></ul><div class="sub" id="note"></div><div id="src"></div></div>
+    <div class="row"><button class="btn go" id="next">下一题</button></div>
+  </div>
+  <div class="foot" id="tally"></div>
+</div>
+
+<details class="set"><summary>设置</summary>
+  <div>模型（一般不用改）</div><input id="model" placeholder="doubao-seed-2-1-lite-260915">
+  <div class="row"><button class="btn sm" id="modelsave">保存模型</button><button class="btn sm" id="keyclear">清除 key</button><button class="btn sm" id="stclear">清空答题记录</button></div>
+</details>
+<div class="foot">判分用的是豆包（火山方舟），每交一次调用一次接口，按量计费。AI 偶尔会判错，最后以下面的标准答案为准。</div>
+</div>
+
+<script src="mine-cards.js"></script>
+<script src="mine-ai.js"></script>
+<script>
+'use strict';
+const $ = function(id){ return document.getElementById(id); };
+const ST_KEY = 'mine_recite_st';
+let st = {}; try{ st = JSON.parse(localStorage.getItem(ST_KEY)||'{}'); }catch(e){}
+let scope = localStorage.getItem('mine_recite_scope') || '全部';
+let cur = null, turns = [], rounds = 0, firstVerdict = null, lastHit = [], done = false;
+const esc = function(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+
+function decks(){ const a = []; CARDS.forEach(function(c){ if(a.indexOf(c.d)<0) a.push(c.d); }); return a; }
+function drawScope(){
+  const all = ['全部'].concat(decks());
+  $('scope').innerHTML = all.map(function(d){
+    const lb = /^第 \d+ 课/.test(d) ? d.match(/^第 \d+ 课/)[0] : d;
+    return '<button class="btn'+(d===scope?' on':'')+'" data-d="'+esc(d)+'">'+esc(lb)+'</button>';
+  }).join('');
+}
+/* 出题：错得多、背得少的先出；不连着出同一题 */
+function pick(){
+  const pool = CARDS.filter(function(c){ return scope==='全部' || c.d===scope; });
+  const prev = cur && cur.id;
+  let best = null, bs = 1e9;
+  pool.forEach(function(c){
+    if(pool.length>1 && c.id===prev) return;
+    const s = st[c.id] || {ok:0, bad:0};
+    const score = s.ok - 2*s.bad + Math.random()*0.9;
+    if(score < bs){ bs = score; best = c; }
+  });
+  return best;
+}
+function tally(){
+  const ids = CARDS.map(function(c){ return c.id; });
+  let ok=0, bad=0, seen=0;
+  ids.forEach(function(i){ const s = st[i]; if(s){ seen++; ok+=s.ok; bad+=s.bad; } });
+  $('tally').textContent = '共 '+ids.length+' 题，背过 '+seen+' 题；一次说全 '+ok+' 次，没说全 '+bad+' 次。没说全的会优先再考。';
+}
+function drawQ(){
+  const s = st[cur.id] || {ok:0, bad:0};
+  $('qcard').innerHTML = '<div class="dk">'+esc(cur.d)+'</div><div class="qt">'+esc(cur.q)+'</div>'+
+    '<div class="st">这题：一次说全 '+s.ok+' 次，没说全 '+s.bad+' 次 · 共 '+cur.pts.length+' 个要点</div>';
+}
+function drawLog(extra){
+  $('log').innerHTML = turns.map(function(t){
+    if(t.who==='me') return '<div class="msg me"><div class="b">'+esc(t.text)+'</div></div>';
+    let v = '';
+    if(t.verdict) v = '<span class="v '+(t.verdict==='全对'?'ok':t.verdict==='部分对'?'part':'no')+'">'+t.verdict+(t.n?' '+t.n:'')+'</span>';
+    return '<div class="msg ai"><div class="b">'+v+esc(t.text)+(t.wrong&&t.wrong.length?'<div class="wr">✗ '+t.wrong.map(esc).join('<br>✗ ')+'</div>':'')+'</div></div>';
+  }).join('') + (extra||'');
+}
+function next(){
+  cur = pick(); turns = []; rounds = 0; firstVerdict = null; lastHit = []; done = false;
+  $('ans').value = ''; $('inp').hidden = false; $('after').hidden = true;
+  drawQ(); drawLog(); tally();
+}
+function finish(){
+  done = true;
+  if(firstVerdict){
+    const s = st[cur.id] || {ok:0, bad:0};
+    if(firstVerdict==='全对') s.ok++; else s.bad++;
+    s.t = Date.now(); st[cur.id] = s; localStorage.setItem(ST_KEY, JSON.stringify(st));
+  }
+  $('inp').hidden = true; $('after').hidden = false;
+  $('pts').innerHTML = cur.pts.map(function(p,i){ return '<li class="'+(lastHit.indexOf(i+1)>=0?'y':'n')+'">'+esc(p)+'</li>'; }).join('');
+  $('note').textContent = cur.note || '';
+  $('src').innerHTML = MB_src(cur.s);
+  drawQ(); tally();
+}
+function MB_src(s){ return '<span class="src">出处 · '+esc(s)+'</span>'; }
+
+async function send(){
+  const text = $('ans').value.trim();
+  if(!text) { $('ans').focus(); return; }
+  const key = MAI.loadKey(); if(!key){ $('keybox').hidden = false; return; }
+  turns.push({who:'me', text:text}); $('ans').value = '';
+  $('send').disabled = true; drawLog('<div class="busy">班长在听</div>');
+  try{
+    const r = await MAI.grade(key, localStorage.getItem('mine_model')||'', cur,
+      turns.map(function(t){ return {who:t.who==='me'?'me':'ai', text:t.text}; }));
+    rounds++;
+    if(!firstVerdict) firstVerdict = r.verdict;
+    lastHit = r.hit;
+    const n = r.hit.length+'/'+cur.pts.length;
+    if(r.verdict==='全对' || rounds>=3){
+      turns.push({who:'ai', text:r.say + (r.verdict!=='全对'?' 先看看标准答案吧。':''), verdict:r.verdict, n:n, wrong:r.wrong});
+      drawLog(); finish();
+    } else {
+      turns.push({who:'ai', text:r.say, verdict:r.verdict, n:n, wrong:r.wrong});
+      if(r.follow) turns.push({who:'ai', text:r.follow});
+      drawLog();
+    }
+  }catch(e){
+    turns.pop(); $('ans').value = text;
+    drawLog('<div class="warn"><div class="h">没判成</div>'+esc(e.message)+'</div>');
+    if(/key/.test(e.message)) $('keybox').hidden = false;
+  }
+  $('send').disabled = false;
+}
+
+$('send').addEventListener('click', send);
+$('show').addEventListener('click', function(){ if(!firstVerdict) firstVerdict = '不对'; finish(); });
+$('next').addEventListener('click', next);
+$('scope').addEventListener('click', function(e){
+  const b = e.target.closest('button'); if(!b) return;
+  scope = b.dataset.d; localStorage.setItem('mine_recite_scope', scope); drawScope(); next();
+});
+$('keysave').addEventListener('click', function(){
+  const k = $('keyin').value.trim(); if(!k) return;
+  MAI.saveKey(k); $('keyin').value = ''; $('keybox').hidden = true; $('main').hidden = false;
+  if(!cur) next();
+});
+$('model').value = localStorage.getItem('mine_model') || '';
+$('modelsave').addEventListener('click', function(){ const m = $('model').value.trim(); if(m) localStorage.setItem('mine_model', m); else localStorage.removeItem('mine_model'); });
+$('keyclear').addEventListener('click', function(){ MAI.saveKey(''); $('keybox').hidden = false; });
+$('stclear').addEventListener('click', function(){ if(confirm('清空所有题的答题记录？')){ st = {}; localStorage.removeItem(ST_KEY); next(); } });
+
+if(scope!=='全部' && decks().indexOf(scope)<0) scope = '全部';
+drawScope();
+$('main').hidden = false;
+if(!MAI.loadKey()) $('keybox').hidden = false;
+next();
+</script>
+</body>
+</html>
