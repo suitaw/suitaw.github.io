@@ -18,12 +18,24 @@
   button:disabled { opacity:.45; }
   button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  #screenWrap { position:relative; background:#000; border-radius:10px; overflow:hidden; aspect-ratio:256/240; }
+  #stage { margin:0 -12px 14px; background:#000; position:relative; }
+  #screenWrap { position:relative; background:#000; overflow:hidden; aspect-ratio:256/240; width:100%; margin:0 auto; }
   #screen { width:100%; height:100%; display:block; image-rendering:pixelated; }
-  #empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#bbb; text-align:center; padding:20px; font-size:14px; }
-  #hud { display:flex; gap:12px; flex-wrap:wrap; font-size:13px; color:var(--mute); margin:8px 2px; min-height:20px; }
-  #hud b { color:var(--ink); }
-  .speed button { min-width:52px; padding:6px 8px; }
+  #empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#bbb; text-align:center; padding:20px; font-size:15px; }
+  #hud { position:absolute; left:0; right:0; bottom:0; display:flex; gap:10px; flex-wrap:wrap; font-size:12px; color:#fff; padding:4px 8px; background:linear-gradient(transparent, rgba(0,0,0,.65)); text-shadow:0 1px 2px #000; pointer-events:none; }
+  #hud:empty { display:none; }
+  #ctrl { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; padding:8px; background:#1b1b1b; }
+  #ctrl select { grid-column:1 / -1; font:inherit; font-size:16px; padding:8px; border-radius:9px; border:0; background:#2c2c2c; color:#fff; min-height:44px; }
+  #ctrl button { background:#2c2c2c; color:#fff; border:0; min-height:48px; font-size:15px; padding:6px 4px; }
+  #ctrl button.pri { background:var(--acc); }
+  #ctrl button:disabled { opacity:.35; }
+  #stage:fullscreen, #stage.fakefs { margin:0; display:flex; align-items:center; justify-content:center; width:100vw; height:100vh; }
+  #stage.fakefs { position:fixed; inset:0; z-index:50; }
+  #stage:fullscreen #screenWrap, #stage.fakefs #screenWrap { width:auto; height:100vh; max-width:100vw; }
+  #stage:fullscreen #ctrl, #stage.fakefs #ctrl { position:absolute; right:0; top:0; bottom:0; width:120px; grid-template-columns:1fr; align-content:center; background:rgba(0,0,0,.55); transition:opacity .3s; }
+  #stage:fullscreen #ctrl select, #stage.fakefs #ctrl select { font-size:13px; }
+  #stage.idle #ctrl { opacity:0; pointer-events:none; }
+  @media (orientation: portrait) { #stage:fullscreen #screenWrap, #stage.fakefs #screenWrap { width:100vw; height:auto; } #stage:fullscreen #ctrl, #stage.fakefs #ctrl { top:auto; left:0; width:auto; grid-template-columns:repeat(4,1fr); } }
   input[type=text] { font:inherit; border:1px solid var(--line); border-radius:8px; padding:6px 8px; flex:1; min-width:0; }
   textarea { width:100%; height:150px; font:12px/1.45 ui-monospace,Menlo,Consolas,monospace; border:1px solid var(--line); border-radius:8px; padding:8px; resize:vertical; margin:8px 0; }
   .p-head { display:flex; gap:8px; align-items:center; }
@@ -56,14 +68,17 @@
     <p class="note" style="margin:8px 0 0">游戏文件只存在这台手机的浏览器里，不会上传。规则和题目按初代《超级马力欧兄弟》写的。</p>
   </div>
 
-  <div id="screenWrap"><canvas id="screen" width="256" height="240"></canvas><div id="empty">先选择游戏文件，<br>再点下面某个选手的「看它跑」</div></div>
-  <div id="hud"></div>
-  <div class="row">
-    <span class="note">速度</span>
-    <div class="row speed" id="speeds">
-      <button data-s="1" class="on">1 倍</button><button data-s="2">2 倍</button><button data-s="4">4 倍</button><button data-s="0">极速</button>
+  <div id="stage">
+    <div id="screenWrap"><canvas id="screen" width="256" height="240"></canvas><div id="empty">先选择游戏文件，<br>再选一个选手，点「开始」</div><div id="hud"></div></div>
+    <div id="ctrl">
+      <select id="who" aria-label="选手"></select>
+      <button id="playBtn" class="pri">开始</button>
+      <button id="pauseBtn" disabled>暂停</button>
+      <button id="speedBtn">1 倍速</button>
+      <button id="soundBtn">声音 开</button>
+      <button id="stopBtn" disabled>停</button>
+      <button id="fsBtn">全屏</button>
     </div>
-    <button id="stopBtn" disabled>停</button>
   </div>
 
   <h2>② 选手</h2>
@@ -197,7 +212,7 @@ const KEYS = { A: 0, B: 1, select: 2, start: 3, up: 4, down: 5, left: 6, right: 
 const MAX_FRAMES = 60 * 60 * 30; // 保险：游戏时间 30 分钟封顶
 
 function makeRun(player) {
-  const nes = new jsnes.NES({ onFrame: b => { lastBuf = b; }, emulateSound: false });
+  const nes = new jsnes.NES({ onFrame: b => { lastBuf = b; }, emulateSound: soundOn && !!actx, sampleRate: actx ? actx.sampleRate : 48000, onAudioSample: audioSample });
   nes.loadROM(romData);
   const m = nes.cpu.mem;
   let decide;
@@ -255,24 +270,89 @@ function makeRun(player) {
 }
 
 // ---------- 运行控制 ----------
-let speed = 1, run = null, runPlayer = -1, queue = [], acc = 0, lastT = 0, raf = 0;
-$("#speeds").onclick = e => {
-  const b = e.target.closest("button"); if (!b) return;
-  speed = +b.dataset.s;
-  for (const x of $("#speeds").children) x.classList.toggle("on", x === b);
+let speed = 1, run = null, runPlayer = -1, queue = [], acc = 0, lastT = 0, raf = 0, paused = false;
+const SPEEDS = [1, 2, 4, 0];
+$("#speedBtn").onclick = () => {
+  speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+  $("#speedBtn").textContent = speed ? speed + " 倍速" : "极速";
 };
+let lastHud = "";
 function hud() {
-  if (!run) { $("#hud").innerHTML = ""; return; }
-  const s = run.st, p = players[runPlayer];
-  $("#hud").innerHTML = `<span>选手 <b>${esc(p.name)}</b></span><span>关卡 <b>${s.level}</b></span><span>剩 <b>${run.livesLeft()}</b> 条命</span><span>这关走了 <b>${s.best}</b></span><span>游戏时间 <b>${fmtTime(s.f)}</b></span>`;
+  let h = "";
+  if (run) {
+    const s = run.st, p = players[runPlayer];
+    h = `<span>${esc(p.name)}</span><span>关卡 ${s.level}</span><span>剩 ${run.livesLeft()} 命</span><span>${fmtTime(s.f)}</span>${paused ? "<span>已暂停</span>" : ""}`;
+  }
+  if (h !== lastHud) { $("#hud").innerHTML = h; lastHud = h; }
 }
+function setRunningUI(on) {
+  $("#stopBtn").disabled = !on; $("#pauseBtn").disabled = !on;
+  $("#playBtn").textContent = on ? "重来" : "开始";
+  if (!on) { paused = false; $("#pauseBtn").textContent = "暂停"; }
+}
+$("#pauseBtn").onclick = () => {
+  if (!run) return;
+  paused = !paused; $("#pauseBtn").textContent = paused ? "继续" : "暂停";
+  if (!paused) { lastT = performance.now(); if (!raf) raf = requestAnimationFrame(loop); }
+  hud();
+};
+$("#playBtn").onclick = () => {
+  audioInit();
+  const i = +$("#who").value;
+  if (!players[i]) return;
+  queue = []; abortRun(); startRun(i);
+};
+
+// ---------- 声音 ----------
+let soundOn = localStorage.getItem("nesai.sound") !== "0", actx = null, abuf = new Float32Array(32768), aw = 0, ar = 0;
+function audioInit() {
+  if (actx || !window.AudioContext) { if (actx && actx.state === "suspended") actx.resume(); return; }
+  actx = new AudioContext();
+  const node = actx.createScriptProcessor(2048, 0, 1);
+  node.onaudioprocess = e => {
+    const out = e.outputBuffer.getChannelData(0);
+    for (let i = 0; i < out.length; i++) {
+      if (ar !== aw) { out[i] = abuf[ar]; ar = (ar + 1) & 32767; } else out[i] = 0;
+    }
+  };
+  node.connect(actx.destination);
+}
+function audioSample(l, r) {
+  if (!soundOn || speed !== 1 || paused || !actx) return;
+  const n = (aw + 1) & 32767;
+  if (n === ar) return; // 满了就丢
+  abuf[aw] = (l + r) * 0.5; aw = n;
+}
+function soundUI() { $("#soundBtn").textContent = soundOn ? "声音 开" : "声音 关"; }
+$("#soundBtn").onclick = () => { soundOn = !soundOn; localStorage.setItem("nesai.sound", soundOn ? "1" : "0"); audioInit(); soundUI(); if (!soundOn) ar = aw; };
+soundUI();
+
+// ---------- 全屏 ----------
+const stage = $("#stage");
+const isFs = () => document.fullscreenElement === stage || stage.classList.contains("fakefs");
+$("#fsBtn").onclick = async () => {
+  if (isFs()) {
+    if (document.fullscreenElement) document.exitFullscreen(); else stage.classList.remove("fakefs");
+  } else if (stage.requestFullscreen) {
+    try { await stage.requestFullscreen({ navigationUI: "hide" }); } catch (e) { stage.classList.add("fakefs"); }
+    try { await screen.orientation.lock("landscape"); } catch (e) {}
+  } else stage.classList.add("fakefs");
+  fsUI();
+};
+function fsUI() { $("#fsBtn").textContent = isFs() ? "退出全屏" : "全屏"; poke(); }
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) { try { screen.orientation.unlock(); } catch (e) {} } fsUI(); });
+// 全屏时按钮 3 秒不碰就藏起来，点画面再出来
+let idleT = 0;
+function poke() { stage.classList.remove("idle"); clearTimeout(idleT); if (isFs() && run && !paused) idleT = setTimeout(() => stage.classList.add("idle"), 3000); }
+stage.addEventListener("pointerdown", poke);
 function startRun(i) {
   if (!romData) { toast("先选择游戏文件"); return false; }
   const r = makeRun(players[i]);
   if (r.error) { recordResult(i, { error: r.error }); renderPlayers(); return false; }
-  run = r; runPlayer = i; acc = 0; lastT = performance.now();
+  run = r; runPlayer = i; acc = 0; lastT = performance.now(); paused = false; ar = aw;
   $("#empty").style.display = "none";
-  $("#stopBtn").disabled = false;
+  $("#who").value = i;
+  setRunningUI(true); poke();
   if (!raf) raf = requestAnimationFrame(loop);
   return true;
 }
@@ -285,12 +365,12 @@ function finishRun() {
 }
 function nextInQueue() {
   while (queue.length) { if (startRun(queue.shift())) return; }
-  $("#stopBtn").disabled = true;
+  setRunningUI(false); poke();
   hud();
 }
 function loop(t) {
   raf = 0;
-  if (!run) return;
+  if (!run || paused) { lastT = t; return; }
   if (speed === 0) {
     const until = performance.now() + 14;
     while (run && performance.now() < until) { for (let n = 0; n < 20 && !run.st.done; n++) run.step(); if (run.st.done) break; }
@@ -303,7 +383,7 @@ function loop(t) {
   if (run.st.done) finishRun();
   if (run) raf = requestAnimationFrame(loop);
 }
-function abortRun() { run = null; $("#stopBtn").disabled = true; hud(); }
+function abortRun() { run = null; setRunningUI(false); hud(); }
 $("#stopBtn").onclick = () => { queue = []; abortRun(); };
 
 // ---------- 成绩 ----------
@@ -325,7 +405,13 @@ function renderResults() {
 }
 
 // ---------- 选手 ----------
+function renderWho() {
+  const v = $("#who").value;
+  $("#who").innerHTML = players.map((p, i) => `<option value="${i}">${esc(p.name)}${p.code.trim() ? "" : "（还没贴代码）"}</option>`).join("");
+  if (v !== "" && players[+v]) $("#who").value = v;
+}
 function renderPlayers() {
+  renderWho();
   $("#players").innerHTML = players.map((p, i) => `
     <div class="card" data-i="${i}">
       <div class="p-head"><input type="text" class="pname" value="${esc(p.name)}" placeholder="选手名字，比如 豆包"><button class="go pri">看它跑</button><button class="del" title="删除">删</button></div>
@@ -341,7 +427,7 @@ $("#players").addEventListener("input", e => {
     if (results[old] && !results[p.name]) { results[p.name] = results[old]; delete results[old]; saveResults(); renderResults(); }
   }
   if (e.target.classList.contains("pcode")) { p.code = e.target.value; delete results[p.name]; saveResults(); renderResults(); }
-  savePlayers();
+  savePlayers(); renderWho();
 });
 $("#players").addEventListener("click", e => {
   const c = e.target.closest(".card"); if (!c) return;
@@ -349,7 +435,8 @@ $("#players").addEventListener("click", e => {
   if (e.target.classList.contains("go")) {
     queue = []; abortRun();
     startRun(i);
-    $("#screenWrap").scrollIntoView({ behavior: "smooth", block: "start" });
+    audioInit();
+    stage.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   if (e.target.classList.contains("del")) {
     if (!confirm("删掉选手「" + players[i].name + "」？")) return;
