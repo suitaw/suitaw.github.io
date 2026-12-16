@@ -178,7 +178,7 @@ function decide(g) {
 }`;
 let players = JSON.parse(localStorage.getItem(LS.players) || "null") || [{ name: "示范 AI", code: SAMPLE }];
 players = players.filter(p => !p.demo);
-if (window.CLEAR_REC) players.unshift({ name: "通关演示（Claude）", code: DEMO_CODE, demo: true });
+if (window.CLEAR_REC) players.unshift({ name: "速通演示（Claude）", code: DEMO_CODE, demo: true });
 let results = JSON.parse(localStorage.getItem(LS.results) || "{}");
 const savePlayers = () => localStorage.setItem(LS.players, JSON.stringify(players.filter(p => !p.demo)));
 const saveResults = () => localStorage.setItem(LS.results, JSON.stringify(results));
@@ -266,7 +266,7 @@ function makeRun(player) {
       const li = levelIdx();
       if (li > st.levelIdx) { st.levelIdx = li; st.best = 0; st.cleared++; }
       st.level = levelName();
-      if (li === st.levelIdx) st.best = Math.max(st.best, x);
+      if (!st.winAt && li === st.levelIdx) st.best = Math.max(st.best, x);
     }
     st.prevKeys = {};
     for (const n in KEYS) { if (k[n]) { nes.buttonDown(1, KEYS[n]); st.prevKeys[n] = true; } else nes.buttonUp(1, KEYS[n]); }
@@ -276,6 +276,8 @@ function makeRun(player) {
     if (st.started && st.lives >= 0 && lv < st.lives) st.deaths++;
     if (st.started) st.lives = lv;
     if (st.started && m[0x770] === 3) { st.deaths++; st.done = true; st.over = true; }
+    if (st.started && !st.winAt && m[0x770] === 2 && m[0x75F] === 7) { st.winAt = st.f; st.level = "通关"; st.levelIdx = 32; st.cleared++; } // 救出公主
+    if (st.winAt && st.f > st.winAt + 420) st.done = true; // 公主那一幕放 7 秒再停
     if (st.f > MAX_FRAMES) st.done = true;
   }
   return { st, step, livesLeft: () => (st.started && !st.over) ? m[0x75A] + 1 : 0 };
@@ -293,7 +295,7 @@ function hud() {
   let h = "";
   if (run) {
     const s = run.st, p = players[runPlayer];
-    h = `<span>${esc(p.name)}</span><span>关卡 ${s.level}</span><span>剩 ${run.livesLeft()} 命</span><span>${fmtTime(s.f)}</span>${paused ? "<span>已暂停</span>" : ""}`;
+    h = `<span>${esc(p.name)}</span><span>关卡 ${s.level}</span><span>剩 ${run.livesLeft()} 命</span><span>${fmtTime(s.winAt || s.f)}</span>${paused ? "<span>已暂停</span>" : ""}`;
   }
   if (h !== lastHud) { $("#hud").innerHTML = h; lastHud = h; }
 }
@@ -350,7 +352,7 @@ function drawRec() {
     const s = run.st, p = players[runPlayer];
     rctx.fillStyle = "rgba(0,0,0,.6)"; rctx.fillRect(0, 682, 768, 38);
     rctx.fillStyle = "#fff"; rctx.font = "bold 22px system-ui, sans-serif"; rctx.textBaseline = "middle";
-    rctx.fillText(`${p.name}　关卡 ${s.level}　剩 ${run.livesLeft()} 命　${fmtTime(s.f)}`, 14, 702);
+    rctx.fillText(`${p.name}　关卡 ${s.level}　剩 ${run.livesLeft()} 命　${fmtTime(s.winAt || s.f)}`, 14, 702);
   }
 }
 function recUI() {
@@ -425,7 +427,7 @@ function startRun(i) {
 function finishRun() {
   const s = run.st;
   recordResult(runPlayer, s.error ? { error: s.error, level: s.level, best: s.best, deaths: s.deaths, frames: s.f, levelIdx: s.levelIdx }
-    : { level: s.level, levelIdx: s.levelIdx, best: s.best, deaths: s.deaths, frames: s.f, cleared: s.cleared });
+    : { level: s.level, levelIdx: s.levelIdx, best: s.best, deaths: s.deaths, frames: s.winAt || s.f, cleared: s.cleared, won: !!s.winAt });
   run = null;
   nextInQueue();
 }
@@ -464,7 +466,7 @@ function renderResults() {
     if (r.error && r.frames === undefined) return `<div class="res"><div class="rank">–</div><div><div class="name">${esc(n)}</div><div class="err">${esc(r.error)}</div></div></div>`;
     const pct = Math.min(100, Math.round((r.best || 0) / 3200 * 100));
     return `<div class="res"><div class="rank">${k + 1}</div><div style="flex:1"><div class="name">${esc(n)}</div>
-      <div class="meta">到了 <b>${r.level}</b>，这关走了 ${r.best} 像素 · 死 ${r.deaths} 次 · 游戏时间 ${fmtTime(r.frames)}</div>
+      <div class="meta">${r.won ? `<b>通关！</b>救出公主` : `到了 <b>${r.level}</b>，这关走了 ${r.best} 像素`} · 死 ${r.deaths} 次 · 游戏时间 ${fmtTime(r.frames)}</div>
       ${r.error ? `<div class="err">${esc(r.error)}</div>` : ""}
       <div class="bar"><i style="width:${pct}%"></i></div></div></div>`;
   }).join("");
