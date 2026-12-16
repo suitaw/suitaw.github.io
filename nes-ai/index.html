@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI 闯关擂台</title>
+<style>
+  :root { --bg:#f6f4ef; --card:#fff; --ink:#1f1f1f; --mute:#6b6b6b; --line:#e3dfd6; --acc:#d9480f; --ok:#2b8a3e; --bad:#c92a2a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 system-ui,-apple-system,"PingFang SC","Noto Sans SC",sans-serif; }
+  main { max-width:560px; margin:0 auto; padding:12px 12px 80px; }
+  h1 { font-size:22px; margin:6px 0 2px; }
+  .sub { color:var(--mute); font-size:13px; margin:0 0 12px; }
+  h2 { font-size:17px; margin:22px 0 8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
+  button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:9px; padding:8px 12px; min-height:40px; cursor:pointer; color:var(--ink); }
+  button.pri { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  button:disabled { opacity:.45; }
+  button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  #screenWrap { position:relative; background:#000; border-radius:10px; overflow:hidden; aspect-ratio:256/240; }
+  #screen { width:100%; height:100%; display:block; image-rendering:pixelated; }
+  #empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#bbb; text-align:center; padding:20px; font-size:14px; }
+  #hud { display:flex; gap:12px; flex-wrap:wrap; font-size:13px; color:var(--mute); margin:8px 2px; min-height:20px; }
+  #hud b { color:var(--ink); }
+  .speed button { min-width:52px; padding:6px 8px; }
+  input[type=text] { font:inherit; border:1px solid var(--line); border-radius:8px; padding:6px 8px; flex:1; min-width:0; }
+  textarea { width:100%; height:150px; font:12px/1.45 ui-monospace,Menlo,Consolas,monospace; border:1px solid var(--line); border-radius:8px; padding:8px; resize:vertical; margin:8px 0; }
+  .p-head { display:flex; gap:8px; align-items:center; }
+  .err { color:var(--bad); font-size:13px; white-space:pre-wrap; }
+  .res { display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-bottom:1px solid var(--line); }
+  .res:last-child { border-bottom:0; }
+  .rank { font-weight:700; font-size:18px; width:26px; text-align:center; }
+  .res .name { font-weight:600; }
+  .res .meta { color:var(--mute); font-size:13px; }
+  .bar { height:6px; background:#eee; border-radius:3px; margin-top:4px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--acc); }
+  details summary { cursor:pointer; font-weight:600; }
+  pre#prompt { white-space:pre-wrap; font:12px/1.5 ui-monospace,Menlo,Consolas,monospace; background:#faf9f6; border:1px solid var(--line); border-radius:8px; padding:10px; max-height:360px; overflow:auto; }
+  .note { font-size:13px; color:var(--mute); }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#222; color:#fff; padding:8px 14px; border-radius:20px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  #toast.show { opacity:.92; }
+</style>
+</head>
+<body>
+<main>
+  <h1>AI 闯关擂台</h1>
+  <p class="sub">把同一份题目发给不同的 AI，让它们各写一段控制程序，看谁在 FC 游戏里闯得最远。</p>
+
+  <div class="card">
+    <div class="row">
+      <button id="pickBtn" class="pri">① 选择游戏文件（.nes）</button>
+      <input id="romFile" type="file" accept=".nes" hidden>
+      <span id="romName" class="note">还没选</span>
+    </div>
+    <p class="note" style="margin:8px 0 0">游戏文件只存在这台手机的浏览器里，不会上传。规则和题目按初代《超级马力欧兄弟》写的。</p>
+  </div>
+
+  <div id="screenWrap"><canvas id="screen" width="256" height="240"></canvas><div id="empty">先选择游戏文件，<br>再点下面某个选手的「看它跑」</div></div>
+  <div id="hud"></div>
+  <div class="row">
+    <span class="note">速度</span>
+    <div class="row speed" id="speeds">
+      <button data-s="1" class="on">1 倍</button><button data-s="2">2 倍</button><button data-s="4">4 倍</button><button data-s="0">极速</button>
+    </div>
+    <button id="stopBtn" disabled>停</button>
+  </div>
+
+  <h2>② 选手</h2>
+  <div id="players"></div>
+  <div class="row">
+    <button id="addBtn">+ 加一个选手</button>
+    <button id="allBtn" class="pri">全部跑一遍，出成绩</button>
+  </div>
+
+  <h2>③ 成绩</h2>
+  <div class="card" id="results"><span class="note">还没比过。</span></div>
+
+  <h2>题目（发给各家 AI）</h2>
+  <div class="card">
+    <div class="row" style="margin-bottom:8px"><button id="copyBtn" class="pri">复制题目</button><span class="note">复制后发给豆包、ChatGPT、Claude…，把它们回的代码粘到上面的选手框里</span></div>
+    <details><summary>看题目全文</summary><pre id="prompt"></pre></details>
+  </div>
+</main>
+<div id="toast"></div>
+
+<script src="jsnes.min.js"></script>
+<script>
+"use strict";
+// ---------- 题目 ----------
+const PROMPT = `你要写一段 JavaScript，控制 FC 游戏初代《超级马力欧兄弟》里的马力欧闯关。你的代码会和其他 AI 写的代码比赛。
+
+【比赛规则】
+- 从 1-1 开始，3 条命，命用完就结束。
+- 排名先比到达的关卡（越后越好），同一关比在这一关走了多远，再比死得少，最后比用时短。
+- 游戏开始画面由裁判自动跳过，从马力欧能动的第一帧起交给你。
+
+【你要交的东西】
+只交一段代码，里面必须有一个函数 decide(g)。游戏每一帧（每秒 60 帧）调用它一次，你返回这一帧要按住哪些键：
+  return { right: true, B: true, A: false };
+能用的键：right、left、up、down、A（跳）、B（按住是跑，大火力状态时是发火球）。没写的键算松开。
+可以在函数外面定义变量，用来记住上一帧的情况。不许用 setTimeout、异步、网络。每次调用要在 1 毫秒内算完。
+
+【g 里有什么】
+g.frame        从交给你开始数的帧数
+g.level        当前关卡，比如 "1-2"
+g.mario.x      马力欧在整关里的横坐标（像素，往右变大；一格 16 像素）
+g.mario.y      马力欧脚底在屏幕上的高度（像素，往下变大；站在 1-1 地面上时是 208）
+g.mario.vx     横向速度（正数往右）
+g.mario.vy     纵向速度（负数往上）
+g.mario.onGround  是否站在地上（true/false）
+g.mario.big    是否是大个子
+g.enemies      屏幕上的敌人数组，每个是 { x, y, type }，x 和马力欧同一套坐标，y 是脚底高度（大致）
+g.block(dx, dy)  马力欧附近的格子是不是实心的（true/false）。以马力欧脚所在的那一格为原点，
+               dx 往右数几格（负数往左），dy 往下数几格（负数往上）。
+               例：g.block(1, 0) 前面一格有没有墙；g.block(1, 1) 前面一格脚下有没有地（没有就是坑）。
+               只能看到大约当前屏幕和下一屏的范围，往前看十几格以内比较可靠。
+g.tileId(dx, dy) 同上，但给出格子的原始编号（0 是空）
+g.ram(addr)    直接读游戏内存（0x0000~0x07FF），会的话可以自己找更多信息
+g.prevKeys     你上一帧返回的按键
+
+【操作上的坑】
+- 跳要「按下 A」：如果上一帧 A 已经按着，这一帧继续按不会再跳。所以落地后要先松开 A 至少一帧才能再跳。
+- A 按得越久跳得越高（大约按 15~20 帧是最高的跳）。
+- 按住 B 跑起来跳得更远，很多坑需要助跑。
+- 掉进坑、碰到敌人侧面会死；从上面踩敌人不会死。
+- 超时（游戏右上角时间到 0）也会死，所以别原地不动。
+
+只回复一个代码块，不要解释。`;
+
+// ---------- 小工具 ----------
+const $ = s => document.querySelector(s);
+const toast = (t) => { const e = $("#toast"); e.textContent = t; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 1800); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const s8 = v => v > 127 ? v - 256 : v;
+const fmtTime = f => { const s = Math.round(f / 60); return Math.floor(s / 60) + " 分 " + (s % 60) + " 秒"; };
+
+const SAMPLE = `// 示范 AI：一直往右跑，前面有墙、坑、敌人就跳
+let hold = 0;
+function decide(g) {
+  const m = g.mario;
+  const k = { right: true, B: true };
+  const wall = g.block(1, 0) || g.block(1, -1) || g.block(2, 0);
+  const pit = !g.block(1, 1) && !g.block(2, 1) && m.onGround;
+  const foe = g.enemies.some(e => e.x > m.x && e.x - m.x < 48 && Math.abs(e.y - m.y) < 24);
+  if (hold > 0) { k.A = true; hold--; }
+  else if (m.onGround && (wall || pit || foe) && !g.prevKeys.A) { k.A = true; hold = 18; }
+  return k;
+}`;
+
+// ---------- 存储 ----------
+const LS = { rom: "nesai.rom", romName: "nesai.romName", players: "nesai.players", results: "nesai.results" };
+let romData = null;
+let players = JSON.parse(localStorage.getItem(LS.players) || "null") || [{ name: "示范 AI", code: SAMPLE }];
+let results = JSON.parse(localStorage.getItem(LS.results) || "{}");
+const savePlayers = () => localStorage.setItem(LS.players, JSON.stringify(players));
+const saveResults = () => localStorage.setItem(LS.results, JSON.stringify(results));
+
+function setRom(bytes, name, persist) {
+  if (bytes[0] !== 0x4E || bytes[1] !== 0x45 || bytes[2] !== 0x53 || bytes[3] !== 0x1A) { toast("这不是 FC 游戏文件（.nes）"); return false; }
+  romData = bytes;
+  $("#romName").textContent = name + "（" + Math.round(bytes.length / 1024) + " KB）";
+  $("#pickBtn").textContent = "换游戏文件";
+  $("#pickBtn").classList.remove("pri");
+  if (persist) {
+    let s = ""; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    try { localStorage.setItem(LS.rom, btoa(s)); localStorage.setItem(LS.romName, name); } catch (e) { toast("文件太大，没能存下，下次要重新选"); }
+  }
+  return true;
+}
+(function loadSavedRom() {
+  const b = localStorage.getItem(LS.rom);
+  if (!b) return;
+  const s = atob(b), u = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+  setRom(u, localStorage.getItem(LS.romName) || "上次的游戏", false);
+})();
+$("#pickBtn").onclick = () => $("#romFile").click();
+$("#romFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (setRom(new Uint8Array(await f.arrayBuffer()), f.name, true)) toast("已载入");
+};
+// 测试用：?rom=地址
+(async () => {
+  const u = new URLSearchParams(location.search).get("rom");
+  if (u) { const r = await fetch(u); setRom(new Uint8Array(await r.arrayBuffer()), u.split("/").pop(), false); }
+})();
+
+// ---------- 画面 ----------
+const cv = $("#screen"), ctx = cv.getContext("2d");
+const img = ctx.createImageData(256, 240), px32 = new Uint32Array(img.data.buffer);
+let lastBuf = null;
+function draw() { if (!lastBuf) return; for (let i = 0; i < 61440; i++) px32[i] = 0xFF000000 | lastBuf[i]; ctx.putImageData(img, 0, 0); }
+
+// ---------- 一局比赛 ----------
+const KEYS = { A: 0, B: 1, select: 2, start: 3, up: 4, down: 5, left: 6, right: 7 };
+const MAX_FRAMES = 60 * 60 * 30; // 保险：游戏时间 30 分钟封顶
+
+function makeRun(player) {
+  const nes = new jsnes.NES({ onFrame: b => { lastBuf = b; }, emulateSound: false });
+  nes.loadROM(romData);
+  const m = nes.cpu.mem;
+  let decide;
+  try { decide = new Function(player.code + "\n;return typeof decide === 'function' ? decide : null;")(); }
+  catch (e) { return { error: "代码有语法错误：" + e.message }; }
+  if (!decide) return { error: "代码里没找到 decide 函数" };
+
+  const st = { f: 0, myF: 0, started: false, prevKeys: {}, lives: -1, deaths: 0, levelIdx: 0, level: "1-1", best: 0, done: false, cleared: 0, error: null };
+  const levelName = () => (m[0x75F] + 1) + "-" + (m[0x75C] + 1);
+  const levelIdx = () => m[0x75F] * 4 + m[0x75C];
+  function tileAt(px, sy) {
+    const row = (sy - 32) >> 4;
+    if (row < 0 || row > 12 || px < 0) return 0;
+    return m[0x500 + ((px >> 8) & 1) * 0xD0 + row * 16 + ((px >> 4) & 15)];
+  }
+  function step() {
+    let k = {};
+    const playing = m[0x770] === 1 && m[0x0E] === 8;
+    if (!st.started) {
+      if (st.f >= 60 && st.f < 70) k.start = true;
+      if (m[0x770] === 1 && st.f > 70) st.started = true;
+    } else if (playing) {
+      const x = m[0x6D] * 256 + m[0x86], feet = m[0xCE] + 32;
+      const fx = x + 8, frow = (feet - 1) >> 4;
+      const tid = (dx, dy) => tileAt(fx + dx * 16, (frow + dy) * 16 + 8);
+      const en = [];
+      for (let i = 0; i < 5; i++) if (m[0x0F + i]) en.push({ x: m[0x6E + i] * 256 + m[0x87 + i], y: m[0xCF + i] + 24, type: m[0x16 + i] });
+      const g = {
+        frame: st.myF, level: levelName(),
+        mario: { x, y: feet, vx: s8(m[0x57]), vy: s8(m[0x9F]), onGround: m[0x1D] === 0, big: m[0x754] === 0 },
+        enemies: en,
+        block: (dx, dy) => { const t = tid(dx | 0, dy | 0); return t !== 0 && t !== 0xC2 && t !== 0xC3; },
+        tileId: (dx, dy) => tid(dx | 0, dy | 0),
+        ram: a => m[a & 0x7FF],
+        prevKeys: Object.assign({}, st.prevKeys),
+      };
+      try { k = decide(g) || {}; } catch (e) { st.error = "代码运行出错：" + e.message; st.done = true; return; }
+      st.myF++;
+      const li = levelIdx();
+      if (li > st.levelIdx) { st.levelIdx = li; st.best = 0; st.cleared++; }
+      st.level = levelName();
+      if (li === st.levelIdx) st.best = Math.max(st.best, x);
+    }
+    st.prevKeys = {};
+    for (const n in KEYS) { if (k[n]) { nes.buttonDown(1, KEYS[n]); st.prevKeys[n] = true; } else nes.buttonUp(1, KEYS[n]); }
+    nes.frame();
+    st.f++;
+    const lv = m[0x75A];
+    if (st.started && st.lives >= 0 && lv < st.lives) st.deaths++;
+    if (st.started) st.lives = lv;
+    if (st.started && m[0x770] === 3) { st.deaths++; st.done = true; st.over = true; }
+    if (st.f > MAX_FRAMES) st.done = true;
+  }
+  return { st, step, livesLeft: () => (st.started && !st.over) ? m[0x75A] + 1 : 0 };
+}
+
+// ---------- 运行控制 ----------
+let speed = 1, run = null, runPlayer = -1, queue = [], acc = 0, lastT = 0, raf = 0;
+$("#speeds").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  speed = +b.dataset.s;
+  for (const x of $("#speeds").children) x.classList.toggle("on", x === b);
+};
+function hud() {
+  if (!run) { $("#hud").innerHTML = ""; return; }
+  const s = run.st, p = players[runPlayer];
+  $("#hud").innerHTML = `<span>选手 <b>${esc(p.name)}</b></span><span>关卡 <b>${s.level}</b></span><span>剩 <b>${run.livesLeft()}</b> 条命</span><span>这关走了 <b>${s.best}</b></span><span>游戏时间 <b>${fmtTime(s.f)}</b></span>`;
+}
+function startRun(i) {
+  if (!romData) { toast("先选择游戏文件"); return false; }
+  const r = makeRun(players[i]);
+  if (r.error) { recordResult(i, { error: r.error }); renderPlayers(); return false; }
+  run = r; runPlayer = i; acc = 0; lastT = performance.now();
+  $("#empty").style.display = "none";
+  $("#stopBtn").disabled = false;
+  if (!raf) raf = requestAnimationFrame(loop);
+  return true;
+}
+function finishRun() {
+  const s = run.st;
+  recordResult(runPlayer, s.error ? { error: s.error, level: s.level, best: s.best, deaths: s.deaths, frames: s.f, levelIdx: s.levelIdx }
+    : { level: s.level, levelIdx: s.levelIdx, best: s.best, deaths: s.deaths, frames: s.f, cleared: s.cleared });
+  run = null;
+  nextInQueue();
+}
+function nextInQueue() {
+  while (queue.length) { if (startRun(queue.shift())) return; }
+  $("#stopBtn").disabled = true;
+  hud();
+}
+function loop(t) {
+  raf = 0;
+  if (!run) return;
+  if (speed === 0) {
+    const until = performance.now() + 14;
+    while (run && performance.now() < until) { for (let n = 0; n < 20 && !run.st.done; n++) run.step(); if (run.st.done) break; }
+  } else {
+    acc += Math.min(100, t - lastT) * speed * 60 / 1000;
+    while (acc >= 1 && !run.st.done) { run.step(); acc--; }
+  }
+  lastT = t;
+  draw(); hud();
+  if (run.st.done) finishRun();
+  if (run) raf = requestAnimationFrame(loop);
+}
+function abortRun() { run = null; $("#stopBtn").disabled = true; hud(); }
+$("#stopBtn").onclick = () => { queue = []; abortRun(); };
+
+// ---------- 成绩 ----------
+function recordResult(i, r) { results[players[i].name] = r; saveResults(); renderResults(); }
+function scoreKey(r) { return r.error && r.frames === undefined ? -1 : (r.levelIdx || 0) * 100000 + (r.best || 0); }
+function renderResults() {
+  const names = players.map(p => p.name).filter(n => results[n]);
+  if (!names.length) { $("#results").innerHTML = '<span class="note">还没比过。</span>'; return; }
+  names.sort((a, b) => { const A = results[a], B = results[b]; return scoreKey(B) - scoreKey(A) || (A.deaths || 0) - (B.deaths || 0) || (A.frames || 0) - (B.frames || 0); });
+  $("#results").innerHTML = names.map((n, k) => {
+    const r = results[n];
+    if (r.error && r.frames === undefined) return `<div class="res"><div class="rank">–</div><div><div class="name">${esc(n)}</div><div class="err">${esc(r.error)}</div></div></div>`;
+    const pct = Math.min(100, Math.round((r.best || 0) / 3200 * 100));
+    return `<div class="res"><div class="rank">${k + 1}</div><div style="flex:1"><div class="name">${esc(n)}</div>
+      <div class="meta">到了 <b>${r.level}</b>，这关走了 ${r.best} 像素 · 死 ${r.deaths} 次 · 游戏时间 ${fmtTime(r.frames)}</div>
+      ${r.error ? `<div class="err">${esc(r.error)}</div>` : ""}
+      <div class="bar"><i style="width:${pct}%"></i></div></div></div>`;
+  }).join("");
+}
+
+// ---------- 选手 ----------
+function renderPlayers() {
+  $("#players").innerHTML = players.map((p, i) => `
+    <div class="card" data-i="${i}">
+      <div class="p-head"><input type="text" class="pname" value="${esc(p.name)}" placeholder="选手名字，比如 豆包"><button class="go pri">看它跑</button><button class="del" title="删除">删</button></div>
+      <textarea class="pcode" spellcheck="false" placeholder="把 AI 回给你的代码整段粘到这里">${esc(p.code)}</textarea>
+      ${results[p.name] && results[p.name].error && results[p.name].frames === undefined ? `<div class="err">${esc(results[p.name].error)}</div>` : ""}
+    </div>`).join("");
+}
+$("#players").addEventListener("input", e => {
+  const c = e.target.closest(".card"); if (!c) return;
+  const p = players[+c.dataset.i];
+  if (e.target.classList.contains("pname")) {
+    const old = p.name; p.name = e.target.value.trim() || "无名选手";
+    if (results[old] && !results[p.name]) { results[p.name] = results[old]; delete results[old]; saveResults(); renderResults(); }
+  }
+  if (e.target.classList.contains("pcode")) { p.code = e.target.value; delete results[p.name]; saveResults(); renderResults(); }
+  savePlayers();
+});
+$("#players").addEventListener("click", e => {
+  const c = e.target.closest(".card"); if (!c) return;
+  const i = +c.dataset.i;
+  if (e.target.classList.contains("go")) {
+    queue = []; abortRun();
+    startRun(i);
+    $("#screenWrap").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  if (e.target.classList.contains("del")) {
+    if (!confirm("删掉选手「" + players[i].name + "」？")) return;
+    delete results[players[i].name]; players.splice(i, 1); savePlayers(); saveResults(); renderPlayers(); renderResults();
+  }
+});
+$("#addBtn").onclick = () => {
+  let n = players.length + 1; while (players.some(p => p.name === "选手 " + n)) n++;
+  players.push({ name: "选手 " + n, code: "" }); savePlayers(); renderPlayers();
+  const all = document.querySelectorAll("#players .pcode"); all[all.length - 1].focus();
+};
+$("#allBtn").onclick = () => {
+  if (!romData) { toast("先选择游戏文件"); return; }
+  const names = new Set();
+  for (const p of players) { if (names.has(p.name)) { toast("有两个选手同名：" + p.name); return; } names.add(p.name); }
+  queue = players.map((_, i) => i).filter(i => players[i].code.trim());
+  abortRun(); nextInQueue();
+  if (speed !== 0) toast("想快点出成绩，可以把速度调成「极速」");
+};
+
+// ---------- 题目 ----------
+$("#prompt").textContent = PROMPT;
+$("#copyBtn").onclick = async () => {
+  try { await navigator.clipboard.writeText(PROMPT); toast("已复制，去发给 AI 吧"); }
+  catch (e) { const r = document.createRange(); $("#prompt").closest("details").open = true; r.selectNodeContents($("#prompt")); getSelection().removeAllRanges(); getSelection().addRange(r); toast("复制失败，已选中全文，长按复制"); }
+};
+
+renderPlayers(); renderResults(); hud();
+</script>
+</body>
+</html>
