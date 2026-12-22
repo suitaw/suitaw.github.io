@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>第 8 课 · 排故障：磁力启动器 · 矿山低压电工上岗课</title>
+<link rel="stylesheet" href="mine.css">
+<style>
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);margin:14px 0 0}
+.tabs button{border:0;border-right:1px solid var(--line);background:transparent;font:700 .88rem system-ui;color:var(--tx);min-height:46px;padding:0 2px}
+.tabs button:last-child{border-right:0}.tabs button.on{background:var(--tx);color:var(--bg)}
+.pane{display:none}.pane.on{display:block}
+#stage{position:relative;border:1px solid var(--line);border-top:0;background:#9b978c;aspect-ratio:1/1.12;overflow:hidden;user-select:none;-webkit-user-select:none}
+#gl{position:absolute;inset:0}
+#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#ov .pb{pointer-events:auto;touch-action:none;cursor:grab}
+#ld{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:#fff;pointer-events:none}
+.views{display:flex;border:1px solid var(--line);border-top:0;background:var(--card)}
+.views button{flex:1;border:0;border-right:1px solid var(--line2);background:transparent;font:.84rem system-ui;color:var(--tx);min-height:44px;padding:0 2px}
+.views button:last-child{border:0}.views button.on{background:var(--accbg);color:var(--acc);font-weight:700}
+.pi dt{font-weight:700;font-size:.85rem;color:var(--tx2);margin-top:9px}.pi dd{margin:1px 0 0}.pi dl{margin:4px 0}
+.plist{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.plist button{border:1px solid var(--tx3);background:var(--bg);color:var(--tx);font:.84rem system-ui;padding:0 10px;min-height:38px}
+.plist button.y{color:var(--ok);border-color:var(--ok);background:var(--okbg)}.plist button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.hold{user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
+.hold:active,.hold.dn{background:var(--tx);color:var(--bg)}
+.st{border-left:3px solid var(--pw);background:var(--canvas);padding:9px 12px;margin:10px 0;font-size:.95rem;min-height:3.6em}
+.lamps{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.86rem;margin:8px 0}
+.lamps i{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #555;margin-right:5px;background:#ccc}
+.lamps i.g{background:#30b050}.lamps i.r{background:#e03020}.lamps i.o{background:#f08a20}
+.lcd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;background:#a9b79f;border:2px solid var(--tx);padding:6px 12px;margin:0;position:absolute;left:8px;right:8px;top:8px;opacity:.94;pointer-events:none;min-height:52px}
+.lcd b{font:700 1.7rem ui-monospace,monospace;color:#141a12}.lcd span{font-size:.82rem;color:#2c3528;text-align:right}
+.job{border:2px solid var(--tx);background:#fff;padding:10px 14px;margin:12px 0}
+.job .h{font-weight:800}
+details{border:1px solid var(--line);background:var(--card);margin:8px 0}
+summary{padding:12px 14px;font-weight:700;cursor:pointer}
+details .in{border-top:1px solid var(--line2);padding:4px 14px 10px}
+.cz{border-bottom:1px dashed var(--tx3);padding:9px 0;font-size:.93rem}.cz:last-child{border:0}
+.dev{list-style:none;padding:0;margin:10px 0;font-size:.92rem}.dev li{border-bottom:1px solid var(--line2);padding:6px 0;color:var(--tx3)}.dev li.on{color:var(--tx);font-weight:700}
+</style>
+</head>
+<body>
+<div class="top"><a href="index.html">‹ 课表</a><span class="t">第 8 课 · 排故障</span></div>
+<div class="wrap">
+<div class="kick">第 8 课 · 第 1 台</div>
+<h1>磁力启动器</h1>
+<p class="sub"><b>它就是井下电机的「开关」。</b>局扇、水泵要转、要停，按的就是它。它里面还带着保护：电机过载、漏电，它会自己断开。这一页认它的长相，看懂图，学接线，最后自己拿表笔找故障。</p>
+<ul class="dev"><li class="on">① 磁力启动器（这一页）</li><li>② 馈电开关 · ③ 局扇、潜水泵 · ④ 照明综保 · ⑤ 电机车 —— 还没做</li></ul>
+
+<div class="must"><div class="h">本课必记（保命的，要背熟）</div><ol>
+<li><b>手把拉开了，桶里还是有电。</b>进线到隔离开关那一截一直带电。开盖干活前，要停<b>上一级</b>的电，再锁、验、放、接、挂。</li>
+<li><b>保护动作了，先查电机和电缆。</b>不能短接保护器，不能把旋钮往大了拧，不能拿铜丝当保险。</li>
+<li><b>查故障用停电量电阻的办法。</b>你们禁令写了严禁带电作业；要通电试，搬到地面检修台，师傅在旁边。</li>
+</ol><div class="row"><a class="btn go" href="recite.html" style="text-decoration:none">背给 AI 听 ›</a></div></div>
+
+<div class="tabs" id="tabs"><button data-t="look" class="on">认实物</button><button data-t="sch">看原理图</button><button data-t="wire">接远控</button><button data-t="fix">排故障</button></div>
+<div id="slot-top"><div id="stage"><div id="gl"></div><svg id="ov"></svg><div class="lcd" id="lcd" style="display:none"><b id="lcdv">OL</b><span id="lcdn"></span></div><div id="ld">正在加载 3D……（第一次要联网）</div></div><div class="views" id="views"></div></div>
+
+<div class="pane on" id="p-look">
+  <div class="how"><b>怎么看：</b>左右拖可以转着看，点哪个零件，下面就讲哪个。紧挨着图的那排按钮能开门看里面、看芯子背面、打开接线盒。</div>
+  <div class="plist" id="plist"></div>
+  <div class="card pi" id="pinfo"></div>
+  <p class="sub">外形照 QBZ-80 的实物照片做的，里面零件的位置各厂不同，是示意。<span class="src chk">需核实 · 你们矿用的是不是这种，拍张照给我就能改</span></p>
+</div>
+
+<div class="pane" id="p-sch">
+  <div class="fig" style="margin-top:0;border-top:0"><svg id="sch" viewBox="0 0 360 412"></svg>
+  <div class="cap"><b>怎么看这张图：</b>左边三根竖线是<b>主回路</b>，大电流，直接供电机。右边是<b>控制回路</b>，只有 36V，管「让不让左边接通」。圆圈里的数字是线号，跟桶里端子排上的号一一对应。<br><b style="color:#d9480f">橙色</b>：电已经送到这里；<b style="color:#2257c9">蓝色</b>：连着回路的另一头（9 号）；灰色：两头都没接上。<b>线圈一边橙、一边蓝，它才会吸合</b>（变黄）。点图上的零件，下面讲它是干嘛的。</div></div>
+  <div class="row"><button class="btn" id="s-qs">合上隔离手把</button><button class="btn hold" id="s-1">按住 起动</button><button class="btn hold" id="s-2">按住 停止</button></div>
+  <div class="st" id="s-say"></div>
+  <div class="card pi" id="sinfo"><p class="sub" style="margin:0">点图上任何一个零件，这里讲它是干嘛的。</p></div>
+</div>
+
+<div class="pane" id="p-wire">
+  <div class="st" id="w-say"></div>
+  <div class="row"><button class="btn" id="w-link">拆掉 2–9 短接片</button><button class="btn" id="w-clr">线全拆掉</button></div>
+  <div class="row"><button class="btn go" id="w-pow">送电试</button><button class="btn hold" id="w-1">按住 远方起动</button><button class="btn hold" id="w-2">按住 远方停止</button></div>
+  <div class="lamps" id="w-lamp"></div>
+  <div class="how"><b>要做的事：</b>让远处的按钮盒也能起停。从开关接线盒的 <b>1、2、9</b> 三个端子，各拉一根线到下面按钮盒的三个铜柱。按住端子往下拖，拖到铜柱松手。<br>按钮盒里：绿的是起动（常开），红的是停止（常闭），两个按钮中间那个铜柱是它们的公共点。</div>
+  <details><summary>不会接？看正确接法和为什么</summary><div class="in">
+    <div class="cz"><b>1 → 起动按钮外头</b>，<b>2 → 中间公共点</b>，<b>9 → 停止按钮外头</b>，再拆掉 2–9 短接片，近远控拨到「远」。</div>
+    <div class="cz"><b>为什么：</b>按起动时，电走 1 → 起动 → 中间 → 停止 → 9，成回路，继电器吸合。松手后，接触器的自保触点 KM2 把 1 和 2 接住，电改走 2 → 停止 → 9，所以还在转。按停止，这条路断开，电机停。</div>
+    <div class="cz"><b>接错会怎样（现场常见）：</b><br>1、9 接反 → 不自保，一松手就停。<br>1、2 接反 → 一送电自己就转，停止一松手又转起来。<br>短接片没拆，或者 2 号线破皮碰到外壳 → 能起动，停不下来。</div>
+    <div class="cz sub">9 号在开关里通着外壳（地），所以有的师傅说「停止按钮接地」，说的是同一个意思。端子号以你们开关门里贴的图为准。</div></div></details>
+</div>
+
+<div class="pane" id="p-fix">
+  <div class="job" id="job"></div>
+  <div class="st" id="f-say"></div>
+  <div id="safe"></div>
+  <div class="row" id="ops"></div>
+  <div class="lamps" id="f-lamp"></div>
+  <div class="card" id="f-pick" style="display:none"></div>
+  <details id="f-sch"><summary>翻开原理图（表笔点到哪，图上就圈到哪）</summary><div class="fig" style="margin:0;border-width:1px 0 0"><svg id="sch2" viewBox="0 0 360 412"></svg></div></details>
+</div>
+
+<h2><span class="no">8.1</span>故障表：看现象，找原因</h2>
+<p class="sub">先分清<b>里面有没有「嗒」一声</b>，能少走一半弯路：没声，查按钮、保险、保护器这一路；有轻轻一声、电机不转，查接触器线圈这一路。</p>
+<div id="ftable"></div>
+<p class="sub"><span class="src">出处 · 厂家（电光）售后故障表</span><span class="src">出处 · 《QBZ-80 系列新型控制装置设计与应用》原理图</span><span class="src chk">需核实 · 电阻值是示意，以实测好的同型号为准</span></p>
+
+<div class="pager" id="pager"></div>
+<div class="foot">原理图的线号按煤矿常用的 QBZ-80 画。你们是铁矿，用的可能是别的型号，里面的道理一样，号码以开关门里贴的图为准。</div>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
+<script src="mine-book.js"></script><script src="mine-qbz.js"></script><script src="qbz-sch.js"></script><script src="qbz-parts.js"></script>
+<script src="m8.js"></script>
+<script type="module">
+import('./qbz-3d.js').then(function(m){ document.getElementById('ld').style.display = 'none'; M8.ready(m.createQBZ(document.getElementById('gl'), M8.hooks)); })
+.catch(function(e){ document.getElementById('ld').textContent = '3D 没加载出来（可能没网，或手机浏览器不支持）。原理图和故障表照样能看。'; console.warn(e); });
+</script>
+</body>
+</html>
