@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>第 13 课 · 热继电器、按钮、中间继电器 · 矿山低压电工上岗课</title>
+<link rel="stylesheet" href="mine.css">
+<style>
+.fig svg{user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.fig svg text{font-family:system-ui,sans-serif}
+.tm,.hot{cursor:pointer}.pb{cursor:grab}
+.sym{border:2px solid var(--line);background:#fff;padding:10px 14px;margin:12px 0}
+.sym b{display:block;font-size:.8rem;color:var(--tx2)}
+.picks,.two{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+.picks .btn,.two .btn{font-size:.86rem;line-height:1.3;padding:8px}
+.info.bad{border-color:var(--err);background:var(--errbg)}.info.ok{border-color:var(--ok);background:var(--okbg)}
+.log{font-size:.85rem;color:var(--tx2);margin:6px 0;padding-left:1.2em}
+.ord{display:grid;gap:6px;margin:10px 0}.ord .btn{justify-content:flex-start;text-align:left;font-size:.9rem;line-height:1.4;padding:8px 12px}
+.done{padding-left:1.8em;margin:10px 0}.done li{margin:5px 0}
+.box3{border:1px solid var(--line);background:var(--canvas);margin:14px 0;min-height:110px;display:flex;align-items:center;justify-content:center}
+.box3.on{display:block}.box3.k3d-v{border-radius:0;aspect-ratio:auto;height:340px;min-height:0}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.btns .btn.on{background:var(--tx);color:var(--bg)}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}.three .btn{font-size:.86rem;line-height:1.25;padding:6px 4px}.three .btn.on{background:var(--tx);color:var(--bg)}
+details{border:1px solid var(--line);background:var(--card);margin:8px 0;padding:0 14px}
+summary{min-height:48px;display:flex;align-items:center;font-weight:700;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}summary::after{content:'＋';margin-left:auto;padding-left:10px}details[open] summary::after{content:'－'}
+details p{margin:0 0 12px}
+</style>
+</head>
+<body>
+<div class="top"><a href="index.html">‹ 课表</a><span class="t">第 13 课 · 热继、按钮、中继</span></div>
+<div class="wrap">
+<div class="kick">第 13 课 · 维修间</div>
+<h1>热继电器、按钮、中间继电器</h1>
+<p class="sub">这三样都是控制回路里的小件。<b>按钮</b>发命令，<b>中间继电器</b>传话，<b>热继电器</b>看着电机别过载。电机起不来、停不下，很多时候就是它们坏了。</p>
+<div class="must"><div class="h">本课必记</div><ol>
+<li><b>热继电器跳了，先查为什么过载，再复位。</b>要等它凉下来才按得动。</li>
+<li><b>整定电流照电机铭牌的额定电流调。</b>不许为了不跳往大调。</li>
+<li><b>热继电器不管短路。</b>短路靠断路器或保险。</li>
+<li><b>停止按钮用常闭，起动按钮用常开。</b>量的时候松开、按下各量一次。</li>
+<li><b>继电器先看线圈电压，再对脚号。</b>换的时候型号、电压、脚数都要一样。</li>
+</ol><div class="row"><a class="btn go" href="recite.html" style="text-decoration:none">背给 AI 听 ›</a></div></div>
+
+<h2><span class="no">13.1</span>热继电器：看它怎么跳</h2>
+<div class="how"><b>怎么看：</b>电机的电流从里面三根电热丝过。电流一大，金属片受热往一边弯，推开触点 95-96，接触器就断电。点下面三个按钮，看它弯不弯。</div>
+<div class="box3" id="fr3"><button class="btn go" data-load="fr">打开 3D 热继电器</button></div>
+<div id="fr3c"></div>
+<div class="three" id="frx"><button class="btn" data-x="1">电流正常</button><button class="btn" data-x="1.5">过载 1.5 倍</button><button class="btn" data-x="6">电机卡死 6 倍</button></div>
+<div class="card info" id="frsay"></div>
+<div class="row"><button class="btn go" id="frrst">按复位</button></div>
+<div class="card"><div class="h">厂家给的数（JR36）</div><ul class="li">
+<li>1.05 倍：2 小时内<b>不跳</b>。</li><li>1.2 倍：2 小时内跳。</li><li>1.5 倍：2 分钟内跳。</li></ul>
+所以它跳得慢是正常的。电机起动那几秒电流很大，它不能马上就跳。上面的动画快放了 30 倍。</div>
+
+<h2><span class="no">13.2</span>按钮：为什么停止用常闭</h2>
+<div class="how"><b>怎么看：</b>按图上的红钮、绿钮，看触点通断。再点「剪断」，看电机会怎样。</div>
+<div class="fig"><svg id="sb" viewBox="0 0 360 230" role="img" aria-label="起动停止控制回路"></svg><div class="cap" id="sbsay"></div></div>
+<div class="row"><button class="btn" id="cut">剪断停止按钮的线</button><button class="btn" id="sbre">恢复</button></div>
+<p class="sub">一般红色是停，绿色是起动。急停是红色大蘑菇头，底下垫黄色。<span class="src chk">需核实 · 你们矿按钮颜色有没有另外规定</span></p>
+
+<h2><span class="no">13.3</span>中间继电器：一个信号变几个</h2>
+<p>它就是<b>小号的接触器</b>：线圈一吸，几组触点一起动。触点小，只能管控制信号，<b>不能直接带电机</b>。</p>
+<div class="box3" id="ka3"><button class="btn go" data-load="ka">打开 3D 中间继电器</button></div>
+<div id="ka3c"></div>
+<div class="row"><button class="btn" id="kaon" style="flex:1">线圈通电</button></div>
+<div class="card info" id="kasay">点零件看它叫什么。</div>
+<h3>插座式的，看脚号</h3>
+<div class="how"><b>怎么看：</b>常见的透明小方块，插在底座上。下面是<b>两组触点</b>那种的接法。点「线圈通电」，看 9 从连着 1 变成连着 5。</div>
+<div class="fig"><svg id="pin" viewBox="0 0 360 236" role="img" aria-label="继电器脚号"></svg><div class="cap"><b>13、14 是线圈；9、12 是公共；1、4 是常闭；5、8 是常开。</b>照正泰 JZX-22F 两组触点的画。别的型号脚号不一样，<b>看壳上印的图</b>。</div></div>
+
+<h2><span class="no">13.4</span>动手：测 8 个，找出毛病</h2>
+<div class="how"><b>怎么玩：</b>元件都拆下来了，没有电。把<b>红、黑表笔</b>拖到两个螺丝上看读数。<b>OL</b> 不通，<b>接近 0</b> 通。下面的按钮可以按住它、复位它，再量一次。</div>
+<div class="sym"><b id="t-no"></b><span id="t-say"></span></div>
+<div class="fig"><svg id="tb" viewBox="0 0 360 380" role="img" aria-label="元件测量台"></svg><div class="cap" id="t-cap"></div></div>
+<div class="btns" id="t-act"></div>
+<ul class="log" id="tlog"></ul>
+<p style="margin-bottom:0"><b>你判断是什么毛病？</b></p>
+<div class="picks" id="tpick"></div>
+<div class="card info" id="tres">先量，再选。</div>
+<div class="row"><button class="btn go" id="tnext">下一个 ›</button></div>
+
+<h2><span class="no">13.5</span>毛病和办法</h2><div id="faults"></div>
+
+<h2><span class="no">13.6</span>这些不能干</h2>
+<div class="warn"><div class="h">图省事会出事</div><ul class="li">
+<li>热继电器老跳，把 95-96 短接，或者把整定往大拧。</li>
+<li>热继电器设成自动复位还不管：凉了自己恢复，有的接法<b>电机会突然自己转</b>。检修前一定停电挂牌。</li>
+<li>带着电拔插继电器。</li>
+<li>用线把停止按钮短接了试机：短接以后就停不下来了。</li></ul></div>
+<p class="sub">第 8 课的磁力启动器里，过载多半由<b>电子保护器</b>管，不一定有热继电器。<span class="src chk">需核实 · 你们车间哪些设备用热继电器</span></p>
+
+<h2><span class="no">13.7</span>自测</h2><div id="quiz"></div>
+<h2>资料</h2>
+<p class="sub">动作时间、手动/自动复位：正泰 JR36、NR2 产品资料。脚号：正泰 JZX-22F 产品资料。热继电器误动、不动的原因：JRS1 说明书故障表（只看到搜索摘要，原件没打开）。急停颜色：施耐德网站引用 IEC 60204-1、ISO 13850。3D 和原理：<a href="../electrician/c2-3.html">零基础学电工 2.3</a>、<a href="../electrician/c4-3.html">4.3</a>。其余是一般做法。</p>
+<div class="pager" id="pager"></div>
+</div>
+<script src="mine-book.js"></script>
+<script src="../electrician/elec-3d.js"></script>
+<script src="m13.js"></script>
+</body>
+</html>
