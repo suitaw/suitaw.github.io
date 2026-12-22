@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>第 12 课 · 馈电开关 · 矿山低压电工上岗课</title>
+<link rel="stylesheet" href="mine.css">
+<style>
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line)}
+.tabs button{border:0;border-right:1px solid var(--line);background:transparent;font:700 .86rem/1.25 system-ui;color:var(--tx);min-height:48px;padding:0 2px}
+.tabs button:last-child{border-right:0}.tabs button.on{background:var(--tx);color:var(--bg)}
+#stage{position:relative;height:400px;border:1px solid var(--line);border-top:0;background:#b9b4a6;overflow:hidden;user-select:none;-webkit-user-select:none}
+#stage canvas{position:absolute;inset:0;touch-action:none}
+#ld{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px}
+#tip{position:absolute;z-index:2;left:8px;top:8px;background:rgba(20,20,18,.8);color:#fff;font-size:.78rem;padding:3px 8px;pointer-events:none}
+.views{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-top:0;background:var(--card)}
+.views button{border:0;border-right:1px solid var(--line2);background:transparent;font:.86rem system-ui;color:var(--tx);min-height:44px}
+.ops{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+.ops .btn{font-size:.84rem;line-height:1.25;padding:6px 4px;min-height:48px;text-align:center}
+.info.bad{border-color:var(--err);background:var(--errbg)}.info.ok{border-color:var(--ok);background:var(--okbg)}
+.fig svg{user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}.fig svg text{font-family:system-ui,sans-serif}.hit{cursor:pointer}
+.picks{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+.log{font-size:.85rem;color:var(--tx2);margin:6px 0;padding-left:1.2em}
+details{border:1px solid var(--line);background:var(--card);margin:8px 0;padding:0 14px}
+summary{min-height:48px;display:flex;align-items:center;font-weight:700;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}summary::after{content:'＋';margin-left:auto;padding-left:10px}details[open] summary::after{content:'－'}
+details p{margin:0 0 12px}
+</style>
+</head>
+<body>
+<div class="top"><a href="index.html">‹ 课表</a><span class="t">第 12 课 · 馈电开关</span></div>
+<div class="wrap">
+<div class="kick">第 12 课 · 排故障</div>
+<h1>馈电开关</h1>
+<p class="sub">它是一整路的总闸。上面来电，下面分给水泵、局扇、照明的开关。下面哪里漏电、短路，它就跳，一跳停一片。</p>
+<div class="must"><div class="h">本课必记</div><ol>
+<li><b>严禁带电开盖。</b>修它，要停它自己，<b>还要停上一级</b>。</li>
+<li><b>手把拉到「断」，进线那头还有电。</b>手把断的只是里面的控制电源。</li>
+<li><b>跳闸了，先看显示写什么，再查原因。</b>没查清，不许复位硬送。</li>
+<li><b>跳漏电：一路一路分开摇，</b>找出坏的那路，先隔开，再送别的。</li>
+<li><b>不许短接保护，不许私自改整定值。</b></li>
+</ol><div class="row"><a class="btn go" href="recite.html" style="text-decoration:none">背给 AI 听 ›</a></div></div>
+
+<h2><span class="no">12.1</span>动手：认零件，按一遍</h2>
+<div class="how"><b>怎么看：</b><b>发橙光的铜件就是有电的地方。</b>单指转，双指放大。点零件看它是干什么的，或者用下面的按钮操作。</div>
+<div class="tabs" id="tabs"><button data-t="look">认零件</button><button data-t="on">送电</button><button data-t="leak">试漏电</button><button data-t="fix">开门检修</button></div>
+<div id="stage"><div id="ld">3D 加载中…</div><div id="tip"></div></div>
+<div class="views" id="views"><button data-v="front">正面</button><button data-v="inside">里面</button><button data-v="top">接线腔</button><button data-v="side">右侧</button></div>
+<div class="card info" id="say"></div>
+<div class="ops" id="ops"></div>
+<p class="sub">样子照几份厂家说明书的文字画的，不是某一台的真实尺寸。这是煤矿常见的隔爆型 KBZ，铁矿也可能用别的样式。<span class="src chk">需核实 · 你们用什么型号，手把断的是哪一段</span></p>
+
+<h2><span class="no">12.2</span>动手：跳漏电了，是谁漏</h2>
+<div class="how"><b>怎么玩：</b>馈电开关显示「漏电」，下面接着三路。先停电，再<b>点小开关把各路分开</b>，然后<b>点「摇」</b>量绝缘。开关合着时，连在一起的都会算进去。</div>
+<div class="fig"><svg id="net" viewBox="0 0 360 372" role="img" aria-label="馈电开关下面三路"></svg><div class="cap" id="netcap"></div></div>
+<div class="row"><button class="btn" id="stop" style="flex:1">停电、锁好、验电、放电</button></div>
+<ul class="log" id="nlog"></ul>
+<p style="margin-bottom:0"><b>哪一段漏电？</b></p>
+<div class="picks" id="npick"></div>
+<div class="card info" id="nres">局扇停了，先让人撤到有风的地方，再开始查。</div>
+<div class="row"><button class="btn go" id="nnext">换一个故障 ›</button></div>
+<div class="warn"><div class="h">摇之前</div>开关里的电子保护器怕高压，摇表的线别接到它上面。拆哪几个插头，看那台的说明书。<span class="src chk">需核实 · 你们开关摇绝缘前要拔什么</span></div>
+
+<h2><span class="no">12.3</span>显示什么，往哪查</h2><div id="faults"></div>
+
+<h2><span class="no">12.4</span>整定值是什么</h2>
+<p>就是「电流到多大才跳」的那个数。定小了老误跳，定大了<b>该跳的时候不跳，电缆会着火</b>。</p>
+<ul class="li"><li><b>过载：</b>超得越多，跳得越快。两份说明书写的都是：1.5 倍约 1.5～3 分钟跳，6 倍约 8～14 秒跳。</li>
+<li><b>短路：</b>马上跳。</li>
+<li>规程要求：这一路最末端短路时的最小电流，不能小于整定值的 1.5 倍，不然末端短路它可能不跳。<span class="src">出处 · GB 16423-2020 6.7.3.3</span></li>
+<li>这个数由技术员算、按矿上的整定单设，<b>你负责核对，不负责改</b>。<span class="src chk">需核实 · 你们矿谁定、谁改</span></li></ul>
+
+<h2><span class="no">12.5</span>这些不能干</h2>
+<div class="warn"><div class="h">会出人命的</div><ul class="li">
+<li>带电开盖，或者只停了本级就伸手进去。</li>
+<li>老跳漏电，把漏电保护退掉、短接。</li>
+<li>不查原因，一遍一遍复位合闸。规程连「跳了自动再合」的装置都不许装。<span class="src">出处 · GB 16423-2020 6.7.3.2</span></li>
+<li>为了不跳，把整定值调大。</li>
+<li>分闸后不挂牌就去修下面的设备。</li></ul></div>
+
+<h2><span class="no">12.6</span>自测</h2><div id="quiz"></div>
+<h2>资料</h2>
+<p class="sub">结构、联锁、操作、故障处理：四份 KBZ 系列厂家说明书（文库网站转载，其中一份是平阳煤矿机械厂 KBZ-400(500)(630)Y）。规程：GB 16423-2020 6.7.3.2、6.7.3.3、6.7.8.3（网上转载版）。分路摇绝缘是一般做法，以矿上规程为准。</p>
+<div class="pager" id="pager"></div>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
+<script src="mine-book.js"></script>
+<script src="m12.js"></script>
+<script type="module">
+import('./kd-3d.js').then(function(m){ const D = m.createKD(document.getElementById('stage'), {onPick:KD.pick}); document.getElementById('ld').style.display = 'none'; KD.ready(D); })
+ .catch(function(e){ console.error(e); document.getElementById('ld').textContent = '3D 没加载出来（要联网）。下面的按钮和排查照样能用。'; });
+</script>
+</body>
+</html>
