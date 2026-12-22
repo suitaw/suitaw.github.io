@@ -171,14 +171,14 @@ const conc = canvasTex(512,512,(g,w,h)=>{ g.fillStyle = '#8c887e'; g.fillRect(0,
 const floor = new T.Mesh(new T.PlaneGeometry(60,60), new T.MeshStandardMaterial({map:conc, roughness:.95, bumpMap:noise, bumpScale:1})); floor.rotation.x = -Math.PI/2; floor.position.y = -3.06; floor.receiveShadow = true; scene.add(floor); scene.fog = new T.Fog(0x9b978c, 18, 40);
 
 /* ── 视图、动画 ── */
-const VIEWS = { out:{t:[.15,.1,0], d:[7.5,3.1,11.5], door:0, lid:0, shell:1}, in:{t:[0,-.32,0], d:[0,.2,7.3], door:1, lid:0, shell:1}, back:{t:[0,0,0], d:[1.5,1.0,-7.0], door:0, lid:0, shell:0}, jb:{t:[0,JY,1.05], d:[0,8.9,1.7], door:0, lid:1, shell:1} };
+const VIEWS = { out:{t:[.15,.1,0], d:[7.5,3.1,11.5], door:0, lid:0, shell:1}, in:{t:[0,-.32,0], d:[0,.2,7.3], door:1, lid:0, shell:1}, back:{t:[0,0,0], d:[1.5,1.0,-7.0], door:0, lid:0, shell:0}, jb:{t:[0,JY,1.05], d:[0,8.9,1.7], door:0, lid:1, shell:1}, ctl:{t:[2.5,.3,.1], d:[5.6,1.2,4.2], door:0, lid:0, shell:1} };
 let zm = 1, ox = .5, oy = .5, pitch = 0, full = false, view = 'out', yaw = 0, W = 1, H = 1, dirty = true, anim = null, qs = 0, qsT = 0, kmP = 0, kmT = 0, zjT = 0, zjP = 0;
 const cur = {t:V(0,0,0), d:V(1,1,1), door:0, lid:0};
 function apply(){ const c = Math.cos(yaw), s = Math.sin(yaw), d = cur.d; const k = Math.max(1, .98/(W/H));
   cam.position.set(cur.t.x+(d.x*c+d.z*s)*k, cur.t.y+d.y*k, cur.t.z+(d.z*c-d.x*s)*k); cam.up.set(0, 1, view==='jb'?-.6:0); if(pitch){ const v = cam.position.clone().sub(cur.t), ax = V(v.z,0,-v.x).normalize(); v.applyAxisAngle(ax, pitch); cam.position.copy(cur.t).add(v); cam.position.y = Math.max(cam.position.y, -2.6); }
   cam.lookAt(cur.t); cam.updateMatrixWorld(); const hw = .5/zm; ox = Math.max(hw, Math.min(1-hw, ox)); oy = Math.max(hw, Math.min(1-hw, oy));
   if(zm>1) cam.setViewOffset(W, H, (ox-hw)*W, (oy-hw)*H, W/zm, H/zm); else cam.clearViewOffset();
-  hinge.rotation.y = -cur.door*2.25; hinge.visible = cur.door<.97; lid.visible = cur.lid<.5; lid.position.y = cur.lid*3; lever.rotation.x = .75-qs*1.5; arm.position.y = -kmP*.05; zjPush.position.z = .51-zjP*.045; }
+  hinge.rotation.y = -cur.door*2.25; hinge.visible = cur.door<.97; lid.visible = cur.lid<.5; lid.position.y = cur.lid*3; lever.rotation.x = 1.35-qs*2.1; arm.position.y = -kmP*.05; zjPush.position.z = .51-zjP*.045; }
 function setView(v, instant){ view = v; yaw = pitch = 0; zm = 1; ox = oy = .5; touch(); const a = VIEWS[v], sh = !!a.shell; shell.visible = jbox.visible = cables.visible = sh; if(v!=='jb') bench.visible = false;
   anim = {t0:performance.now(), f:{t:cur.t.clone(), d:cur.d.clone(), door:cur.door, lid:cur.lid}, a:a}; if(instant){ anim.t0 -= 5000; } dirty = true; }
 function tick(now){ requestAnimationFrame(tick);
@@ -190,29 +190,33 @@ new ResizeObserver(size).observe(host); size();
 R.domElement.addEventListener('webglcontextrestored', ()=>{ env(); dirty = true; });
 document.addEventListener('visibilitychange', ()=>{ dirty = true; });
 /* 左右拖转一点；点＝选零件 */
-const ray = new T.Raycaster(); let dn = null;
+const ray = new T.Raycaster(); let dn = null, pressF = null;
 const el = R.domElement; el.style.cssText = 'display:block;width:100%;height:100%;touch-action:pan-y';
 function touch(){ el.style.touchAction = full||zm>1 ? 'none' : 'pan-y'; opt.onZoom && opt.onZoom(zm); }
 /* 以屏幕上一点为中心缩放（fx,fy 是 0~1） */
 function zoomAt(z, fx, fy){ z = Math.max(1, Math.min(5, z)); const px = ox+(fx-.5)/zm, py = oy+(fy-.5)/zm; zm = z; ox = px-(fx-.5)/z; oy = py-(fy-.5)/z; dirty = true; touch(); }
 const ps = new Map(); let pin = null;
 const two = ()=>{ const a = [...ps.values()], r = el.getBoundingClientRect(); return {d:Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y)||1, x:((a[0].x+a[1].x)/2-r.left)/r.width, y:((a[0].y+a[1].y)/2-r.top)/r.height}; };
-el.addEventListener('pointerdown', e=>{ ps.set(e.pointerId, {x:e.clientX, y:e.clientY}); try{ el.setPointerCapture(e.pointerId); }catch(_){} if(ps.size===2){ pin = two(); if(dn) dn.mv = 99; return; } dn = {x:e.clientX, y:e.clientY, yaw:yaw, pitch:pitch, ox:ox, oy:oy, mv:0}; });
+/* 上手按：按在手把、按钮上时不转视角，交给页面 onPress(零件, 按下/松开) */
+function hitAt(e){ const r = el.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1, 1-(e.clientY-r.top)/r.height*2), cam); return ray.intersectObject(root, true).find(q=>vis(q.object)); }
+function unpress(id){ if(!dn || !dn.press || dn.id!==id) return false; const k = dn.press; dn = null; opt.onPress && opt.onPress(k, false); return true; }
+el.addEventListener('pointerdown', e=>{ if(dn && dn.press) return; ps.set(e.pointerId, {x:e.clientX, y:e.clientY}); try{ el.setPointerCapture(e.pointerId); }catch(_){} if(ps.size===2){ pin = two(); if(dn) dn.mv = 99; return; } dn = {x:e.clientX, y:e.clientY, yaw:yaw, pitch:pitch, ox:ox, oy:oy, mv:0, id:e.pointerId};
+  if(pressF){ const h = hitAt(e); let k = h && h.object.userData.part; if(k==='SB1'||k==='SB2') k = h.point.y>.62?'SB1':'SB2'; if(k && pressF(k)){ dn.press = k; opt.onPress && opt.onPress(k, true); } } });
 el.addEventListener('pointermove', e=>{ if(ps.has(e.pointerId)) ps.set(e.pointerId, {x:e.clientX, y:e.clientY});
   if(ps.size===2 && pin){ const t = two(); ox -= (t.x-pin.x)/zm; oy -= (t.y-pin.y)/zm; zoomAt(zm*t.d/pin.d, t.x, t.y); pin = t; return; }
-  if(!dn || pin) return; const dx = e.clientX-dn.x, dy = e.clientY-dn.y; dn.mv = Math.max(dn.mv, Math.abs(dx), full||zm>1?Math.abs(dy):0);
+  if(!dn || pin || dn.press) return; const dx = e.clientX-dn.x, dy = e.clientY-dn.y; dn.mv = Math.max(dn.mv, Math.abs(dx), full||zm>1?Math.abs(dy):0);
   if(zm>1){ if(dn.mv>6){ ox = dn.ox-dx/W/zm; oy = dn.oy-dy/H/zm; dirty = true; } return; }
   if(dn.mv>6 && view!=='jb'){ if(full){ const P = view==='out'?.75:.4; pitch = Math.max(-P, Math.min(view==='out'?.3:P, dn.pitch-dy*.006)); } const L = view==='out'?3.1:.55; yaw = Math.max(-L, Math.min(L, dn.yaw-dx*.008)); dirty = true; } });
 function vis(o){ while(o){ if(!o.visible) return false; o = o.parent; } return true; }
-el.addEventListener('pointerup', e=>{ ps.delete(e.pointerId); if(pin){ if(!ps.size) pin = null; dn = null; return; } if(dn && dn.mv<=6 && Math.abs(e.clientY-dn.y)<8){ const r = el.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1, 1-(e.clientY-r.top)/r.height*2), cam);
+el.addEventListener('pointerup', e=>{ ps.delete(e.pointerId); if(unpress(e.pointerId)) return; if(dn && dn.press) return; if(pin){ if(!ps.size) pin = null; dn = null; return; } if(dn && dn.mv<=6 && Math.abs(e.clientY-dn.y)<8){ const r = el.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1, 1-(e.clientY-r.top)/r.height*2), cam);
   const h = ray.intersectObject(root, true).find(q=>vis(q.object)); if(h && h.object.userData.part) opt.onPick && opt.onPick(h.object.userData.part); } dn = null; });
-el.addEventListener('pointercancel', e=>{ ps.delete(e.pointerId); if(!ps.size) pin = null; dn = null; });
+el.addEventListener('pointercancel', e=>{ ps.delete(e.pointerId); if(unpress(e.pointerId)) return; if(dn && dn.press) return; if(!ps.size) pin = null; dn = null; });
 /* 选中：零件发亮 */
 let hiM = [], hiT = 0; function highlight(keys){ clearTimeout(hiT); hiM.forEach(a=>{ a[0].material = a[1]; }); hiM = []; keys = (keys||[]).filter(k=>k!=='DRUM'&&k!=='DOOR'&&k!=='PLATE'); if(keys.length) hiT = setTimeout(()=>highlight(), 1300); root.traverse(o=>{ if(o.isMesh && keys.includes(o.userData.part)){ hiM.push([o,o.material]); const m = o.material.clone(); m.emissive = new T.Color(0xffe070); m.emissiveIntensity = .5; if(m.map) m.emissiveMap = m.map; o.material = m; } }); dirty = true; }
 function project(p){ const q = p.clone().project(cam); return {x:(q.x+1)/2*W, y:(1-q.y)/2*H}; }
 requestAnimationFrame(tick); setView('out', true);
 return {
-  el:el, setView:setView, view:()=>view, moving:()=>!!anim, highlight:highlight, resize:size, zoom:f=>zoomAt(zm*f, .5, .5), setFull:b=>{ full = b; if(!b){ zm = 1; pitch = 0; } touch(); size(); },
+  el:el, setPress:f=>{ pressF = f; }, setView:setView, view:()=>view, moving:()=>!!anim, highlight:highlight, resize:size, zoom:f=>zoomAt(zm*f, .5, .5), setFull:b=>{ full = b; if(!b){ zm = 1; pitch = 0; } touch(); size(); },
   points:()=>Object.keys(TP).filter(k=>TP[k].v===view && (!/^R/.test(k)||bench.visible)).map(k=>Object.assign({k:k, node:TP[k].node}, project(TP[k].p))),
   at:(x,y,z)=>project(V(x,y,z)),
   set(s){ if('qs' in s) qsT = s.qs?1:0; if('km' in s) kmT = s.km?1:0; if('zj' in s) zjT = s.zj?1:0;

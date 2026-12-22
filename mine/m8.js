@@ -28,6 +28,26 @@ $('views').addEventListener('click', e=>{ const b = e.target.closest('button'); 
   else { F.v = v; F.sel = null; D && (D.highlight([]), D.setView(v)); drawFix(); } });
 function say(p, t){ const e = $(p+'-say'); e.innerHTML = t; if(document.body.classList.contains('fs')) e.closest('.pane').scrollTop = Math.max(0, e.offsetTop-8); }
 
+/* ───── 上手按：直接按 3D 上的手把、按钮 ───── */
+const TR = {S:QBZ.mk(), ran:false, tm:0};
+function tSync(){ const S = TR.S; if(tab==='try') sync(S);
+  $('t-lamp').innerHTML = '<span><i class="'+(S.pow?'g':'')+'"></i>36V 控制电'+(S.pow?'有':'没有')+'</span><span><i class="'+(S.km?'o':'')+'"></i>接触器'+(S.km?'吸合':'没吸')+'</span><span><i class="'+(S.km?'o':'')+'"></i>电机'+(S.km?'在转':S.pow||!TR.ran?'停':'断电')+'</span>'; }
+function tStep(){ const S = TR.S, a = S.zj, b = S.km; QBZ.step(S); if(a!==S.zj) SFX.zj(S.zj); if(b!==S.km){ SFX.km(S.km,.035); SFX.motor(S.km,.04); buzz(25); if(S.km) TR.ran = true; } tSync(); }
+function tReset(){ clearTimeout(TR.tm); TR.tm = 0; TR.S = QBZ.mk(); TR.ran = false; SFX.quiet(); }
+function tHello(){ say('t','手把现在是拉开的，机器没电。<b>点一下右边的大手把</b>，把它合上。'); }
+function onPress(k, down){ const S = TR.S;
+  if(k==='QS'){ if(!down || TR.tm) return;
+    if(S.km){ SFX.blocked(); buzz(40); return say('t','<b>扳不动，先按停止。</b>电机转着时直接拉手把会拉出电弧，很危险。所以手把和停止按钮之间有机械闭锁。'+MB.chk('你们那台的闭锁是怎么做的')); }
+    const to = !S.pow; SFX.qs(to); D && D.set({qs:to});
+    TR.tm = setTimeout(()=>{ TR.tm = 0; S.pow = to; SFX.hum(to); tStep();
+      say('t', !to ? '手把拉开了，后面没电了。<b>记住：进线到隔离开关那一截还带电</b>，开盖前要停上一级。' : S.km ? '电一来就吸合了，因为你正按着起动。' : '合上了。变压器有轻轻的嗡嗡声，36V 有了，电机还不动。<b>按住绿色的起动。</b>'); }, 170); return; }
+  SFX.btn(down); const was = S.km; S[k==='SB1'?'sb1':'sb2'] = down; tStep();
+  if(!S.pow) return down && say('t','只有按钮「咔」一下，别的没反应。<b>手把没合，没电。</b>先合手把。');
+  if(k==='SB1') say('t', down ? (was ? '本来就在转，再按起动没变化。' : S.km ? '继电器先「嗒」，接触器跟着「啪」一声吸合，电机转起来了。<b>现在松手，听它停不停。</b>' : '按了没反应。') : S.km ? '<b>松手还在转，这就是自保。</b>现在按红色的停止。' : '电机停着。');
+  else say('t', down ? (was ? '接触器「啪」地放开，嗡嗡声马上没了，电机靠惯性慢慢停。' : '电机本来就停着。') : TR.ran ? '停住了，松手也不会再转。再起动一次，或者<b>拉开手把停电</b>。' : '电机还没起动过。按住绿色的起动。'); }
+$('t-snd').onclick = ()=>{ const m = SFX.on(); SFX.mute(m); $('t-snd').textContent = '声音：'+(m?'关':'开'); };
+document.addEventListener('visibilitychange', ()=>SFX.pause(document.hidden));
+
 /* ───── 原理图 ───── */
 const S1 = QBZ.mk(); let s1sel = null, s1was = false;
 function drawSch(){ $('sch').innerHTML = QBZSCH(S1, {live:true, sel:s1sel}); $('s-qs').textContent = S1.pow?'拉开隔离手把':'合上隔离手把';
@@ -155,11 +175,11 @@ $('c-in').onclick = ()=>D && D.zoom(1.5); $('c-out').onclick = ()=>D && D.zoom(1
 
 /* ───── 切换 ───── */
 $('tabs').addEventListener('click', e=>{ const b = e.target.closest('button'); if(b) go(b.dataset.t); });
-function go(t){ tab = t; $('tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.t===t)); ['look','sch','wire','fix'].forEach(k=>$('p-'+k).classList.toggle('on', k===t));
-  $('stage').style.display = t==='sch'?'none':''; WR.S.pow = false; run(WR.S); S1.sb1 = S1.sb2 = false;
-  if(D){ D.highlight([]); if(t==='look'){ D.set({qs:0,km:0,zj:0,led:'off',link:true,linkLoose:false,load:true,bench:false,sb1:0,sb2:0}); D.setView(lv); pickLook(selP); } if(t==='wire') D.setView('jb'); if(t==='fix') D.setView(F.v); if(t!=='wire') D.wire([]); D.resize(); }
-  drawViews(); if(t==='sch') drawSch(); if(t==='wire'){ if(D) D.set({linkLoose:false,load:true}); drawWire(); wJudge(); } if(t==='fix'){ if(!F.n) newJob('fu'); else drawFix(); } drawOv(); }
-window.M8 = { hooks:{ onPick:k=>{ if(!QP[k]) return; if(tab==='look') pickLook(k); else if(tab==='fix') pickFix(k); else if(tab==='wire') say('w','<b>'+short(QP[k].t)+'：</b>'+QP[k].w); }, onFrame:()=>drawOv() }, ready:d=>{ D = d; go(tab); }, F:F, WR:WR, newJob:newJob, go:go, pick:pickFix, D:()=>D };
+function go(t){ tab = t; $('tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.t===t)); ['look','try','sch','wire','fix'].forEach(k=>$('p-'+k).classList.toggle('on', k===t));
+  $('stage').style.display = t==='sch'?'none':''; tReset(); WR.S.pow = false; run(WR.S); S1.sb1 = S1.sb2 = false;
+  if(D){ D.highlight([]); D.setPress(t==='try' ? k=>['QS','SB1','SB2'].includes(k) : null); if(t==='try'){ D.set({link:true,linkLoose:false,load:true,bench:false}); D.setView('ctl'); } if(t==='look'){ D.set({qs:0,km:0,zj:0,led:'off',link:true,linkLoose:false,load:true,bench:false,sb1:0,sb2:0}); D.setView(lv); pickLook(selP); } if(t==='wire') D.setView('jb'); if(t==='fix') D.setView(F.v); if(t!=='wire') D.wire([]); D.resize(); }
+  drawViews(); if(t==='try'){ tSync(); tHello(); } if(t==='sch') drawSch(); if(t==='wire'){ if(D) D.set({linkLoose:false,load:true}); drawWire(); wJudge(); } if(t==='fix'){ if(!F.n) newJob('fu'); else drawFix(); } drawOv(); }
+window.M8 = { TR:TR, hooks:{ onPress:onPress, onPick:k=>{ if(!QP[k]) return; if(tab==='look') pickLook(k); else if(tab==='fix') pickFix(k); else if(tab==='try') say('t','<b>'+short(QP[k].t)+'：</b>'+QP[k].w); else if(tab==='wire') say('w','<b>'+short(QP[k].t)+'：</b>'+QP[k].w); }, onFrame:()=>drawOv() }, ready:d=>{ D = d; go(tab); }, F:F, WR:WR, newJob:newJob, go:go, pick:pickFix, D:()=>D };
 /* 故障表 */
 (function(){ const Q = QBZ.FAULTS, G = [
   ['按起动没反应，一点声音没有，灯也不亮',['fu']], ['灯是好的，按起动没有吸合声',['sb1','zjcoil','link']], ['红灯亮，漏电闭锁，不让起动',['leak']],
