@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>交流接触器 3D 拆解 · CJX2s-0911</title>
+<meta name="theme-color" content="#eef1f4">
+<style>
+:root{--ink:#1d2329;--mut:#6a737c;--line:#e1e5ea;--panel:#fff;--head:#eef1f4;--acc:#127aa3;--acc2:#e6f3f8;--r:14px;--sh:0 4px 18px rgba(20,30,40,.12)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#eef1f4;color:var(--ink);font:15px/1.55 system-ui,-apple-system,"PingFang SC","Noto Sans SC",sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:disabled{opacity:.35;cursor:default}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#stage{position:fixed;inset:0;background:radial-gradient(ellipse 90% 70% at 50% 42%,#ffffff 0%,#eef1f4 55%,#d9dee4 100%);touch-action:none}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:14px}
+#fallback{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none;background:#1d1e21}
+/* 顶部：返回 + 撤销/重做 + 帧率 */
+.top{position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:10px;right:10px;display:flex;align-items:center;gap:8px;pointer-events:none}
+.top>*{pointer-events:auto}
+.pill{display:flex;background:rgba(255,255,255,.92);border-radius:12px;box-shadow:var(--sh);}
+.pill button{width:46px;height:44px;display:grid;place-items:center;color:var(--acc)}
+.pill button+button{border-left:1px solid var(--line)}
+.ttl{font-size:14px;font-weight:600;color:var(--ink);background:rgba(255,255,255,.75);padding:6px 10px;border-radius:10px;pointer-events:none}
+#fps{margin-left:auto;font:11px/1 ui-monospace,monospace;color:var(--mut);background:rgba(255,255,255,.7);padding:5px 6px;border-radius:6px;pointer-events:none}
+/* 信息面板（仿解剖 App：灰色分组标题 + 白底内容） */
+#panel{position:fixed;top:calc(env(safe-area-inset-top) + 64px);right:10px;width:min(300px,calc(100% - 20px));max-height:calc(100% - 210px);overflow:auto;background:var(--panel);border-radius:var(--r);box-shadow:var(--sh);display:none}
+#panel.on{display:block}
+.ph{display:flex;align-items:center;gap:6px;background:var(--head);padding:6px 6px 6px 12px;font-size:13px;color:var(--mut)}
+.ph b{font-weight:500;flex:1}
+.ph button{width:36px;height:32px;display:grid;place-items:center;color:var(--mut)}
+.ph svg{width:20px;height:20px}
+.ph.sec{width:100%;min-height:42px;border-top:1px solid var(--line);text-align:left;padding-right:14px}
+.ph.sec svg{color:var(--mut)}
+#panel.mini{width:auto;max-width:calc(100% - 20px)}
+.mrow{display:flex;align-items:center}
+.mname{display:flex;align-items:center;gap:6px;min-height:46px;padding:0 4px 0 14px;font-size:16px;font-weight:650;color:var(--acc)}
+.mname svg{width:20px;height:20px;color:var(--mut)}
+.mrow>button[data-a=close]{width:44px;height:46px;display:grid;place-items:center;color:var(--mut)}
+.mrow>button[data-a=close] svg{width:20px;height:20px}
+.pn{padding:10px 12px 8px}
+.pn h2{margin:0;font-size:20px;line-height:1.3;color:var(--acc);font-weight:650}
+.path{font-size:12.5px;color:var(--mut);margin-top:3px}
+.path button{color:var(--acc);text-decoration:underline;text-underline-offset:2px;font-size:12.5px;padding:2px 0}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line)}
+.acts button{min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12.5px;color:var(--ink)}
+.acts button+button{border-left:1px solid var(--line)}
+.acts button[aria-pressed="true"]{background:var(--acc2);color:var(--acc)}
+.acts svg{width:22px;height:22px;color:var(--acc)}
+.desc{padding:10px 12px 12px;border-top:1px solid var(--line);font-size:14px}
+.desc p{margin:0 0 6px}
+.desc .look{color:var(--mut);font-size:13.5px;margin:0}
+/* 状态条 + 提示 */
+#hint{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 64px);background:rgba(29,35,41,.82);color:#fff;font-size:13px;padding:7px 12px;border-radius:20px;white-space:nowrap;pointer-events:none;transition:opacity .3s}
+#panel.on~#hint{opacity:0}
+#state{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 80px);display:flex;justify-content:center;pointer-events:none}
+#state span{background:rgba(255,255,255,.92);box-shadow:var(--sh);border-radius:20px;padding:6px 12px;font-size:13px;text-align:center}
+#state b{font-weight:650}
+#state .on{color:var(--acc)}
+/* 拆开滑块（工具栏上方弹出） */
+#expPop{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 124px);background:#fff;border-radius:var(--r);box-shadow:var(--sh);padding:10px 14px;display:none;align-items:center;gap:12px}
+#expPop.on{display:flex}
+#expPop input{flex:1;height:32px;accent-color:var(--acc)}
+#expPop output{font:13px ui-monospace,monospace;color:var(--mut);width:3em;text-align:right}
+/* 底部工具栏 */
+.bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.96);border-top:1px solid var(--line);display:flex;padding:4px 4px calc(env(safe-area-inset-bottom) + 4px);}
+.bar button{flex:1;min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;color:var(--mut);border-radius:12px}
+.bar button svg{width:26px;height:26px;color:var(--ink)}
+.bar button[aria-pressed="true"]{color:var(--acc);background:var(--acc2)}
+.bar button[aria-pressed="true"] svg{color:var(--acc)}
+#bCut[aria-pressed="true"]{color:#fff;background:var(--acc)}
+#bCut[aria-pressed="true"] svg{color:#fff}
+/* 更多：底部抽屉 */
+#sheet{position:fixed;inset:0;background:rgba(20,25,30,.35);display:none;align-items:flex-end}
+#sheet.on{display:flex}
+#sheet .in{background:#fff;width:100%;border-radius:18px 18px 0 0;padding:6px 0 calc(env(safe-area-inset-bottom) + 10px);max-height:80%;overflow:auto}
+#sheet .grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:6px auto 4px}
+#sheet .row{display:flex;align-items:center;gap:14px;width:100%;min-height:52px;padding:0 18px;font-size:15px;text-align:left}
+#sheet .row svg{color:var(--acc)}
+#sheet h3{margin:8px 18px 4px;font-size:13px;color:var(--mut);font-weight:500}
+#sheet ul{margin:0;padding:0 18px 4px 36px;font-size:14px;color:var(--ink)}
+#sheet li{margin:4px 0}
+</style>
+</head>
+<body>
+<div id="stage">
+  <img id="fallback" src="img/contactor-3d-fallback.webp" alt="接触器渲染图（3D 加载失败时显示）">
+  <div id="load">模型加载中…（约 9MB，第一次要等一会）</div>
+</div>
+
+<div class="top">
+  <div class="pill">
+    <button id="bBack" aria-label="返回电工站"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  </div>
+  <div class="pill">
+    <button id="bUndo" aria-label="撤销" disabled><svg viewBox="0 0 24 24"><path d="M9 7H4V2"/><path d="M4.5 7A8 8 0 1 1 6 17"/></svg></button>
+    <button id="bRedo" aria-label="重做" disabled><svg viewBox="0 0 24 24"><path d="M15 7h5V2"/><path d="M19.5 7A8 8 0 1 0 18 17"/></svg></button>
+  </div>
+  <span class="ttl">交流接触器</span>
+  <span id="fps" hidden>--</span>
+</div>
+
+<section id="panel" aria-live="polite"></section>
+<div id="hint">点任意零件看介绍</div>
+
+<div id="state"><span></span></div>
+
+<div id="expPop">
+  <label for="sExp">拆开</label>
+  <input id="sExp" type="range" min="0" max="100" value="0">
+  <output id="oExp">0%</output>
+</div>
+
+<nav class="bar">
+  <button id="bPower" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>线圈通电</span></button>
+  <button id="bShell" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2" stroke-dasharray="3 2.4"/><rect x="9" y="8" width="6" height="8" rx="1"/></svg><span>隐藏外壳</span></button>
+  <button id="bExp" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><path d="M12 3v6M12 15v6M9 6l3-3 3 3M9 18l3 3 3-3"/><rect x="7" y="10" width="10" height="4" rx="1"/></svg><span>拆开</span></button>
+  <button id="bMore" disabled><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>更多</span></button>
+  <button id="bCut" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><path d="M20 3L8.5 14.5"/><path d="M8.5 14.5c-2 2-3.5 4.5-5.5 6.5 3 0 6-1.5 8-3.5l3-3"/><path d="M14 9l2 2"/></svg><span>解剖</span></button>
+</nav>
+
+<div id="sheet">
+  <div class="in">
+    <div class="grab"></div>
+    <button class="row" id="bView"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 3v5h5"/></svg>复位视角</button>
+    <button class="row" id="bAll"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>全部显示（拿掉的、变淡的都还原）</button>
+    <h3>怎么用</h3>
+    <ul>
+      <li>单指转；双指捏合缩放、双指一起拖动是平移。点零件，上面出名称和作用；面板每一级都能收起，右上角箭头收成一行。</li>
+      <li>正面的黄色按钮可以直接在模型上<b>按住</b>：触点跟着动作，松手弹回——跟现场手动试接触器一样。</li>
+      <li>点右下角「解剖」：点哪个零件就拿掉哪个，细到每颗螺钉。从前盖开始一层层往里拿，拿错了点左上角撤销。</li>
+      <li>先点「线圈通电」，看动铁芯被吸过去、触点跟着动——这就是接触器的全部原理。</li>
+    </ul>
+  </div>
+</div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+/* 零件组说明：key 与导出脚本 export_web.py 里的 part 分组一致 */
+const PARTS = {
+  shell:   ['中层壳体', '绝缘塑料做的骨架，把带电零件包住、把三相隔开。上下两排方格就是接线端子的位置，旁边印着端子号。', '方格之间的竖筋叫隔筋，防止相邻两根线碰到一起。'],
+  base:    ['底座', '最底下的塑料座，铁芯、线圈都装在它上面。两边的安装耳可以用螺钉直接固定在板上（不用导轨时）。', ''],
+  cover:   ['前盖', '盖住线圈和铁芯。正面印着型号 CJX2s-0911、线圈电压 380V、额定电流等铭牌参数。', '选型时先看这里：线圈电压要和控制回路电压一致。'],
+  rail:    ['导轨卡扣', '背面的卡子，把接触器卡在 35mm 标准导轨上。拆的时候用一字螺丝刀往下撬。', ''],
+  fixcore: ['静铁芯', '硅钢片一片片叠成的 E 形铁芯，用铆钉铆在一起，固定不动。线圈通电后它变成电磁铁，把动铁芯吸过来。', '用薄片叠而不用整块铁，是为了减少涡流发热。'],
+  ring:    ['短路环', '嵌在静铁芯端面的铜环。交流电每秒过零 100 次，没有它铁芯会跟着「嗡嗡」振动；有了它吸力不断档。', '接触器噪音大、发抖，常见原因就是短路环断了。'],
+  armature:['动铁芯（衔铁）', '也是硅钢片叠成，和黄色触点架连在一起。被吸合时带着所有动触点一起移动。', '通电后注意看它和静铁芯之间的缝隙消失。'],
+  coil:    ['线圈', '漆包铜线绕在骨架上，两个接线端是 A1、A2。通电产生磁场——用控制回路的小电流，去控制主回路的大电流。', '线圈烧了的典型表现：通电不吸合、闻到焦味、量 A1-A2 电阻为无穷大。'],
+  spring:  ['反力弹簧', '线圈断电后，靠它把动铁芯推回去，所有触点回到原位。', '弹簧没劲了会出现断电后不释放，很危险。'],
+  carrier: ['触点架', '黄色塑料架。动铁芯和所有动触点都装在它上面，一起动作。露出前盖的黄色按钮可以手动按下去试触点——在模型上按住它试试。', '主回路带电时别按这个按钮，会直接让电机转起来。'],
+  main:    ['主触点（三对常开）', 'L1-T1、L2-T2、L3-T3 三对，平时断开、吸合时接通，通断电动机这样的大电流（本型号 AC-3 下 9A）。动触点桥压到两边静触点上，一次断开两个点。', '每个触点桥背后有小弹簧，保证触点压得紧、不打火。'],
+  aux_no:  ['辅助常开触点 13-14', '小电流触点，平时断开，吸合时接通。', '控制电路里最常见的用法是「自锁」：并在启动按钮上，松手后接触器还保持吸合。'],
+  aux_nc:  ['辅助常闭触点 21-22', '平时接通，吸合时断开，和 13-14 正好相反。', '常用来做「互锁」：正转接触器吸合时断开反转回路，防止两个同时吸合造成相间短路。'],
+  barrier: ['灭弧隔板', '隔在各相触点之间的绝缘板。触点断开时会拉出电弧，隔板把电弧隔开、拉长、冷却，防止相间短路。', ''],
+  terminal:['接线端子', '铜压线框 + 螺钉 + 垫片。上排 1/L1、3/L2、5/L3 接电源，下排 2/T1、4/T2、6/T3 接负载（电动机）；A1、A2 接线圈，13-14、21-22 接控制回路。', '导线插进压线框再拧紧螺钉，别把绝缘皮压进去。'],
+};
+/* 单个零件：Blender 物体名 → [零件 id, 显示名, 一句话（可空）]。真实能拆下来的才算一个零件：
+   铭牌字、隔筋这类模在壳上的并进壳体；银触点焊在铜排上，并进铜排 */
+const term = t => t.replace('_', '/').replace(/NO|NC/, '');
+const nth = { '-11.25': 1, '-2.75': 2, '5.6': 3, '12.3': 4 };
+const side = s => (s.startsWith('-') ? '1 号' : '2 号');
+const KIND = { 压线框: ['压线框', '铜做的方框，导线插进去，拧螺钉时被压紧。'], 垫片: ['垫片', '垫在螺钉下面，让压力分布均匀、螺钉不容易松。'], 螺钉: ['接线螺钉', '十字/一字通用的压线螺钉，拧紧就把导线压在压线框里。'] };
+function unitOf(n) {
+  let m;
+  if (/^(前盖|铭牌|线圈电压|标准号)/.test(n)) return ['前盖', '前盖'];
+  if (/^(中层壳体|槽底|标[上下]|隔筋|窗内底|附件卡槽|侧面印刷区)/.test(n)) return ['中层壳体', '中层壳体'];
+  if (/^(底座|安装耳)/.test(n)) return ['底座', '底座', '', 'base'];
+  if ((m = n.match(/^(压线框|垫片|螺钉)([上下])(.+)$/))) return [n, `${KIND[m[1]][0]}（${m[2]}排 ${term(m[3])}）`, KIND[m[1]][1]];
+  if (/^(静铁芯|铁芯铆钉)/.test(n)) return ['静铁芯', '静铁芯'];
+  if (/^衔铁/.test(n)) return ['动铁芯', '动铁芯（衔铁）'];
+  if ((m = n.match(/^短路环竖?(-?13)/))) return ['短路环' + m[1], `短路环（${side(m[1])}）`];
+  if ((m = n.match(/^线圈端子座(A\d)/))) return [n, `线圈端子座（${m[1]}）`, '线圈骨架上一体注塑的小凸台，用来固定端子片。'];
+  if ((m = n.match(/^线圈端子片(A\d)/))) return [n, `线圈端子片（${m[1]}）`, '装在线圈骨架上的铜片。一头焊着漆包线头，另一头弯过去压在 ' + m[1] + ' 接线片背面——线圈装进去就自动接上，换线圈时一拔就分开，里面没有软导线。'];
+  if ((m = n.match(/^线圈出线(A\d)/))) return ['线圈出线' + m[1], `漆包线头（${m[1]}）`, '绕组最外一圈的漆包线直接引出来，在端子片上绕两圈再用焊锡焊牢。线很细，比头发粗一点，表面那层是绝缘漆不是塑料皮。'];
+  if ((m = n.match(/^(A\d)接线片$/))) return [n, `${m[1]} 接线片`, '铜片：前端插在压线框里被螺钉压紧，后端伸进线圈仓，被线圈骨架上的端子片压住。外面接的控制线就是通过它连到线圈。'];
+  if (/^(线圈|绕组纹)/.test(n)) return ['线圈', '线圈'];
+  if ((m = n.match(/^(反力弹簧|弹簧座)(-?1)$/))) return [n, `${m[1]}（${side(m[2])}）`, m[1] === '弹簧座' ? '托住反力弹簧的塑料座。' : ''];
+  if ((m = n.match(/^(主触点|辅助常开13-14|辅助常闭21-22)(L\d)?静(?:铜排脚?|银点)([上下])$/))) {
+    const who = m[2] || m[1].replace(/辅助常[开闭]/, '');
+    return [`${m[1]}${m[2] || ''}静${m[3]}`, `${who} ${m[3]}静触点`, '固定在壳体上的铜排，端头焊着银触点；外端连到接线端子。'];
+  }
+  if ((m = n.match(/^(主触点|辅助常开13-14|辅助常闭21-22)(L\d)?(?:动触点桥|动银点.*)$/))) {
+    const who = m[2] || m[1].replace(/辅助常[开闭]/, '');
+    return [`${m[1]}${m[2] || ''}动桥`, `${who} 动触点桥`, '装在触点架上跟着动的铜桥，两端焊银触点，一次搭上（或离开）两个静触点。'];
+  }
+  if ((m = n.match(/^(主触点|辅助常开13-14|辅助常闭21-22)(L\d)?触点弹簧$/))) return [n, `${m[2] || m[1].replace(/辅助常[开闭]/, '')} 触点压力弹簧`, '压在触点桥背后，触点合上后继续压紧，接触电阻小、不打火。'];
+  if (/^(触点架|防滑纹)/.test(n)) return ['触点架', '触点架'];
+  if ((m = n.match(/^灭弧隔板(下)?(.+)$/))) return [n, `灭弧隔板（${m[1] ? '下' : '上'}排第 ${nth[m[2]] || '?'} 块）`];
+  return [n, n];
+}
+
+const stage = document.getElementById('stage');
+const $ = id => document.getElementById(id);
+const fail = msg => { $('load').textContent = msg; $('fallback').style.display = 'block'; $('hint').hidden = true; };
+$('bBack').onclick = () => { location.href = 'index.html'; };
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.setClearColor(0x000000, 0);
+} catch (e) { fail('这台设备打不开 3D，先看渲染图'); throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = Math.pow(2, -2.9);   // 与 Cycles 出图同一套：Khronos PBR Neutral、曝光 -2.9
+stage.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+/* 灯光照搬 Blender 出图场景：同一张 HDRI（强度 0.25）+ 三块矩形面光灯，一起烘进环境贴图（PMREM）。
+   面光亮度 = 功率 /(面积·π)；坐标 Blender(x,y,z) → three(x,z,-y) */
+const ENV_ROT = Math.PI - 3.491;
+const AREA = [ // [位置, 发光朝向, 宽, 高, 功率W, 颜色]   主光 / 辅光 / 轮廓光
+  [[-0.3, 0.3, 0.42], [0.533, -0.533, -0.657], 0.3, 0.3, 18, [1, 0.97, 0.93]],
+  [[0.4, 0.05, 0.3], [-0.843, -0.105, -0.527], 0.4, 0.25, 4, [0.92, 0.96, 1]],
+  [[0.15, 0.35, -0.25], [-0.309, -0.722, 0.619], 0.35, 0.1, 16, [1, 1, 1]],
+];
+/* 安卓切后台会收回 WebGL 资源，回来时 three 会重传模型贴图，但烘出来的环境贴图（render target）不会 → 全场景变黑。
+   所以留着 HDR 原图，context 恢复后重烘一次 */
+let hdr = null;
+new HDRLoader().load('models/studio.hdr', t => { t.mapping = THREE.EquirectangularReflectionMapping; hdr = t; buildEnv(); });
+renderer.domElement.addEventListener('webglcontextlost', e => e.preventDefault());
+renderer.domElement.addEventListener('webglcontextrestored', () => { if (hdr) { hdr.needsUpdate = true; buildEnv(); } });
+function buildEnv() {
+  const t = hdr;
+  const env = new THREE.Scene();
+  env.background = t; env.backgroundIntensity = 0.25; env.backgroundRotation.set(0, ENV_ROT, 0);
+  for (const [p, n, w, h, P, c] of AREA) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(...c).multiplyScalar(P / (w * h * Math.PI)) }));
+    m.position.set(...p); m.lookAt(m.position.clone().add(new THREE.Vector3(...n))); env.add(m);
+  }
+  const pm = new THREE.PMREMGenerator(renderer);
+  const old = scene.environment;
+  scene.environment = pm.fromScene(env, 0, 0.01, 50).texture; applyMetal();
+  pm.dispose(); if (old) old.dispose();
+  env.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+}
+
+const camera = new THREE.PerspectiveCamera(30, 1, 0.002, 5);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.12;
+controls.enablePan = true; controls.screenSpacePanning = true;   // 双指拖 = 平移，右键拖也行
+controls.addEventListener('start', () => { camTween = null; dirGoal = null; });
+
+function shadowTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(0,0,0,.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+const ROUGH = {'引线红':0.5,'弹簧钢':0.3,'接触器_前盖灰':0.5,'接触器_机身白':0.55,'接触器_深灰':0.6,'接触器_触点架':0.45,'接触器_铜压板':0.3,'接触器_镀锌螺钉':0.25,'漆包铜线':0.35,'短路环':0.3,'硅钢片':0.45,'线圈标签白':0.7,'线圈骨架':0.6,'铜排':0.3,'银触点':0.3};
+const TINT = { '接触器_前盖灰': [0.16 / 0.32, 0.17 / 0.33, 0.18 / 0.35], '接触器_触点架': [0.95 / 0.93, 0.62 / 0.78, 0.04 / 0.25] };
+const METAL_BOOST = 2.2;
+const SOFT_AO = ['接触器_镀锌螺钉', '漆包铜线', '短路环', '硅钢片', '银触点', '接触器_铜压板'];
+const metals = new Set();
+function applyMetal() { if (!scene.environment) return; metals.forEach(m => { m.envMap = scene.environment; m.envMapIntensity = METAL_BOOST; m.needsUpdate = true; }); }
+const FPS = 24;
+let mixer, model, center = new THREE.Vector3(), radius = 0.06;
+const shellNodes = [], units = {}, groups = {};
+let closed = 0, closedTarget = 0, explode = 0;
+const SPH = {};
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+loader.load('models/contactor.glb', gltf => {
+  model = gltf.scene; scene.add(model);
+  model.traverse(o => {
+    if ((o.userData || {}).shell === 1) shellNodes.push(o);
+    if (!o.isMesh) return;
+    let obj = o; while (obj && !(obj.userData && obj.userData.part)) obj = obj.parent;   // 最近的带 part 的节点 = Blender 物体
+    if (!obj || obj.name === '左墙' || (o.parent && o.parent.name === '左墙')) { o.visible = false; o.userData.skip = true; return; }  // 影棚残留
+    for (let q = o; q; q = q.parent) {
+      if (q.userData && q.userData.shell === 1) o.userData.isShell = true;
+      if (/^(触点架按钮$|防滑纹)/.test(q.name)) o.userData.isButton = true;
+    }
+    const [id, name, note, g] = unitOf(obj.name), group = g || obj.userData.part;
+    o.userData.unit = id;
+    const u = units[id] ||= { id, name, note: note || '', group, meshes: [] };
+    u.meshes.push(o);
+    (groups[group] ||= new Set()).add(id);
+    const m = o.material;
+    if (m && !m.roughnessMap && ROUGH[m.name] != null) m.roughness = ROUGH[m.name];
+    if (m && TINT[m.name]) m.color.setRGB(...TINT[m.name]);
+    if (m && m.metalness > 0.5) metals.add(m);
+    if (m && m.aoMap && SOFT_AO.includes(m.name)) m.aoMapIntensity = 0.5;
+  });
+  applyMetal();
+  mixer = new THREE.AnimationMixer(model);
+  gltf.animations.forEach(c => mixer.clipAction(c).play());
+  setFrame(12); model.updateMatrixWorld(true);
+
+  const box = new THREE.Box3(); visMeshes().forEach(m => box.expandByObject(m));
+  const sph = box.getBoundingSphere(new THREE.Sphere());
+  center.copy(sph.center); radius = sph.radius; SPH.full = sph.clone();
+  setFrame(100); model.updateMatrixWorld(true);
+  SPH.exploded = boxOf(visMeshes()).getBoundingSphere(new THREE.Sphere());
+  setFrame(12); model.updateMatrixWorld(true);
+  SPH.inner = boxOf(visMeshes().filter(m => !m.userData.isShell)).getBoundingSphere(new THREE.Sphere());
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(radius * 3.2, radius * 2.4),
+    new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false }));
+  sh.rotation.x = -Math.PI / 2; sh.position.set(center.x, box.min.y - radius * 0.02, center.z); scene.add(sh);
+  resetView();
+  $('load').remove(); $('fps').hidden = false;
+  document.querySelectorAll('.bar button').forEach(e => e.disabled = false);
+  updateState();
+}, e => { if (e.total) $('load').textContent = `模型加载中… ${Math.round(e.loaded / e.total * 100)}%`; },
+   err => { console.error(err); fail('模型没加载出来，先看渲染图'); });
+
+const allMeshes = () => Object.values(units).flatMap(u => u.meshes);
+const visMeshes = () => allMeshes().filter(m => m.visible);
+const boxOf = list => { const b = new THREE.Box3(); list.forEach(m => b.expandByObject(m)); return b; };
+function fitDist(r) {
+  const vf = THREE.MathUtils.degToRad(camera.fov), hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
+  return r / Math.sin(Math.min(vf, hf) / 2) * 0.92;   // 窄的那边装得下整个包围球
+}
+let camTween = null;
+function frameTo(sph, dir1) {
+  if (!sph || !isFinite(sph.radius) || sph.radius <= 0) return;
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  if (dir1) dirGoal = dir1;
+  camTween = { t: 0, t0: controls.target.clone(), t1: sph.center.clone(), d0: camera.position.distanceTo(controls.target), d1: fitDist(sph.radius), dir, dir1: dirGoal || dir };
+}
+/* 零件沿前后方向拆开 → 从左侧看最清楚（三维里 +z 是接触器正面） */
+let dirGoal = null;
+const SIDE_DIR = new THREE.Vector3(-0.86, 0.3, 0.42).normalize();
+const shellOff = () => bShell.getAttribute('aria-pressed') === 'true';
+function targetSphere() {
+  const a = shellOff() ? SPH.inner : SPH.full;
+  if (explode <= 0) return a;
+  const b = SPH.exploded;
+  return new THREE.Sphere(a.center.clone().lerp(b.center, explode), THREE.MathUtils.lerp(a.radius, b.radius, explode));
+}
+function setFrame(f) { if (mixer) mixer.setTime((f - 1) / FPS); }
+function applyPose() { setFrame(explode > 0 ? 70 + 30 * explode : 12 + 6 * closed); }   // 12→18 吸合；70→100 拆开
+function resetView() {
+  const dir = new THREE.Vector3(-0.247, 0.115, 0.504).normalize();   // Blender「相机_外观」方向
+  camTween = null;
+  const s = targetSphere();
+  controls.target.copy(s.center);
+  camera.position.copy(s.center).addScaledVector(dir, fitDist(s.radius));
+  controls.minDistance = radius * 0.3; controls.maxDistance = fitDist(SPH.exploded.radius) * 2;
+  controls.update();
+}
+
+/* ---- 显示状态：隐藏 / 变淡，以单个零件为单位；撤销 / 重做 ---- */
+const hidden = new Set(), faded = new Set(), undo = [], redo = [];
+const snapState = () => [new Set(hidden), new Set(faded)];
+const putState = s => { hidden.clear(); s[0].forEach(x => hidden.add(x)); faded.clear(); s[1].forEach(x => faded.add(x)); };
+function change(fn) { undo.push(snapState()); if (undo.length > 80) undo.shift(); redo.length = 0; fn(); refreshVis(); }
+function refreshVis() {
+  for (const u of Object.values(units)) for (const m of u.meshes) {
+    m.visible = !hidden.has(u.id) && !(shellOff() && m.userData.isShell);
+    const f = faded.has(u.id);
+    if (f && !m.userData.orig) {
+      m.userData.orig = m.material;
+      m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 0.15; m.material.depthWrite = false;
+    } else if (!f && m.userData.orig) { m.material.dispose(); m.material = m.userData.orig; delete m.userData.orig; }
+  }
+  if (sel) { drawOutline(); renderPanel(); }
+  bUndo.disabled = !undo.length; bRedo.disabled = !redo.length;
+}
+const bUndo = $('bUndo'), bRedo = $('bRedo');
+bUndo.onclick = () => { const s = undo.pop(); if (!s) return; redo.push(snapState()); putState(s); refreshVis(); };
+bRedo.onclick = () => { const s = redo.pop(); if (!s) return; undo.push(snapState()); putState(s); refreshVis(); };
+
+/* ---- 选中：单个零件，或「选整组」；蓝色描边线框（不改零件本色） ---- */
+let sel = null, outline = [];   // sel = { ids:[...], group, whole:bool }
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x1a8fd0, depthTest: false, transparent: true, opacity: 0.9 });
+function drawOutline() {
+  outline.forEach(l => { l.parent.remove(l); l.geometry.dispose(); }); outline = [];
+  if (!sel) return;
+  for (const id of sel.ids) for (const m of units[id].meshes) if (m.visible) {
+    const l = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 35), edgeMat);
+    l.renderOrder = 10; m.add(l); outline.push(l);
+  }
+}
+function selectUnit(id) { sel = id ? { ids: [id], group: units[id].group, whole: false } : null; drawOutline(); renderPanel(); }
+function selectGroup(g) { sel = { ids: [...groups[g]], group: g, whole: true }; drawOutline(); renderPanel(); }
+const ICON = {
+  hide: '<svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>',
+  fade: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 8h6M12 12h8M12 16h6" stroke-width="1.2"/></svg>',
+  solo: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="14" y="3" width="7" height="7" rx="1.5" opacity=".35"/><rect x="3" y="14" width="7" height="7" rx="1.5" opacity=".35"/><rect x="14" y="14" width="7" height="7" rx="1.5" opacity=".35"/></svg>',
+};
+const panel = $('panel');
+/* 折叠：整块收成一行（mini）/ 「调整模型」/「它是干什么的」各自一级，记在本机 */
+const fold = Object.assign({ mini: false, act: true, desc: false }, JSON.parse(localStorage.getItem('c3d_fold') || '{}'));
+const saveFold = () => localStorage.setItem('c3d_fold', JSON.stringify(fold));
+const CHEV = up => `<svg viewBox="0 0 24 24"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
+const X = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+function renderPanel(msg) {
+  if (msg) { panel.className = 'on'; panel.innerHTML = msg; return; }
+  if (!sel) { panel.className = ''; panel.innerHTML = ''; return; }
+  const G = PARTS[sel.group] || [sel.group, '', ''], n = groups[sel.group].size;
+  const u = units[sel.ids[0]];
+  const title = sel.whole ? G[0] : u.name;
+  const crumbs = sel.whole ? `接触器 › <b>${G[0]}</b>（${n} 个零件）`
+    : `接触器 › ${n > 1 ? `<button data-a="group">${G[0]}（${n} 个）</button>` : G[0]}`;
+  const allFaded = sel.ids.every(id => faded.has(id));
+  if (fold.mini) {
+    panel.className = 'on mini';
+    panel.innerHTML = `<div class="mrow"><button class="mname" data-a="mini" aria-label="展开面板">${title}${CHEV(false)}</button><button data-a="close" aria-label="关闭">${X}</button></div>`;
+    return;
+  }
+  panel.className = 'on';
+  panel.innerHTML = `
+    <div class="ph"><b>选择的零件</b><button data-a="mini" aria-label="收起面板">${CHEV(true)}</button><button data-a="close" aria-label="关闭">${X}</button></div>
+    <div class="pn"><h2>${title}</h2><div class="path">${crumbs}</div></div>
+    <button class="ph sec" data-a="act"><b>调整模型</b>${CHEV(fold.act)}</button>
+    ${fold.act ? `<div class="acts">
+      <button data-a="hide">${ICON.hide}隐藏</button>
+      <button data-a="fade" aria-pressed="${allFaded}">${ICON.fade}${allFaded ? '取消变淡' : '变淡'}</button>
+      <button data-a="solo">${ICON.solo}只看它</button>
+    </div>` : ''}
+    <button class="ph sec" data-a="desc"><b>它是干什么的</b>${CHEV(fold.desc)}</button>
+    ${fold.desc ? `<div class="desc">${!sel.whole && u.note ? `<p>${u.note}</p>` : ''}<p>${sel.whole || !u.note ? G[1] : `属于「${G[0]}」：${G[1]}`}</p>${G[2] ? `<p class="look">${G[2]}</p>` : ''}</div>` : ''}`;
+}
+panel.addEventListener('click', e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const a = b.dataset.a;
+  if (a === 'close') return selectUnit(null);
+  if (a === 'mini' || a === 'act' || a === 'desc') { fold[a] = !fold[a]; saveFold(); return renderPanel(); }
+  if (a === 'group') return selectGroup(sel.group);
+  if (!sel) return;
+  const ids = sel.ids;
+  if (a === 'hide') { change(() => { ids.forEach(id => { hidden.add(id); faded.delete(id); }); }); selectUnit(null); }
+  if (a === 'fade') { const off = ids.every(id => faded.has(id)); change(() => ids.forEach(id => off ? faded.delete(id) : faded.add(id))); }
+  if (a === 'solo') {
+    change(() => { Object.keys(units).forEach(id => hidden.add(id)); ids.forEach(id => { hidden.delete(id); faded.delete(id); }); });
+    if (shellOff()) bShell.click();   // 外壳也是零件，「只看它」时别被隐藏外壳挡掉
+    frameTo(boxOf(ids.flatMap(id => units[id].meshes)).getBoundingSphere(new THREE.Sphere()));
+  }
+});
+
+/* ---- 点 / 按 ---- */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let down = null, pressing = false, cutting = false;
+const pickable = o => o.isMesh && !o.userData.skip && o.visible && isShown(o) && !faded.has(o.userData.unit);
+function isShown(o) { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; }
+function pick(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  return ray.intersectObject(model, true).find(h => pickable(h.object));
+}
+/* 黄色试验按钮：按住 = 手动吸合，松手弹回。捕获阶段先于 OrbitControls，按住时不转视角 */
+stage.addEventListener('pointerdown', e => {
+  if (!model || cutting || explode > 0 || e.target !== renderer.domElement) return;
+  const hit = pick(e);
+  if (!hit || !hit.object.userData.isButton) return;
+  pressing = true; controls.enabled = false; closedTarget = 1; updateState();
+  sel = null; drawOutline();
+  renderPanel(`<div class="ph"><b>正在按住</b></div><div class="pn"><h2>手动试验按钮</h2><div class="path">接触器 › 触点架</div></div>
+    <div class="desc"><p>按住它，黄色触点架被直接压下去，主触点和辅助触点跟着动作——线圈没通电也能试。现场用来检查触点动作灵不灵活。</p><p class="look"><b>主回路带电时别按</b>，会直接让电机转起来。</p></div>`);
+  renderer.domElement.setPointerCapture(e.pointerId);
+}, true);
+function release() {
+  if (!pressing) return;
+  pressing = false; controls.enabled = true; down = null;
+  closedTarget = bPower.getAttribute('aria-pressed') === 'true' ? 1 : 0; updateState();
+}
+addEventListener('pointerup', release); addEventListener('pointercancel', release);
+renderer.domElement.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!down || !model || pressing) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), dt = performance.now() - down.t;
+  down = null;
+  if (moved > 8 || dt > 500) return;          // 拖动/长按不算点
+  const hit = pick(e), id = hit ? hit.object.userData.unit : null;
+  if (cutting) {
+    if (!id) return;
+    change(() => { hidden.add(id); faded.delete(id); });
+    sel = null; drawOutline();
+    const u = units[id], G = PARTS[u.group];
+    renderPanel(`<div class="ph"><b>解剖中 · 点零件拿掉</b></div><div class="pn"><h2>拿掉了：${u.name}</h2><div class="path">接触器 › ${G[0]}　·　左上角撤销</div></div>`);
+    return;
+  }
+  selectUnit(id);
+});
+
+/* ---- 工具栏 ---- */
+const bPower = $('bPower'), bShell = $('bShell'), bExp = $('bExp'), bCut = $('bCut'), sExp = $('sExp');
+const label = (b, t) => { b.querySelector('span').textContent = t; };
+bPower.onclick = () => {
+  const on = bPower.getAttribute('aria-pressed') !== 'true';
+  if (on && explode > 0) { sExp.value = 0; onExp(); }
+  bPower.setAttribute('aria-pressed', on); label(bPower, on ? '线圈断电' : '线圈通电');
+  closedTarget = on ? 1 : 0; updateState();
+};
+bShell.onclick = () => {
+  const hide = !shellOff();
+  bShell.setAttribute('aria-pressed', hide); label(bShell, hide ? '显示外壳' : '隐藏外壳');
+  refreshVis(); frameTo(targetSphere());
+};
+bExp.onclick = () => {
+  const on = bExp.getAttribute('aria-pressed') !== 'true';
+  bExp.setAttribute('aria-pressed', on); $('expPop').classList.toggle('on', on);
+};
+bCut.onclick = () => {
+  cutting = !cutting; bCut.setAttribute('aria-pressed', cutting); label(bCut, cutting ? '退出解剖' : '解剖');
+  $('hint').textContent = cutting ? '解剖中：点哪个零件就拿掉哪个' : '点任意零件看介绍';
+  sel = null; drawOutline(); renderPanel();
+};
+const sheet = $('sheet');
+$('bMore').onclick = () => sheet.classList.add('on');
+sheet.onclick = e => { if (e.target === sheet) sheet.classList.remove('on'); };
+$('bView').onclick = () => { sheet.classList.remove('on'); resetView(); };
+$('bAll').onclick = () => { sheet.classList.remove('on'); change(() => { hidden.clear(); faded.clear(); }); frameTo(targetSphere()); };
+function onExp() {
+  const was = explode;
+  explode = sExp.value / 100; $('oExp').textContent = sExp.value + '%';
+  if (explode > 0 && closedTarget) {   // 拆开前先断电
+    closedTarget = 0; closed = 0;
+    bPower.setAttribute('aria-pressed', 'false'); label(bPower, '线圈通电');
+  }
+  applyPose(); updateState(); frameTo(targetSphere(), was === 0 && explode > 0 ? SIDE_DIR : null);
+}
+sExp.addEventListener('input', onExp);
+
+/* 拆开分步（与 Blender 时间轴 70→100 帧的分段一致） */
+const EXP_STEP = [[0.24, '① 取下前盖'], [0.36, '② 退出端子螺钉和垫片'], [0.6, '③ 上下分离：壳体连触点系统、动铁芯整体拔出'], [0.76, '④ 取出反力弹簧'], [1.01, '⑤ 线圈从静铁芯上拔出']];
+function updateState() {
+  const on = closedTarget === 1, w = s => `<b class="${s === '接通' ? 'on' : ''}">${s}</b>`;
+  $('state').firstElementChild.innerHTML = explode > 0
+    ? `<b>拆开</b>　${EXP_STEP.find(([t]) => explode <= t)[1]}`
+    : `<b>${pressing ? '手按按钮' : on ? '线圈通电' : '线圈断电'}</b>　主触点 ${w(on ? '接通' : '断开')} · 13-14 ${w(on ? '接通' : '断开')} · 21-22 ${w(on ? '断开' : '接通')}`;
+}
+
+/* ---- 渲染循环 + 帧率 ---- */
+const fpsEl = $('fps'); let frames = 0, last = performance.now(), prev = last;
+if (location.hash === '#dbg') window.C3D = { THREE, camera, controls, units, renderer };   // 自动测试用
+renderer.setAnimationLoop(now => {
+  const dt = Math.min((now - prev) / 1000, 0.1); prev = now;
+  if (closed !== closedTarget) {          // 吸合 0.12 秒、释放 0.2 秒，接近真实动作
+    const sp = closedTarget > closed ? 1 / 0.12 : 1 / 0.2;
+    closed = closedTarget > closed ? Math.min(1, closed + sp * dt) : Math.max(0, closed - sp * dt);
+    applyPose();
+  }
+  if (camTween) {
+    const c = camTween; c.t = Math.min(1, c.t + dt / 0.35); const k = 1 - Math.pow(1 - c.t, 3);
+    controls.target.lerpVectors(c.t0, c.t1, k);
+    camera.position.copy(controls.target).addScaledVector(c.dir.clone().lerp(c.dir1, k).normalize(), THREE.MathUtils.lerp(c.d0, c.d1, k));
+    if (c.t >= 1) { camTween = null; dirGoal = null; }
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  frames++;
+  if (now - last >= 1000) { fpsEl.textContent = Math.round(frames * 1000 / (now - last)) + ' fps'; frames = 0; last = now; }
+});
+</script>
+</body>
+</html>

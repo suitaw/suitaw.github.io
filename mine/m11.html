@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>第 11 课 · 修接触器 · 矿山低压电工上岗课</title>
+<link rel="stylesheet" href="mine.css">
+<style>
+#bench{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#bench .pb{cursor:grab;touch-action:none}
+#bench .tm{cursor:pointer}
+#bench text{font-family:system-ui,sans-serif}
+.sym{border:2px solid var(--line);background:#fff;padding:10px 14px;margin:12px 0}
+.sym b{display:block;font-size:.8rem;color:var(--tx2)}
+.picks{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+.picks .btn{font-size:.86rem;line-height:1.3;padding:8px;text-align:left;justify-content:flex-start}
+.info.bad{border-color:var(--err);background:var(--errbg)}.info.ok{border-color:var(--ok);background:var(--okbg)}
+.log{font-size:.85rem;color:var(--tx2);margin:6px 0;padding-left:1.2em}
+details{border:1px solid var(--line);background:var(--card);margin:8px 0;padding:0 14px}
+summary{min-height:48px;display:flex;align-items:center;font-weight:700;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}summary::after{content:'＋';margin-left:auto;padding-left:10px}details[open] summary::after{content:'－'}
+details dt{font-weight:700;font-size:.85rem;color:var(--tx2)}details dd{margin:0 0 8px}details dl{margin:0 0 10px}
+.ord{display:grid;gap:6px;margin:10px 0}.ord .btn{justify-content:flex-start;text-align:left;font-size:.9rem;line-height:1.4;padding:8px 12px}
+.done{padding-left:1.6em;margin:10px 0}.done li{margin:5px 0}
+#box3d.on{height:74vh;min-height:480px}
+#box3d{position:relative;height:120px;border:1px solid var(--line);background:var(--canvas);margin:14px 0;display:flex;align-items:center;justify-content:center}
+#box3d iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+</style>
+</head>
+<body>
+<div class="top"><a href="index.html">‹ 课表</a><span class="t">第 11 课 · 修接触器</span></div>
+<div class="wrap">
+<div class="kick">第 11 课 · 维修间</div>
+<h1>修接触器</h1>
+<p class="sub">接触器就是一个用电磁铁拉动的大开关：线圈有电，触点合上，电机转；线圈没电，弹簧顶开，电机停。拿到一个坏的，要会测、会判断、会换。</p>
+<div class="must"><div class="h">本课必记</div><ol>
+<li><b>先停电、验电，再动手。</b>电阻档只能在没电时用。</li>
+<li><b>先量线圈，再量触点。</b>触点要量两次：松开量一次，按下量一次。</li>
+<li><b>换新的先看线圈电压。</b>36V 的线圈接到 380V 上会烧。</li>
+<li><b>触点发黑不等于坏。</b>银触点上的黑膜不用锉，越锉寿命越短。</li>
+<li><b>电机停不下来，先怀疑触点粘住，去上一级断电。</b></li>
+</ol></div>
+
+<h2><span class="no">11.1</span>先拆开看里面</h2>
+<div class="how"><b>怎么看：</b>①点「线圈通电」，看铁芯吸过去、触点跟着合上。②按住黄色按钮，这就是手动试触点。③点「解剖」，从前盖开始一层层拿掉，找到<b>线圈、短路环、主触点</b>。</div>
+<div id="box3d"><button class="btn go" id="load3d">打开 3D 接触器（约 9MB）</button></div>
+<p class="sub">这是小型的 CJX2 类接触器，维修间和控制箱里常见。第 8 课磁力启动器里的是<b>真空接触器</b>，主触点封在白瓷管里，看不见也不能打磨。<span class="src chk">需核实 · 你们车间常修的是哪种型号</span></p>
+
+<h2><span class="no">11.2</span>动手：测 8 台，找出毛病</h2>
+<div class="how"><b>怎么玩：</b>接触器已经拆下来放在桌上，没有电。把<b>红、黑表笔</b>拖到两个螺丝上，看读数。<b>OL</b> 是不通，<b>接近 0</b> 是通。量触点时，松开和按下各量一次。心里有数了，再选毛病。</div>
+<div class="sym"><b id="s-no"></b><span id="s-say"></span></div>
+<div class="fig"><svg id="bench" viewBox="0 0 360 400" role="img" aria-label="接触器和万用表"></svg>
+<div class="cap">上排接电源，下排接电机；A1、A2 是线圈。位置是示意，<b>实物以壳上印的字为准</b>。读数是模拟的。</div></div>
+<div class="row"><button class="btn" id="press" style="flex:1">按下黄色按钮</button><button class="btn" id="clr">收回表笔</button></div>
+<ul class="log" id="log"></ul>
+<p style="margin-bottom:0"><b>你判断是哪里坏了？</b></p>
+<div class="picks" id="picks"></div>
+<div class="card info" id="res">先量，再选。</div>
+<div class="row"><button class="btn go" id="next">下一台 ›</button></div>
+
+<h2><span class="no">11.3</span>毛病、原因、怎么修</h2>
+<p class="sub">点开看。小型接触器便宜，触点或线圈坏了，很多地方直接整个换。<span class="src chk">需核实 · 你们矿是换零件还是换整个</span></p>
+<div id="faults"></div>
+
+<h2><span class="no">11.4</span>动手：换一个接触器</h2>
+<p>步骤打乱了，按先后点。点错了会告诉你后果。</p>
+<ol class="done" id="odone"></ol><div class="ord" id="ord"></div>
+<div class="card info" id="ores">第一步先干什么？</div>
+<div class="row"><button class="btn sm" id="oreset">重新来</button></div>
+<div class="card"><div class="h">新的要核对这四样</div><ul class="li">
+<li><b>线圈电压</b>：和控制回路一样，常见有 36、110、220、380V。</li>
+<li><b>电流</b>：不小于原来的。</li>
+<li><b>辅助触点</b>：常开（NO）、常闭（NC）的数量要够。</li>
+<li><b>主回路电压</b>：380V 的不能随便用在 660V 上，看铭牌。</li></ul></div>
+
+<h2><span class="no">11.5</span>这些别自己干</h2>
+<div class="warn"><div class="h">跟着师傅，或者先问</div><ul class="li">
+<li><b>设备带着电，别按那个黄色按钮。</b>主触点会合上，电机直接转起来。</li>
+<li>别拿短接线把保护或按钮跳过去试机。</li>
+<li>灭弧罩碎了、没装，不能送电。</li>
+<li>真空接触器的真空管好不好，要用专门的办法试。<span class="src chk">需核实 · 你们矿用什么仪器试</span></li>
+<li>同一个位置老是烧，别光换新的，要去查电压、负载和电机。</li></ul></div>
+
+<h2><span class="no">11.6</span>自测</h2><div id="quiz"></div>
+
+<h2>资料</h2>
+<p class="sub">故障原因、处理和安装要求：培训资料《交流接触器知识》第五、六节（网上流传，作者不明，没有逐条和正式教材比对）。线圈电压范围：CJX2 厂家说明书 2.7、2.8 条。停电、验电、放电、接地、上锁挂牌：GB 16423-2020 6.7.8.3。拆换顺序里没有出处的步骤是一般做法，以矿上规程为准。</p>
+<div class="pager" id="pager"></div>
+</div>
+<script src="mine-book.js"></script>
+<script>
+'use strict';
+const $ = function(i){ return document.getElementById(i); };
+
+/* 11.1 点了才加载，省流量；藏掉那一页自己的返回键（会在小框里跳走） */
+$('load3d').onclick = function(){
+  const f = document.createElement('iframe');
+  f.src = '../electrician/contactor-3d.html'; f.title = '3D 接触器';
+  f.onload = function(){ const b = f.contentDocument && f.contentDocument.getElementById('bBack'); if(b) (b.parentElement.children.length===1 ? b.parentElement : b).style.display = 'none'; };
+  $('box3d').classList.add('on'); $('box3d').replaceChildren(f);
+};
+
+/* 11.2 测量台 */
+const T = [['L1',42,'1/L1'],['L2',92,'3/L2'],['L3',142,'5/L3'],['NO',206,'13'],['NC',256,'21'],['A',312,'A1'],
+           ['L1',42,'2/T1'],['L2',92,'4/T2'],['L3',142,'6/T3'],['NO',206,'14'],['NC',256,'22'],['A',312,'A2']]
+  .map(function(a,i){ return {p:a[0], x:a[1], y:i<6?142:302, n:a[2]}; });
+const F = [
+ {k:'coil0', say:'按起动，一点声音都没有，接触器不动。', need:['A'], why:'A1、A2 之间是 OL，线圈断了，通不了电就没有吸力。', fix:'换线圈，或整个换。换之前想想它为什么断：电压不对，还是铁芯卡住烧的。'},
+ {k:'noself', say:'按住起动电机就转，一松手就停。', need:['NO1'], why:'13、14 按下去还是不通。自保靠它接住，它不通，松手就断电。', fix:'清理或更换辅助触点。装回去之前再量一次。'},
+ {k:'weld', say:'按了停止，电机还在转，只能去上一级拉闸。', need:['L20'], why:'第二相没按就通，触点烧粘在一起了。触点架被它拽住，常闭 21、22 多半也回不来。', fix:'换触点或整个换，再查为什么粘：负载短路、起停太频繁、触点压力小、电压低吸不牢。'},
+ {k:'ok', say:'库房里翻出来的旧接触器，师傅问还能不能用。', need:['A','L11','L21','L31'], why:'线圈有正常电阻；触点松开不通、按下全通；常开常闭也对。', fix:'测量没问题。用之前再核对线圈电压，只给线圈通电分合几次，听声音、看动作。'},
+ {k:'phase', say:'接触器吸了，电机嗡嗡响，转不起来。', need:['L31'], why:'第三相按下去还有几十欧，烧坏了接触不好，电机少了一相。', fix:'触点烧得厉害就换。缺相时马上停电，电机很快会烧。'},
+ {k:'coils', say:'线圈烫手，有焦味，外皮发黑。', need:['A'], why:'这台只有 160 欧，同型号好的是 1500 欧左右。里面有些匝短在一起，电流变大就发烫。', fix:'换线圈。再查电压对不对、铁芯有没有卡住、起停是不是太频繁。'},
+ {k:'jam', say:'一通电就嗡嗡响，触点合不上，线圈越来越烫。', need:['press'], why:'黄色按钮按不下去，里面卡死了。线圈和触点量着都正常，光靠表找不到。', fix:'拆开找卡住的东西：掉进去的螺丝、变形的塑料架、歪了的铁芯。'},
+ {k:'noise', say:'能吸住，电机也转，就是嗡嗡声特别大。', need:['A','press'], why:'线圈、触点量着都正常。毛病在铁芯：接触面有油污、生锈，或者短路环断了，表量不出来。', fix:'拆开擦干净铁芯接触面；看短路环有没有裂，断了就换铁芯或整个换。电压低也会嗡嗡响，要量。'}
+];
+const P = [['ok','没毛病，能用'],['coil0','线圈断了'],['coils','线圈烧短路了'],['weld','主触点粘住'],['phase','主触点接触不好'],['noself','常开 13-14 不通'],['jam','里面卡住了'],['noise','铁芯脏或短路环断']];
+let cur = 0, down = false, probe = [null,null], home = [{x:125,y:372},{x:235,y:372}], pos, seen, ans;
+const C = [['#c0392b',82],['#111',278]];
+/* 表笔只建一次，之后只挪位置：拖动中删掉手指按着的元素，触摸会中断 */
+$('bench').innerHTML = '<g id="b-st"></g>'+C.map(function(c,i){
+  const d = i?1:-1;
+  return '<path id="w'+i+'" fill="none" stroke="'+c[0]+'" stroke-width="2.5" opacity=".75" pointer-events="none"/><g class="pb" id="p'+i+'" data-p="'+i+'"><circle r="24" fill="transparent"/><path d="M0 0l'+d*8+' 11" stroke="#777" stroke-width="3"/><path d="M'+d*8+' 11l'+d*9+' 13" stroke="'+c[0]+'" stroke-width="11" stroke-linecap="round"/><circle r="4" fill="'+c[0]+'" stroke="#fff"/></g>';
+}).join('');
+function ohm(){
+  if(probe[0]===null || probe[1]===null) return null;
+  const a = T[probe[0]], b = T[probe[1]], k = F[cur].k;
+  if(a===b) return 0;
+  if(a.p!==b.p) return Infinity;
+  if(a.p==='A') return k==='coil0' ? Infinity : k==='coils' ? 160 : 1500;
+  const on = down && k!=='jam';
+  if(a.p==='NC') return (on || k==='weld') ? Infinity : .3;
+  if(a.p==='NO') return on && k!=='noself' ? .3 : Infinity;
+  if(k==='weld' && a.p==='L2') return .2;
+  if(!on) return Infinity;
+  return k==='phase' && a.p==='L3' ? 38 : .2;
+}
+function txt(r){ return r===null ? '----' : r===Infinity ? 'OL' : r<10 ? r.toFixed(1)+' Ω' : r+' Ω'; }
+function draw(){
+  const r = ohm(), pr = down && F[cur].k!=='jam';
+  let s = '<rect x="70" y="8" width="220" height="58" rx="6" fill="#d9a514" stroke="#1c1c1a"/><rect x="84" y="17" width="192" height="40" fill="#c9d3bd" stroke="#1c1c1a"/>'+
+    '<text x="264" y="46" font-size="26" font-weight="700" text-anchor="end" id="rd">'+txt(r)+'</text><text x="92" y="42" font-size="12" fill="#4d4c46">电阻档</text>'+
+    '<rect x="14" y="108" width="332" height="228" rx="8" fill="#34363a" stroke="#1c1c1a"/><rect x="26" y="172" width="308" height="100" rx="4" fill="#e9e7dc" stroke="#1c1c1a"/>'+
+    '<text x="92" y="190" font-size="12" text-anchor="middle" fill="#4d4c46">主触点（管电机）</text><text x="231" y="190" font-size="12" text-anchor="middle" fill="#4d4c46">辅助触点</text><text x="312" y="190" font-size="12" text-anchor="middle" fill="#4d4c46">线圈</text>'+
+    '<g id="ybtn" class="tm"><rect x="150" y="'+(pr?212:204)+'" width="60" height="'+(pr?26:34)+'" rx="4" fill="'+(pr?'#c99a10':'#f2c230')+'" stroke="#1c1c1a"/><text x="180" y="'+(pr?230:226)+'" font-size="12" font-weight="700" text-anchor="middle">'+(pr?'按下':'松开')+'</text></g>'+
+    '<text x="206" y="260" font-size="11" text-anchor="middle" fill="#4d4c46">常开</text><text x="256" y="260" font-size="11" text-anchor="middle" fill="#4d4c46">常闭</text>';
+  T.forEach(function(t,i){
+    s += '<g class="tm" data-t="'+i+'"><rect x="'+(t.x-22)+'" y="'+(t.y-24)+'" width="44" height="48" fill="transparent"/><circle cx="'+t.x+'" cy="'+t.y+'" r="13" fill="#c8c9c6" stroke="#1c1c1a"/>'+
+      '<path d="M'+(t.x-7)+' '+t.y+'h14M'+t.x+' '+(t.y-7)+'v14" stroke="#55565a" stroke-width="2.5"/>'+
+      '<text x="'+t.x+'" y="'+(i<6?125:328)+'" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">'+t.n+'</text></g>';
+  });
+  $('b-st').innerHTML = s;
+  C.forEach(function(c,i){
+    const q = pos[i], d = i?1:-1;
+    $('w'+i).setAttribute('d','M'+c[1]+' 66 C'+c[1]+' 96 '+(i?353:7)+' 72 '+(i?353:7)+' 112 L'+(i?353:7)+' '+Math.max(112,Math.min(q.y,330))+' C'+(i?353:7)+' '+Math.min(q.y+50,394)+' '+(q.x+d*34)+' '+Math.min(q.y+48,396)+' '+(q.x+d*17)+' '+(q.y+24));
+    $('p'+i).setAttribute('transform','translate('+q.x+' '+q.y+')');
+  });
+  $('press').textContent = down ? '松开黄色按钮' : '按下黄色按钮'; $('press').classList.toggle('on', down);
+}
+function note(){
+  const r = ohm(); if(r===null || probe[0]===probe[1]) return;
+  const a = T[probe[0]], b = T[probe[1]], same = a.p===b.p;
+  if(same) seen[a.p==='A' ? 'A' : a.p+(down?1:0)] = 1;
+  const t = a.n+' 和 '+b.n+(a.p==='A'&&same ? '' : down ? '（按下）' : '（松开）')+'：'+txt(r)+(a.p==='A'&&same&&r!==Infinity ? '　同型号好的约 1500 Ω' : '');
+  const L = $('log'); if(L.firstChild && L.firstChild.textContent===t) return;
+  const li = document.createElement('li'); li.textContent = t; L.prepend(li); while(L.children.length>5) L.lastChild.remove();
+}
+function put(i,t){ probe[i] = t; pos[i] = t===null ? {x:home[i].x,y:home[i].y} : {x:T[t].x,y:T[t].y}; }
+function reset(){
+  down = false; seen = {}; ans = false; pos = []; put(0,null); put(1,null); $('log').textContent = '';
+  $('s-no').textContent = '第 '+(cur+1)+' 台，共 '+F.length+' 台 · 现场的说法'; $('s-say').textContent = F[cur].say;
+  $('picks').innerHTML = P.map(function(p){ return '<button class="btn" data-k="'+p[0]+'">'+p[1]+'</button>'; }).join('');
+  $('res').className = 'card info'; $('res').textContent = '先量，再选。'; draw();
+}
+const B = $('bench'); let drag = -1, turn = 0;
+function pt(e){ const m = B.getScreenCTM().inverse(); return new DOMPoint(e.clientX,e.clientY).matrixTransform(m); }
+/* 浏览器会把拖表笔当成滑页面并取消触摸，碰到表笔时要拦掉（SVG 里的 g 光写 touch-action 不管用） */
+B.addEventListener('touchstart', function(e){ if(e.target.closest('.pb')) e.preventDefault(); }, {passive:false});
+B.addEventListener('pointerdown', function(e){
+  if(e.target.closest('#ybtn')){ $('press').click(); return; }
+  const p = e.target.closest('.pb'), t = e.target.closest('.tm');
+  if(p){ drag = +p.dataset.p; B.setPointerCapture(e.pointerId); e.preventDefault(); }
+  else if(t){ turn = probe[0]===null ? 0 : probe[1]===null ? 1 : turn; put(turn, +t.dataset.t); turn = 1-turn; draw(); note(); }
+});
+B.addEventListener('pointermove', function(e){ if(drag<0) return; const q = pt(e); probe[drag] = null; pos[drag] = {x:Math.max(12,Math.min(348,q.x)), y:Math.max(76,Math.min(376,q.y))}; draw(); });
+function drop(){
+  if(drag<0) return; let b = null, d = 30;
+  T.forEach(function(t,i){ const h = Math.hypot(t.x-pos[drag].x, t.y-pos[drag].y); if(h<d){ d = h; b = i; } });
+  put(drag,b); drag = -1; draw(); note();
+}
+B.addEventListener('pointerup', drop); B.addEventListener('pointercancel', drop);
+$('press').onclick = function(){
+  down = !down; seen.press = 1;
+  if(F[cur].k==='jam' && down){ down = false; draw(); if(!ans){ $('res').className='card info bad'; $('res').textContent = '按不动！黄色按钮卡住了。'; } return; }
+  draw(); note();
+};
+$('clr').onclick = function(){ put(0,null); put(1,null); draw(); };
+$('picks').onclick = function(e){
+  const b = e.target.closest('[data-k]'); if(!b || ans) return; const f = F[cur], R = $('res');
+  if(b.dataset.k!==f.k){ b.disabled = true; R.className = 'card info bad'; R.innerHTML = '<b>不是这个。</b>再量量看。先量 A1、A2，再把每对触点松开、按下各量一次。'; return; }
+  const miss = f.need.filter(function(n){ return !seen[n]; });
+  if(miss.length){ R.className = 'card info'; R.innerHTML = '<b>先别急着下结论。</b>关键的地方你还没'+(miss[0]==='press' ? '试：按一下黄色按钮。' : '量：'+({A:'线圈 A1 和 A2',NO1:'13 和 14（按下时）',L20:'3/L2 和 4/T2（松开时）',L11:'1/L1 和 2/T1（按下时）',L21:'3/L2 和 4/T2（按下时）',L31:'5/L3 和 6/T3（按下时）'})[miss[0]]+'。'); return; }
+  ans = true; b.classList.add('on'); R.className = 'card info ok'; R.innerHTML = '<b>✓ 对了。</b>'+f.why+'<br><b>怎么修：</b>'+f.fix;
+};
+$('next').onclick = function(){ cur = (cur+1)%F.length; reset(); };
+reset();
+
+/* 11.3 */
+$('faults').innerHTML = [
+ ['不吸，没动静','控制回路没电、断线；按钮或保护触点不通；线圈断了；线圈电压不对','先停电，用电阻档查：线圈通不通、有没有卡住、按钮和保护触点通不通。都好，再怀疑没送来电。<b>你们禁令严禁带电作业，要不要带电量电压，由师傅定。</b>'],
+ ['吸不牢，嗡嗡响','电压低；铁芯面有油污、生锈；短路环断；里面卡住','停电，擦干净铁芯面，查短路环，排除卡住。都没问题再查电压，要在线圈额定的 85%～110%（要通电量，由师傅定）。'],
+ ['断电不松开','触点粘住；里面卡死；反力弹簧坏；铁芯面有油，粘住了；铁芯用久了有剩磁','<b>先去上一级断电。</b>再拆开查：换触点、换弹簧、擦铁芯面，剩磁就换铁芯。'],
+ ['线圈过热、烧坏','电压太高或太低；起停太频繁；运动部分卡住；潮气、腐蚀','换线圈，同时把原因排除，不然新的还会烧。井下潮，箱子的密封要查。'],
+ ['触点烧粘','负载短路；起停太频繁；触点压力小；表面有金属疙瘩；电压低，吸合时停在半路','换触点，查负载有没有短路，查电压。'],
+ ['触点发热、烧坏','压力小；有油污、金属疙瘩；电流超了；箱子里太热','清掉金属疙瘩，触点上<b>不许涂油</b>。磨损严重就换。银触点只是发黑，不用锉。']
+].map(function(f){ return '<details><summary>'+f[0]+'</summary><dl><dt>可能的原因</dt><dd>'+f[1]+'</dd><dt>怎么办</dt><dd>'+f[2]+'</dd></dl></details>'; }).join('');
+
+/* 11.4 */
+const O = [
+ ['上一级停电，上锁、挂牌','没停电就动手，会触电。'],
+ ['验电、放电、挂接地线','停了也可能停错了路，必须验。'],
+ ['拍照，每根线做标记','不做记号就拆，装回去容易接错。'],
+ ['核对新接触器：线圈电压、电流、辅助触点','先核对再拆旧的，免得拆完发现新的不能用。'],
+ ['拆线，取下旧的','还没做好前面的准备。'],
+ ['装上新的，按标记接线','旧的还没拆下来。'],
+ ['拧紧螺丝，每根线拉一拉，查有没有东西掉进去','线没接完，还不到检查这步。'],
+ ['人离开、收工具、拆接地线，自己摘自己的牌','线还没查好，不能准备送电。'],
+ ['主触点不带电，只给线圈通电，分合几次','接地线没拆、人没离开，不能给任何一路送电。'],
+ ['正式送电试机，看声音、三相电流、转向','还没单独试过线圈，直接带电机，有毛病就晚了。'],
+ ['填检修记录：换了什么、为什么坏','活还没干完，不能先填。']
+];
+let step, mix;
+function ord(){
+  $('odone').innerHTML = O.slice(0,step).map(function(o){ return '<li>'+o[0]+'</li>'; }).join('');
+  $('ord').innerHTML = mix.filter(function(i){ return i>=step; }).map(function(i){ return '<button class="btn" data-i="'+i+'">'+O[i][0]+'</button>'; }).join('');
+}
+function oreset(){ step = 0; mix = O.map(function(_,i){ return i; }).sort(function(){ return Math.random()-.5; }); $('ores').className='card info'; $('ores').textContent='第一步先干什么？'; ord(); }
+$('ord').onclick = function(e){
+  const b = e.target.closest('[data-i]'); if(!b) return; const i = +b.dataset.i, R = $('ores');
+  if(i!==step){ R.className='card info bad'; R.textContent = '还不到这步。'+O[i][1]; return; }
+  step++; R.className='card info ok'; R.textContent = step===O.length ? '✓ 全对，这个活干完了。' : '✓ 对，下一步呢？'; ord();
+};
+$('oreset').onclick = oreset; oreset();
+
+MB.quiz($('quiz'), [
+ {q:'按下黄色按钮，量 1/L1 和 2/T1，显示 OL，说明什么？', o:['正常','这相触点不通，坏了','线圈断了'], a:1, e:'主触点是常开的，按下应该通，接近 0。'},
+ {q:'没按按钮，量 21 和 22 接近 0，正常吗？', o:['正常，它是常闭的','不正常，粘住了'], a:0, e:'常闭触点平时就通，按下才断开。'},
+ {q:'控制回路是 36V，库房只有 380V 线圈的接触器，能换吗？', o:['能，电压高的更结实','不能，会吸不动'], a:1, e:'线圈电压要对上。36V 给 380V 的线圈，吸力远远不够。'},
+ {q:'银触点表面发黑，没有疙瘩，怎么办？', o:['用锉刀锉亮','不用锉','抹点油'], a:1, e:'黑膜电阻很低，不影响接触。锉了反而缩短寿命，触点上也不许涂油。'},
+ {q:'按了停止，电机还在转，先干什么？', o:['再多按几次停止','拆开接触器看','去上一级断电'], a:2, e:'触点可能粘住了，停止按钮只断线圈，断不开粘住的触点。'}
+], 'mine_m11_quiz');
+MB.pager($('pager'), 11);
+</script>
+</body>
+</html>
