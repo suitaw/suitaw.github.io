@@ -18,7 +18,7 @@ let seen = {}, selP = 'DRUM'; try{ seen = JSON.parse(localStorage.getItem('mine_
 let lv = 'out';
 function short(t){ return t.replace(/（.*?）/g,''); }
 function drawList(){ $('plist').innerHTML = VP[lv].map(k=>'<button data-k="'+k+'" class="'+(selP===k?'on':seen[k]?'y':'')+'">'+(seen[k]&&selP!==k?'✓ ':'')+short(QP[k].t)+'</button>').join(''); }
-function pickLook(k){ const key = Object.keys(QP).find(q=>QP[q]===QP[k] && VP[lv].includes(q)) || k; selP = key; seen[key] = 1; try{ localStorage.setItem('mine_m8_seen', JSON.stringify(seen)); }catch(e){} drawList(); $('pinfo').innerHTML = partHTML(key); if(D) D.highlight(QP[key].hl); }
+function pickLook(k){ const key = Object.keys(QP).find(q=>QP[q]===QP[k] && VP[lv].includes(q)) || k; selP = key; seen[key] = 1; try{ localStorage.setItem('mine_m8_seen', JSON.stringify(seen)); }catch(e){} drawList(); $('pinfo').innerHTML = partHTML(key); if(D) D.highlight(QP[key].hl); if(document.body.classList.contains('fs')) $('p-look').scrollTop = $('pinfo').offsetTop-6; }
 $('plist').addEventListener('click', e=>{ const b = e.target.closest('button'); if(b) pickLook(b.dataset.k); });
 function drawViews(){ const vs = tab==='look' ? ['out','in','back','jb'] : tab==='fix' ? ['out','in','jb'] : [], cur = tab==='look' ? lv : F.v;
   $('views').style.display = vs.length?'':'none'; $('views').innerHTML = vs.map(v=>'<button data-v="'+v+'" class="'+(v===cur?'on':'')+'">'+VN[v]+'</button>').join(''); }
@@ -26,7 +26,7 @@ $('views').addEventListener('click', e=>{ const b = e.target.closest('button'); 
   if(tab==='look'){ lv = v; D && D.setView(v); pickLook(VP[v][0]); drawViews(); }
   else if(v!=='out' && !F.safe){ say('f', '<b>先别开盖！</b>'+(F.S.pow?'手把还合着，里面全是电。':'手把虽然拉开了，进线那一截还有电。')+'要把上一级的电停掉，做完停电六步才能开。'); needSafe(); }
   else { F.v = v; F.sel = null; D && (D.highlight([]), D.setView(v)); drawFix(); } });
-function say(p, t){ $(p+'-say').innerHTML = t; }
+function say(p, t){ const e = $(p+'-say'); e.innerHTML = t; if(document.body.classList.contains('fs')) e.closest('.pane').scrollTop = Math.max(0, e.offsetTop-8); }
 
 /* ───── 原理图 ───── */
 const S1 = QBZ.mk(); let s1sel = null, s1was = false;
@@ -39,7 +39,19 @@ function drawSch(){ $('sch').innerHTML = QBZSCH(S1, {live:true, sel:s1sel}); $('
 $('s-qs').onclick = ()=>{ S1.pow = !S1.pow; run(S1); drawSch(); };
 hold($('s-1'), ()=>{ S1.sb1 = true; run(S1); drawSch(); }, ()=>{ S1.sb1 = false; run(S1); drawSch(); });
 hold($('s-2'), ()=>{ S1.sb2 = true; run(S1); drawSch(); }, ()=>{ S1.sb2 = false; run(S1); drawSch(); });
-$('sch').addEventListener('click', e=>{ const g = e.target.closest('[data-part]'); if(!g) return; s1sel = g.dataset.part; drawSch(); $('sinfo').innerHTML = partHTML(s1sel); });
+/* 符号：点符号 → 图上圈出来；点图上零件 → 先讲符号画法，再讲零件 */
+let symK = null;
+const seeBtn = k=>{ const v = Object.keys(VP).find(v=>VP[v].some(q=>QP[q]===QP[k])); return v ? '<div class="row"><button class="btn go" data-see="'+k+'" data-v="'+v+'">看它在实物上长啥样 ›</button></div>' : ''; };
+const symBig = y=>'<div class="big"><svg viewBox="0 0 '+(y.w2||80)+' 44">'+(y.g2||y.g)+'</svg></div>';
+function drawSyms(){ $('syms').innerHTML = Object.keys(SYM).map(k=>'<button data-y="'+k+'" class="'+(symK===k?'on':'')+'"><svg viewBox="0 0 80 44">'+SYM[k].g+'</svg>'+SYM[k].t+'</button>').join(''); }
+function showInfo(h){ $('sinfo').innerHTML = h; $('sinfo').scrollIntoView({behavior:'smooth', block:'nearest'}); }
+$('syms').addEventListener('click', e=>{ const b = e.target.closest('[data-y]'); if(!b) return; symK = b.dataset.y; const y = SYM[symK]; s1sel = y.hl; drawSch(); drawSyms();
+  $('sinfo').innerHTML = '<div class="h" style="font-size:1.1rem">'+y.t+'</div>'+symBig(y)+'<dl><dt>图上怎么画的</dt><dd>'+y.d+'</dd><dt>意思是</dt><dd>'+y.m+'</dd><dt>怎么记</dt><dd>'+y.r+'</dd><dt>这张图里在哪</dt><dd>'+y.at+'</dd></dl>'+(y.see?seeBtn(y.see):'');
+  $('sch').parentNode.scrollIntoView({behavior:'smooth', block:'center'}); });
+$('sch').addEventListener('click', e=>{ const g = e.target.closest('[data-part]'); if(!g) return; s1sel = g.dataset.part; symK = PSYM[s1sel]||null; drawSch(); drawSyms(); const y = SYM[symK];
+  showInfo((y?'<div class="sub">图上这个符号叫「'+y.t+'」：'+y.d+'</div>':'')+partHTML(s1sel)+seeBtn(s1sel)); });
+$('sinfo').addEventListener('click', e=>{ const b = e.target.closest('[data-see]'); if(!b) return; lv = b.dataset.v; selP = b.dataset.see; go('look'); pickLook(selP); $('tabs').scrollIntoView(); window.scrollBy(0,-48); });
+drawSyms();
 
 /* ───── 接远控 ───── */
 const WR = {w:[], link:true, a:false, b:false, S:QBZ.mk({K:false}), drag:null, log:''};
@@ -132,6 +144,14 @@ function mv(e){ const [x,y] = at(e); if(WR.drag){ WR.drag.x = x; WR.drag.y = y; 
 function up(e){ window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
   if(WR.drag){ const [x,y] = at(e), d = WR.drag, p = near(x,y,36,q=>q.k[0]!==d.k[0]); WR.drag = null; if(p){ const a = d.k[0]==='T'?d.k:p.k, b = d.k[0]==='T'?p.k:d.k; WR.w = WR.w.filter(w=>w[0]!==a&&w[1]!==b); WR.w.push([a,b]); buzz(20); snd(500,.05,.05); wRun(); wJudge(); } }
   drag = null; drawOv(); }
+
+/* ───── 全屏、放大 ───── */
+function setFs(b){ const c = document.body.classList; if(c.contains('fs')===b) return; c.toggle('fs', b); c.remove('nosheet'); $('c-info').innerHTML = '收起<br>说明'; $('c-full').innerHTML = b?'退出<br>全屏':'全屏'; if(D) D.setFull(b); drawOv();
+  if(b){ const r = document.documentElement.requestFullscreen; if(r) r.call(document.documentElement).catch(()=>{}); } else { if(document.fullscreenElement) document.exitFullscreen(); $('tabs').scrollIntoView({block:'start'}); window.scrollBy(0,-48); } }
+$('c-full').onclick = ()=>setFs(!document.body.classList.contains('fs'));
+document.addEventListener('fullscreenchange', ()=>{ if(!document.fullscreenElement) setFs(false); });
+$('c-info').onclick = ()=>{ const h = document.body.classList.toggle('nosheet'); $('c-info').innerHTML = h?'看<br>说明':'收起<br>说明'; };
+$('c-in').onclick = ()=>D && D.zoom(1.5); $('c-out').onclick = ()=>D && D.zoom(1/1.5);
 
 /* ───── 切换 ───── */
 $('tabs').addEventListener('click', e=>{ const b = e.target.closest('button'); if(b) go(b.dataset.t); });
