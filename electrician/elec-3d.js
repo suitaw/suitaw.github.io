@@ -2637,7 +2637,7 @@ E3D.transformer = function(el, opt){ opt = opt||{}; return E3D.viewer(el, {
       const key = s.n1 + '/' + s.n2; const U2 = 220*s.n2/s.n1;
       if(key !== last){ last = key; coil(pri, -35, s.n1/100, 'pri'); coil(sec, 35, s.n2/50, 'sec');
         const g = c.getContext('2d'); g.clearRect(0, 0, 256, 80); g.fillStyle = 'rgba(16,24,32,.85)'; g.fillRect(0, 0, 256, 80);
-        g.fillStyle = '#7cc4ff'; g.font = '700 46px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('U₂ ' + U2.toFixed(1) + ' V', 128, 42); tex.needsUpdate = true; }
+        g.fillStyle = '#7cc4ff'; g.font = (U2 >= 1000 ? '700 36px' : '700 46px') + ' system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('U₂ ' + U2.toFixed(1) + ' V', 128, 42); tex.needsUpdate = true; }
       const lit = Math.min(1, U2/36);
       glass.emissive.setHex(0xffc65a); glass.emissiveIntensity = lit*2.4; lt.intensity = lit*2500;
       t += dt/k; flux.ph = 0.5 + 0.5*Math.sin(t*1.6);                     /* 交流：磁通来回换向（画面放慢） */
