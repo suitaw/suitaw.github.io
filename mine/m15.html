@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>第 15 课 · 修电机 · 矿山低压电工上岗课</title>
+<link rel="stylesheet" href="mine.css">
+<style>
+.fig svg{user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.fig svg text{font-family:system-ui,sans-serif}
+.tm,.hot{cursor:pointer}.pb{cursor:grab}
+.sym{border:2px solid var(--line);background:#fff;padding:10px 14px;margin:12px 0}
+.sym b{display:block;font-size:.8rem;color:var(--tx2)}
+.picks,.two{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+.picks .btn,.two .btn{font-size:.86rem;line-height:1.3;padding:8px}
+.info.bad{border-color:var(--err);background:var(--errbg)}.info.ok{border-color:var(--ok);background:var(--okbg)}
+.log{font-size:.85rem;color:var(--tx2);margin:6px 0;padding-left:1.2em}
+.ord{display:grid;gap:6px;margin:10px 0}.ord .btn{justify-content:flex-start;text-align:left;font-size:.9rem;line-height:1.4;padding:8px 12px}
+.done{padding-left:1.8em;margin:10px 0}.done li{margin:5px 0}
+.box3{border:1px solid var(--line);background:var(--canvas);margin:14px 0;min-height:110px;display:flex;align-items:center;justify-content:center}
+.box3.on{display:block}.box3.k3d-v{border-radius:0;aspect-ratio:auto;height:340px;min-height:0}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.btns .btn.on{background:var(--tx);color:var(--bg)}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}.three .btn{font-size:.86rem;line-height:1.25;padding:6px 4px}.three .btn.on{background:var(--tx);color:var(--bg)}
+details{border:1px solid var(--line);background:var(--card);margin:8px 0;padding:0 14px}
+summary{min-height:48px;display:flex;align-items:center;font-weight:700;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}summary::after{content:'＋';margin-left:auto;padding-left:10px}details[open] summary::after{content:'－'}
+details p{margin:0 0 12px}
+</style>
+</head>
+<body>
+<div class="top"><a href="index.html">‹ 课表</a><span class="t">第 15 课 · 修电机</span></div>
+<div class="wrap">
+<div class="kick">第 15 课 · 维修间</div>
+<h1>修电机</h1>
+<p class="sub">水泵、局扇、台车里都是它。电工要会四样：<b>接对线、测好坏、受潮了烘干、换轴承</b>。绕组烧了要重绕，一般送专门的地方修。</p>
+<div class="must"><div class="h">本课必记</div><ol>
+<li><b>先停电验电，拆开连接片，再量。</b></li>
+<li><b>三相电阻要差不多，对外壳绝缘不低于 0.5 MΩ。</b>厂家要求新电机不低于 5 MΩ。</li>
+<li><b>嗡嗡响、不转，马上停。</b>多半缺相或卡住，再等就烧了。</li>
+<li><b>受潮要慢慢烘，绕组不超过 120℃。</b>放凉再摇，合格才能用。</li>
+<li><b>轴承不超过 95℃，油脂加到 1/2～2/3，</b>不是越满越好。</li>
+</ol><div class="row"><a class="btn go" href="recite.html" style="text-decoration:none">背给 AI 听 ›</a></div></div>
+
+<h2><span class="no">15.1</span>先看里面</h2>
+<div class="how"><b>怎么看：</b>外面一圈不动的是定子，绕着三相线圈；中间转的是转子，靠<b>两头的轴承</b>架着。点零件看名字。</div>
+<div class="box3" id="mo3"><button class="btn go" data-load="mo">打开 3D 电机</button></div><div id="mo3c"></div>
+<div class="card info" id="mosay">坏得最多的两样：线圈受潮或烧坏，轴承磨坏。</div>
+
+<h2><span class="no">15.2</span>动手：连接片怎么摆</h2>
+<div class="how"><b>怎么玩：</b>看铭牌和来电电压，选星形还是三角形。横着连是<b>星形 Y</b>，竖着连是<b>三角形 △</b>。</div>
+<div class="sym"><b id="y-no"></b><span id="y-q"></span></div>
+<div class="box3" id="tb3"><button class="btn go" data-load="tb">打开 3D 接线盒</button></div><div id="tb3c"></div>
+<div class="two" id="y-o"><button class="btn" data-y="0">星形 Y（横着）</button><button class="btn" data-y="1">三角形 △（竖着）</button></div>
+<div class="card info" id="y-s"></div>
+<div class="row"><button class="btn go" id="y-n">下一台 ›</button></div>
+
+<h2><span class="no">15.3</span>动手：测 6 台，哪台坏在哪</h2>
+<div class="how"><b>怎么玩：</b>电机在维修间，没有电，连接片拆了。<b>①万用表</b>量每相线圈：U1-U2、V1-V2、W1-W2，三个数要差不多。<b>②摇表</b>量每相对外壳。<b>③用手盘轴</b>，看转得顺不顺。</div>
+<div class="sym"><b id="t-no"></b><span id="t-say"></span></div>
+<div class="fig"><svg id="tb" viewBox="0 0 360 370" role="img" aria-label="电机接线盒测量"></svg><div class="cap">读数是模拟的，三相电阻的大小跟电机功率有关，<b>看的是三个数差多少</b>。真摇完要放电。</div></div>
+<div class="two"><button class="btn" id="mode"></button><button class="btn" id="shake">摇一摇</button><button class="btn" id="spin">用手盘轴</button><button class="btn" id="clr">收回表笔</button></div>
+<ul class="log" id="tlog"></ul>
+<p style="margin-bottom:0"><b>你判断是什么毛病？</b></p>
+<div class="picks" id="tpick"></div>
+<div class="card info" id="tres">先量，再选。</div>
+<div class="row"><button class="btn go" id="tnext">下一台 ›</button></div>
+
+<h2><span class="no">15.4</span>动手：烘一台受潮的电机</h2>
+<div class="how"><b>怎么玩：</b>这台泡过水，绝缘只有 0.2 MΩ。调热风温度，一次烘 2 小时，看绝缘怎么变。觉得行了就放凉再摇。</div>
+<div class="fig"><svg id="dry" viewBox="0 0 360 210" role="img" aria-label="烘干曲线"></svg><div class="cap" id="drycap"></div></div>
+<div class="three"><button class="btn" id="tdn">− 10℃</button><button class="btn" id="tup">＋ 10℃</button><button class="btn" id="bake">烘 2 小时</button></div>
+<div class="row"><button class="btn go" id="cool" style="flex:1">放凉再摇</button><button class="btn" id="dre">换一台重来</button></div>
+<div class="card info" id="drs"></div>
+<p class="sub">曲线是示意，真实时间看电机大小和受潮程度，几小时到几天都有。温度照东力说明书：热风 90℃ 左右，绕组不超过 120℃。先把水倒干净、泥清掉再烘。</p>
+
+<h2><span class="no">15.5</span>动手：换轴承</h2>
+<p>转起来哗啦响、一头特别烫、轴晃，多半是轴承。步骤打乱了，按先后点。</p>
+<ol class="done" id="odone"></ol><div class="ord" id="ord"></div>
+<div class="card info" id="ores"></div>
+<div class="row"><button class="btn sm" id="oreset">重新来</button></div>
+
+<h2><span class="no">15.6</span>现场什么样，往哪查</h2><div id="faults"></div>
+
+<h2><span class="no">15.7</span>这些不能干</h2>
+<div class="warn"><div class="h">图省事会出事</div><ul class="li">
+<li>嗡嗡响不转，还一直按着起动。</li>
+<li>绝缘不合格，「先转起来自己就烘干了」。会击穿，外壳会带电。</li>
+<li>用水管冲电机。</li>
+<li>用明火烤，或者没人看着烘。</li>
+<li>隔爆电机自己随便拆修。厂家要求有防爆修理资格的才能修。<span class="src chk">需核实 · 你们用的是不是隔爆型，坏了送哪修</span></li></ul></div>
+
+<h2><span class="no">15.8</span>自测</h2><div id="quiz"></div>
+<h2>资料</h2>
+<p class="sub">绝缘、烘干、轴承温度和油脂、拆装顺序、故障表：<a href="https://www.donly.com.cn/static/upload/file/20260207/1770453246153164.pdf">东力三相异步电动机说明书</a>、<a href="https://www.donly.com.cn/static/upload/file/20260207/1770453489120349.pdf">YBK3 隔爆电机说明书</a>。0.5 MΩ：<a href="../lowvolt/c1-3.html">低压电工 1-3</a>。星形、三角形：<a href="../electrician/c2-7.html">零基础学电工 2.7</a>。用拉马、装轴承压内圈、烘干时绝缘先降后升，是一般做法。</p>
+<div class="pager" id="pager"></div>
+</div>
+<script src="mine-book.js"></script>
+<script src="../electrician/elec-3d.js"></script>
+<script src="m15.js"></script>
+</body>
+</html>
