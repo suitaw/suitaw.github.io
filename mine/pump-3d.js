@@ -1,56 +1,53 @@
-/* 潜水泵 3D（剖开）：上电机、中间油室和机械密封、下面叶轮和滤网，按 BQS 说明书的文字画，不是实测尺寸。
-   createPump(host,{onPick}) → {set({run,rev,cut}), look(name), at(key)} */
+/* 第 16 课第 2 屏：剖开的潜水泵。零件在 pump-parts.js，这里管灯光、镜头、水流。
+   createPump(host,{onPick}) → {set({run,rev,cut}), look(name), at(key)}；stage() 给水坑现场共用 */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { buildPump, V } from './pump-parts.js';
+import { waves, wavy, streaks, flowMat, silt } from './pump-water.js';
+/* 画面底座：按需画（没动静就不画，翻到别的页也不画），tick 返回 true 表示还在动 */
+export function stage(host, o){
+  const rd = new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'}); rd.setPixelRatio(Math.min(devicePixelRatio,3)); rd.toneMapping = THREE.ACESFilmicToneMapping; rd.toneMappingExposure = o.exp||1; rd.shadowMap.enabled = true; rd.shadowMap.type = THREE.PCFShadowMap; host.append(rd.domElement);
+  const sc = new THREE.Scene(), pm = new THREE.PMREMGenerator(rd); sc.environment = pm.fromScene(new RoomEnvironment(),.03).texture; sc.environmentIntensity = o.env||.6;
+  const cam = new THREE.PerspectiveCamera(o.fov||32,1,.05,60), oc = new OrbitControls(cam,rd.domElement); oc.enableDamping = true; oc.minDistance = o.min||1; oc.maxDistance = o.max||9; if(o.polar) oc.maxPolarAngle = o.polar;
+  let fr = 0, tgt = null, need = 40, down = null, lt = performance.now(), vis = true; const ray = new THREE.Raycaster(), v2 = new THREE.Vector2(), E = rd.domElement, S = {rd,sc,cam,oc,wake:n=>{ need = Math.max(need,n||20); }};
+  /* 复位：视角离开全景就露出来，点一下回去 */
+  const hb = document.createElement('button'); hb.type = 'button'; hb.className = 'st-home'; hb.textContent = '复位'; hb.hidden = true; hb.style.cssText = 'position:absolute;right:8px;top:56px;z-index:4;width:56px;height:40px;padding:0;border:0;border-radius:20px;background:rgba(20,20,18,.62);color:#fff;font:700 .85rem system-ui'; hb.onclick = ()=>S.look(S.home); host.append(hb);
+  const away = ()=>{ if(!S.home) return false; const q = pose(S.home), d = q.p.distanceTo(q.t); return cam.position.distanceTo(q.p)>d*.06||oc.target.distanceTo(q.t)>d*.06; };
+  const pose = v=>{ const k = Math.max(1,Math.min(1.45,(o.asp||.85)/cam.aspect),pad?.9*host.clientHeight/(host.clientHeight-pad):1), t = V(...v[1]), p = V(...v[0]).sub(t).multiplyScalar(k).add(t); return {t,p}; };
+  S.look = (v,now)=>{ S.home = S.home||v; S.last = v; const {t,p} = pose(v); oc.maxDistance = Math.max(o.max||9,p.distanceTo(t)*1.02); if(now){ cam.position.copy(p); oc.target.copy(t); tgt = null; } else tgt = {t,p}; need = 60; };
+  /* 结果栏浮在画面下沿：镜头中心往上让开它 */
+  let pad = 0; const off = ()=>{ const w = host.clientWidth, h = host.clientHeight; if(w&&h) cam.setViewOffset(w,h,0,pad/2,w,h); }, dk = host.querySelector('.st-dock'); if(dk) new ResizeObserver(()=>{ const d = Math.min(dk.offsetHeight,host.clientHeight*.55); if(Math.abs(d-pad)<3) return; pad = d; off(); if(S.last) S.look(S.last); }).observe(dk);
+  const size = ()=>{ const w = host.clientWidth, h = host.clientHeight; if(!w||!h) return; const still = S.last&&S.last===S.home&&!away(); rd.setSize(w,h); off(); const jump = Math.abs(cam.aspect-w/h)>.25&&S.last; cam.aspect = w/h; cam.updateProjectionMatrix(); if(jump||still) S.look(S.last,true); need = Math.max(need,10); if(S.onsize){ S.onsize(); S.onsize = null; } }; new ResizeObserver(size).observe(host); size();
+  oc.addEventListener('change',()=>{ need = Math.max(need,3); }); oc.addEventListener('start',()=>{ tgt = null; });
+  E.addEventListener('pointerdown',e=>{ down = [e.clientX,e.clientY,performance.now()]; });
+  E.addEventListener('pointerup',e=>{ if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>9||performance.now()-down[2]>600) return; const r = E.getBoundingClientRect(); v2.set((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2); ray.setFromCamera(v2,cam); const shown = m=>{ for(;m;m = m.parent) if(!m.visible) return false; return true; }, h = ray.intersectObjects(o.pick().filter(shown),false)[0]; if(h) o.onPick(h.object.userData.k); });
+  new IntersectionObserver(e=>{ vis = e[e.length-1].isIntersecting; if(vis) need = 20; if(o.onVis) o.onVis(vis); }).observe(host);
+  rd.setAnimationLoop(t=>{ const dt = Math.min(.05,(t-lt)/1000); lt = t; if(!vis) return; /* tick：1 在动，2 只有水在微微晃（隔一帧画一次，省电） */ const mv = S.tick&&S.tick(dt,t/1000); if(mv===2){ if(fr++%2) need = Math.max(need,1); } else if(mv) need = Math.max(need,3);
+    if(tgt){ cam.position.lerp(tgt.p,.13); oc.target.lerp(tgt.t,.13); if(cam.position.distanceTo(tgt.p)<.01) tgt = null; need = Math.max(need,3); } oc.update(); if(S.clamp&&S.clamp(cam.position,oc.target)){ cam.lookAt(oc.target); } const h = !away(); if(hb.hidden!==h) hb.hidden = h; if(need<=0) return; need--; rd.render(sc,cam); if(S.post) S.post(); });
+  S.at = k=>{ const m = o.pick().filter(p=>p.userData.k===k).pop(), p = new THREE.Box3().setFromObject(m).getCenter(V(0,0,0)).project(cam), r = E.getBoundingClientRect(); return {x:r.left+(p.x+1)/2*r.width,y:r.top+(1-p.y)/2*r.height}; };
+  return S; }
+/* 渐变背景 */
+export function backdrop(a,b){ const c = document.createElement('canvas'); c.width = 8; c.height = 256; const x = c.getContext('2d'), g = x.createLinearGradient(0,0,0,256); g.addColorStop(0,a); g.addColorStop(1,b); x.fillStyle = g; x.fillRect(0,0,8,256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+/* 水珠：一条线上跑的一群小球 */
+export function drops(n,r){ const m = new THREE.InstancedMesh(new THREE.SphereGeometry(r,14,10),new THREE.MeshPhysicalMaterial({color:0x5fb8ea,roughness:.06,metalness:0,transparent:true,opacity:.8,clearcoat:1,emissive:0x1a78c0,emissiveIntensity:.55}),n); m.frustumCulled = false; m.userData.j = Array.from({length:n},(_,i)=>[Math.sin(i*12.9),Math.sin(i*78.2),Math.sin(i*37.7),.55+.45*Math.abs(Math.sin(i*5.3))]); return m; }
+
 export function createPump(host, opt){
-  const rd = new THREE.WebGLRenderer({antialias:true}); rd.setPixelRatio(Math.min(devicePixelRatio,3)); rd.toneMapping = THREE.ACESFilmicToneMapping; rd.shadowMap.enabled = true; rd.shadowMap.type = THREE.PCFSoftShadowMap; host.append(rd.domElement);
-  const sc = new THREE.Scene(); sc.background = new THREE.Color(0xb9b4a6); const pm = new THREE.PMREMGenerator(rd); sc.environment = pm.fromScene(new RoomEnvironment(),.04).texture; sc.environmentIntensity = .6;
-  const cam = new THREE.PerspectiveCamera(32,1,.1,30), oc = new OrbitControls(cam, rd.domElement); oc.enableDamping = true; oc.minDistance = 1.2; oc.maxDistance = 8;
-  const sun = new THREE.DirectionalLight(0xfff1dc,2.4); sun.position.set(1.6,3.2,3.2); sun.castShadow = true; sun.shadow.mapSize.set(1024,1024); Object.assign(sun.shadow.camera,{left:-1.5,right:1.5,top:2,bottom:-1}); sun.shadow.normalBias = .012; sc.add(sun);
-  const M = function(c,r,m,o){ return new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:r,metalness:m},o)); };
-  const paint = M(0x3f6f86,.5,.3), iron = M(0x5b6166,.55,.6), steel = M(0xaeb2b5,.3,.9), cu = M(0xb8652c,.4,.7), lam = M(0x7d8388,.45,.7), rot = M(0x8f979d,.4,.8), brg = M(0xd6d9db,.2,1), oil = M(0xd9a514,.2,.1,{transparent:true,opacity:.55}), seal = M(0xc0392b,.4,.2), rub = M(0x1d1e20,.8,0), imp = M(0xd08a3a,.35,.75);
-  const root = new THREE.Group(), spin = new THREE.Group(); sc.add(root); root.add(spin); const pick = [], shells = [];
-  function add(g,m,x,y,z,k,p){ const o = new THREE.Mesh(g,m); o.position.set(x,y,z); o.castShadow = o.receiveShadow = true; if(k){ o.userData.k = k; pick.push(o); } (p||root).add(o); return o; }
-  /* 扇形圆筒：实心壁厚，切口朝镜头，切面能看见厚度 */
-  const A0 = -20*Math.PI/180, AL = 250*Math.PI/180;
-  function sector(ri,ro,h,full){ const s = new THREE.Shape(), a = full?0:A0, b = full?Math.PI*2:A0+AL; s.absarc(0,0,ro,a,b,false); if(full){ const q = new THREE.Path(); q.absarc(0,0,ri,0,Math.PI*2,true); s.holes.push(q); } else { s.lineTo(Math.cos(b)*ri,Math.sin(b)*ri); s.absarc(0,0,ri,b,a,true); s.closePath(); } const g = new THREE.ExtrudeGeometry(s,{depth:h,bevelEnabled:false,curveSegments:48}); g.rotateX(-Math.PI/2); return g; }
-  function shell(ri,ro,h,y,m,k){ const a = add(sector(ri,ro,h),m,0,y,0,k), f = add(sector(ri,ro,h,true),m,0,y,0,k); shells.push([a,f]); }
-  const cyl = function(r,h,n){ return new THREE.CylinderGeometry(r,r,h,n||40); };
-  add(new THREE.CircleGeometry(2.6,48),M(0x857d6c,.95,0),0,-.02,0).rotation.x = -Math.PI/2;
-  /* 滤网 */
-  add(cyl(.4,.03),iron,0,.015,0,'net'); for(let i=0;i<30;i++){ const a = i/30*Math.PI*2; add(cyl(.009,.2,8),steel,Math.cos(a)*.385,.13,Math.sin(a)*.385,'net'); }
-  /* 蜗壳 + 出水管 */
-  shell(.33,.42,.26,.23,paint,'vol'); shell(.12,.42,.03,.215,paint,'vol'); shell(.07,.42,.04,.48,paint,'vol');
-  add(cyl(.085,.24),paint,-.47,.36,0,'out').rotation.z = Math.PI/2; const el = new THREE.CatmullRomCurve3([[-.56,.36,0],[-.7,.37,0],[-.76,.5,0],[-.76,.9,0],[-.76,2.05,0]].map(function(p){ return new THREE.Vector3(p[0],p[1],p[2]); })); add(new THREE.TubeGeometry(el,60,.075,20),M(0x2f4f6e,.6,0,{transparent:true,opacity:.42,depthWrite:false}),0,0,0,'out').castShadow = false;
-  /* 叶轮 */
-  add(cyl(.3,.025),imp,0,.43,0,'imp',spin); add(cyl(.075,.17),imp,0,.35,0,'imp',spin); for(let i=0;i<5;i++){ const c = new THREE.CatmullRomCurve3([0,1,2,3].map(function(j){ const a = i/5*Math.PI*2+j*.28, r = .08+j*.07; return new THREE.Vector3(Math.cos(a)*r,.345,Math.sin(a)*r); })), pts = c.getPoints(14); for(let j=0;j<13;j++){ const p = pts[j], q = pts[j+1], b = add(new THREE.BoxGeometry(p.distanceTo(q)*1.15,.15,.018),imp,(p.x+q.x)/2,.345,(p.z+q.z)/2,'imp',spin); b.rotation.y = -Math.atan2(q.z-p.z,q.x-p.x); } }
-  /* 油室 + 机械密封 */
-  shell(.26,.34,.26,.52,paint,'oilr'); shell(.07,.34,.035,.78,paint,'oilr'); add(sector(.09,.255,.15),oil,0,.525,0,'oil').castShadow = false;
-  [[.54,.05],[.70,.05]].forEach(function(s){ add(cyl(.085,.028),seal,0,s[0],0,'seal',spin); add(cyl(.075,.02),steel,0,s[0]+.026,0,'seal'); }); for(let i=0;i<4;i++){ const t = add(new THREE.TorusGeometry(.066,.007,8,30),steel,0,.59+i*.026,0,'seal',spin); t.rotation.x = Math.PI/2; }
-  /* 电机 */
-  shell(.35,.4,.84,.8,paint,'mot'); shell(.075,.4,.03,.8,paint,'mot'); /* 上下轴承座，不然轴承是悬着的 */ add(sector(.12,.19,.09),iron,0,.82,0,'brg'); add(sector(.12,.19,.1),iron,0,1.545,0,'brg'); shell(0.001,.4,.05,1.64,paint,'mot'); shells[shells.length-1][0].geometry = sector(.001,.4,.05); add(sector(.205,.345,.42),lam,0,.99,0,'sta');
-  [.93,1.45].forEach(function(y){ const t = add(new THREE.TorusGeometry(.275,.052,14,60,AL),cu,0,y,0,'coil'); t.rotation.set(-Math.PI/2,0,A0); });
-  add(cyl(.19,.44),rot,0,1.2,0,'rot',spin); for(let i=0;i<14;i++){ const a = i/14*Math.PI*2; add(cyl(.013,.445,8),cu,Math.cos(a)*.186,1.2,Math.sin(a)*.186,'rot',spin); }
-  add(cyl(.045,1.36),steel,0,.98,0,'sh',spin); [.86,1.58].forEach(function(y){ add(sector(.085,.12,.05),brg,0,y-.025,0,'brg'); add(cyl(.06,.05),brg,0,y,0,'brg',spin); for(let i=0;i<9;i++){ const a = i/9*Math.PI*2; add(new THREE.SphereGeometry(.0155,12,10),steel,Math.cos(a)*.0725,y,Math.sin(a)*.0725,'brg',spin); } });
-  add(cyl(.02,.07,12),M(0xf2f0e3,.5,0),.12,1.4,.12,'rot',spin);
-  /* 提环、电缆 */
-  const ring = add(new THREE.TorusGeometry(.2,.022,14,40,Math.PI),steel,0,1.69,0,'ring'); [-.2,.2].forEach(function(x){ add(cyl(.024,.06),steel,x,1.7,0,'ring'); });
-  add(cyl(.05,.09),iron,.0,1.72,-.24,'cab'); add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0,1.72,-.24],[.02,1.9,-.26],[.2,2.05,-.34],[.7,2.02,-.45],[1.3,1.5,-.6],[1.5,.05,-.6],[2.2,.03,-.4]].map(function(p){ return new THREE.Vector3(p[0],p[1],p[2]); })),70,.032,12),rub,0,0,0,'cab');
-  /* 水滴：滤网进 → 叶轮 → 出水管 */
-  const wp = new THREE.CatmullRomCurve3([[.75,.1,.35],[.4,.12,.2],[.1,.16,.05],[.05,.3,0],[-.2,.35,.12],[-.4,.36,.05],[-.6,.36,0],[-.74,.45,0],[-.76,.9,0],[-.76,2.05,0]].map(function(p){ return new THREE.Vector3(p[0],p[1],p[2]); })), wm = M(0x3a9be0,.15,0,{emissive:0x0d4f86,emissiveIntensity:.5}), wd = [];
-  for(let i=0;i<46;i++){ const d = add(new THREE.SphereGeometry(.024,10,8),wm,0,0,0); d.castShadow = false; d.userData.o = [(Math.sin(i*12.9)*.5)*.09,(Math.sin(i*78.2)*.5)*.05,(Math.sin(i*37.7)*.5)*.09]; wd.push(d); }
-  const V = {all:[[2.0,1.75,4.6],[0,.98,0]],motor:[[1.0,1.5,2.7],[0,1.22,0]],seal:[[.65,.95,1.75],[0,.66,0]],imp:[[.7,.62,2.0],[-.05,.34,0]]};
-  let tgt = null, S = {run:false,rev:false,cut:true}, sp = 0, ph = 0, need = 40, down = null, lt = performance.now(); const ray = new THREE.Raycaster(), v2 = new THREE.Vector2();
-  function look(n){ const v = V[n], k = Math.max(1,.85/cam.aspect); const t = new THREE.Vector3().fromArray(v[1]); tgt = {t:t,p:new THREE.Vector3().fromArray(v[0]).sub(t).multiplyScalar(k).add(t)}; need = 60; }
-  function size(){ const w = host.clientWidth, h = host.clientHeight; if(!w||!h) return; rd.setSize(w,h); cam.aspect = w/h; cam.updateProjectionMatrix(); need = 10; } new ResizeObserver(size).observe(host); size(); look('all'); cam.position.copy(tgt.p); oc.target.copy(tgt.t); tgt = null;
-  oc.addEventListener('change',function(){ need = Math.max(need,3); }); oc.addEventListener('start',function(){ tgt = null; });
-  const E = rd.domElement; E.addEventListener('pointerdown',function(e){ down = [e.clientX,e.clientY,performance.now()]; });
-  E.addEventListener('pointerup',function(e){ if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>9||performance.now()-down[2]>600) return; const r = E.getBoundingClientRect(); v2.set((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2); ray.setFromCamera(v2,cam); const h = ray.intersectObjects(pick.filter(function(m){ return m.visible; }),false)[0]; if(h) opt.onPick(h.object.userData.k); });
-  function apply(){ shells.forEach(function(s){ s[0].visible = S.cut; s[1].visible = !S.cut; }); need = Math.max(need,20); } apply();
-  rd.setAnimationLoop(function(t){ const dt = Math.min(.05,(t-lt)/1000); lt = t; sp += ((S.run?(S.rev?-7:7):0)-sp)*Math.min(1,dt*2.2); if(Math.abs(sp)>.02) need = 3;
-    if(tgt){ cam.position.lerp(tgt.p,.13); oc.target.lerp(tgt.t,.13); if(cam.position.distanceTo(tgt.p)<.01) tgt = null; need = Math.max(need,3); } oc.update(); if(need<=0) return; need--;
-    spin.rotation.y -= sp*dt; const fl = S.rev?.22:1; ph += Math.abs(sp)*dt*.045*fl; const n = Math.abs(sp)<.4?0:S.rev?12:46;
-    wd.forEach(function(d,i){ d.visible = i<n; if(!d.visible) return; let u = (ph+i/n)%1; if(S.rev) u *= .82; wp.getPoint(u,d.position); const o = d.userData.o; d.position.x += o[0]; d.position.y += u<.15||u>.75?o[1]:0; d.position.z += o[2]; }); rd.render(sc,cam); });
-  return { look:look, set:function(s){ S = s; apply(); }, at:function(k){ const m = pick.filter(function(p){ return p.userData.k===k&&p.visible; }).pop(), p = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3()).project(cam), r = E.getBoundingClientRect(); return {x:r.left+(p.x+1)/2*r.width,y:r.top+(1-p.y)/2*r.height}; } };
-}
+  const P = buildPump({inner:true,cut:true}), S = stage(host,{pick:()=>P.pick.concat(ex),onPick:opt.onPick,onVis:opt.onVis,env:.75,min:.7,max:8,exp:1.05}), ex = [], sc = S.sc; sc.background = backdrop('#7f898c','#bdbab0'); sc.add(P.g);
+  const sun = new THREE.DirectionalLight(0xfff3e2,2.6); sun.position.set(1.7,3.4,3.3); sun.castShadow = true; sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera,{left:-1.4,right:1.4,top:1.9,bottom:-1.3}); sun.shadow.normalBias = .008; sun.shadow.radius = 4; sun.target.position.set(0,.8,0); sc.add(sun,sun.target); const rim = new THREE.DirectionalLight(0xbfd8ff,1.1); rim.position.set(-3,2,-2.5); sc.add(rim);
+  const fl = new THREE.Mesh(new THREE.CircleGeometry(3.2,64),new THREE.MeshStandardMaterial({color:0x8f8c84,roughness:.8})); fl.rotation.x = -Math.PI/2; fl.position.y = -.002; fl.receiveShadow = true; sc.add(fl);
+  /* 透明水管、电缆 */
+  const crv = a=>new THREE.CatmullRomCurve3(a.map(p=>V(...p))), hose = new THREE.Mesh(new THREE.TubeGeometry(crv([[-.6,.36,0],[-.78,.365,0],[-.92,.46,0],[-.95,.7,0],[-.95,1.3,0],[-.95,2.3,0]]),90,.084,28),new THREE.MeshPhysicalMaterial({color:0x9fb4bd,roughness:.18,transparent:true,opacity:.32,depthWrite:false,clearcoat:.6})); hose.userData.k = 'out'; ex.push(hose); sc.add(hose);
+  const cab = new THREE.Mesh(new THREE.TubeGeometry(crv([[0,1.88,-.22],[.01,2.02,-.23],[.2,2.14,-.33],[.62,2.05,-.45],[.95,1.4,-.5],[1.02,.4,-.45],[1.2,.045,-.35],[1.9,.034,-.1],[2.8,.034,-.5]]),140,.034,16),P.mats.rub); cab.castShadow = cab.receiveShadow = true; cab.userData.k = 'cab'; ex.push(cab); sc.add(cab);
+  /* 玻璃水盆：滤网泡在水里，看得见水从哪吸进去 */
+  const U = waves(); U.uA.value = .0015; const gl = new THREE.MeshPhysicalMaterial({color:0xdfeef0,roughness:.05,transparent:true,opacity:.16,depthWrite:false,side:THREE.DoubleSide,clearcoat:1}), bowl = new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,.3,72,1,true),gl); bowl.position.y = .15; const rimg = new THREE.Mesh(new THREE.TorusGeometry(.8,.008,8,90),new THREE.MeshPhysicalMaterial({color:0xe8f4f5,roughness:.05,transparent:true,opacity:.6})); rimg.rotation.x = Math.PI/2; rimg.position.y = .3;
+  const wtop = new THREE.Mesh(new THREE.RingGeometry(.001,.792,90,26).rotateX(-Math.PI/2),wavy(new THREE.MeshPhysicalMaterial({color:0x5f9fb4,roughness:.05,transparent:true,opacity:.42,depthWrite:false,clearcoat:1,envMapIntensity:1.4}),U,'top')); wtop.position.y = .2; const wsd = new THREE.Mesh(new THREE.CylinderGeometry(.792,.792,.2,72,1,true),new THREE.MeshStandardMaterial({color:0x5f9fb4,roughness:.3,transparent:true,opacity:.2,depthWrite:false})); wsd.position.y = .1; sc.add(bowl,rimg,wtop,wsd);
+  const sil = silt(110,v=>{ const g = Math.random()*6.283, r = .45+Math.random()*.32; v.set(Math.sin(g)*r,.02+Math.random()*.15,Math.cos(g)*r); }); sil.material.size = .024; sil.material.color.set(0x7a5a2c); sc.add(sil);
+  /* 管子里连着的水流，和从叶轮到出水口的水 */
+  const st = streaks(9,190); st.repeat.set(4,2); const flow = new THREE.Mesh(new THREE.TubeGeometry(crv([[-.42,.36,.02],[-.6,.36,0],[-.78,.365,0],[-.92,.46,0],[-.95,.7,0],[-.95,1.3,0],[-.95,2.3,0]]),110,.071,26),flowMat(st,{color:0x7fc0dc,opacity:0,roughness:.1})); sc.add(flow); const st2 = streaks(11,120); st2.repeat.set(3,1); const swirl = new THREE.Mesh(new THREE.CylinderGeometry(.325,.325,.17,72,1,true),flowMat(st2,{color:0x7fc0dc,opacity:0})); swirl.position.y = .36; sc.add(swirl);
+  const wp = crv([[.62,.1,.5],[.42,.12,.34],[.2,.14,.2],[.05,.24,.06],[-.1,.33,.14],[-.24,.35,.2],[-.36,.36,.08],[-.6,.36,0],[-.78,.365,0],[-.92,.46,0],[-.95,.7,0],[-.95,1.3,0],[-.95,2.3,0]]), W = drops(150,.011), mx = new THREE.Matrix4(), q = new THREE.Quaternion(), p = V(0,0,0), sv = V(1,1,1), pc = V(0,.13,0); sc.add(W); let lvl = 0;
+  const VW = {all:[[1.6,1.8,4.1],[-.1,.95,0]],motor:[[.85,1.62,2.35],[0,1.22,0]],seal:[[.42,.92,1.35],[0,.655,0]],imp:[[.5,.5,1.75],[-.06,.34,0]]};
+  let T = {run:false,rev:false,cut:true}, sp = 0, ph = 0; S.look(VW.all,true); S.onsize = ()=>S.look(VW.all,true); if(host.clientWidth) S.onsize = null;
+  S.tick = dt=>{ sp += ((T.run?(T.rev?-9:9):0)-sp)*Math.min(1,dt*2.2); const mv = Math.abs(sp)>.02; P.spin.rotation.y += sp*dt; ph += Math.abs(sp)*dt*.036*(T.rev?.25:1); const n = Math.abs(sp)<.4?0:T.rev?20:150; lvl += ((T.run?(T.rev?.28:1):0)-lvl)*Math.min(1,dt*1.8); U.uT.value += dt*(1+lvl); U.uA.value = .0014+.005*lvl; sil.userData.step(dt,performance.now()/1000,pc,lvl*.55,.19); st.offset.x -= dt*(.25+lvl*1.5)*(lvl>.02?1:0); st2.offset.x -= dt*Math.sign(sp)*(.3+lvl*1.4); flow.material.opacity = .62*Math.min(1,lvl*1.2); swirl.material.opacity = .4*lvl; swirl.visible = lvl>.02&&!T.cut?false:lvl>.02; flow.visible = lvl>.02;
+    for(let i=0;i<150;i++){ const j = W.userData.j[i]; if(i>=n){ mx.makeScale(0,0,0); W.setMatrixAt(i,mx); continue; } let u = (ph*(.92+.16*j[3])+i/n)%1; if(T.rev) u *= .74; wp.getPoint(u,p); const k = u<.3?.075:.05; p.x += j[0]*k; p.y += j[1]*k*(u<.3?.8:1); p.z += j[2]*k; sv.setScalar(j[3]*Math.min(1,u*12)); W.setMatrixAt(i,mx.compose(p,q,sv)); } W.instanceMatrix.needsUpdate = true; return mv||lvl>.02||2; };
+  return {look:n=>S.look(VW[n]), set:s=>{ T = s; P.setCut(s.cut); S.wake(); }, fault:k=>{ P.setFault(k); S.wake(); }, at:S.at}; }

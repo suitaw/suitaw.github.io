@@ -4,9 +4,17 @@
    尺寸单位按毫米：x 横向（L1 L2 L3 并排）、y 竖向（上进线 下出线）、z 朝外（0＝安装底板，正面朝镜头）。 */
 (function(){
 'use strict';
-const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js';
+const THREE_URL = new URL('lib/three.module.min.js',document.baseURI).href;
 let THREE = null;
-function loadThree(){ return THREE ? Promise.resolve(THREE) : import(THREE_URL).then(function(m){ THREE = m; return m; }); }
+function loadThree(){ return THREE ? Promise.resolve(THREE) : import(document.querySelector('script[type=importmap]')?'three':THREE_URL).then(function(m){ THREE = m;
+  /* 倒角方块和室内环境光：拿不到也不影响，用回普通方块 */
+  return Promise.allSettled([import('three/addons/geometries/RoundedBoxGeometry.js'),import('three/addons/environments/RoomEnvironment.js')]).then(function(a){ if(a[0].value) XT.RB = a[0].value.RoundedBoxGeometry; if(a[1].value) XT.RE = a[1].value.RoomEnvironment; return m; }); }); }
+const XT = {};
+/* 表面颗粒：塑料的麻面、金属的细划痕 */
+function grain(T, metal){ const k = metal?'m':'p'; if(XT[k]) return XT[k]; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), d = x.createImageData(256,256); let s = 11; const rn = function(){ return (s = s*16807%2147483647)/2147483647; };
+  for(let i=0;i<65536;i++){ const v = metal?150+rn()*50:120+rn()*110; d.data[i*4] = d.data[i*4+1] = d.data[i*4+2] = v; d.data[i*4+3] = 255; } x.putImageData(d,0,0);
+  if(metal) for(let i=0;i<260;i++){ x.strokeStyle = 'rgba('+(rn()<.5?'255,255,255':'60,60,60')+','+(.05+rn()*.2)+')'; x.lineWidth = .5+rn(); const y = rn()*256, X = rn()*256; x.beginPath(); x.moveTo(X,y); x.lineTo(X+30+rn()*120,y+rn()*4-2); x.stroke(); }
+  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(2,2); return XT[k] = t; }
 
 /* ── 样式（自带，宿主页只要引这个 js） ── */
 const css = `
@@ -29,22 +37,22 @@ function addCss(){ if(document.getElementById('k3dcss')) return; const s = docum
 /* ── 通用小件 ── */
 function mk(T){
   const H = {};
-  H.M = function(color, o){ return new T.MeshStandardMaterial(Object.assign({color:color, roughness:0.6, metalness:0}, o||{})); };
-  H.box = function(w, h, d, x, y, z, mat, parent){ const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); (parent).add(m); return m; };
+  H.M = function(color, o){ const q = Object.assign({color:color, roughness:0.6, metalness:0}, o||{}), me = q.metalness>.4; if(!q.map&&!q.emissive){ q.bumpMap = grain(T, me); q.bumpScale = me?.25:.5; if(me) q.roughnessMap = grain(T, true), q.roughness = Math.min(1, q.roughness*1.1); } return new T.MeshStandardMaterial(q); };
+  H.box = function(w, h, d, x, y, z, mat, parent){ const s = Math.min(w, h, d), g = XT.RB&&s>.9 ? new XT.RB(w, h, d, 3, Math.min(1.6, s*.16)) : new T.BoxGeometry(w, h, d), m = new T.Mesh(g, mat); m.position.set(x, y, z); (parent).add(m); return m; };
   /* 沿 z 轴的圆柱（螺钉、触点银片） */
-  H.cylZ = function(r, d, x, y, z, mat, parent, seg){ const g = new T.CylinderGeometry(r, r, d, seg||20); g.rotateX(Math.PI/2); const m = new T.Mesh(g, mat); m.position.set(x, y, z); parent.add(m); return m; };
+  H.cylZ = function(r, d, x, y, z, mat, parent, seg){ const g = new T.CylinderGeometry(r, r, d, Math.max(seg||0, seg&&seg<9?seg:40)); g.rotateX(Math.PI/2); const m = new T.Mesh(g, mat); m.position.set(x, y, z); parent.add(m); return m; };
   /* 螺旋弹簧：底在 z=0，长 len，沿 +z；动画里改 scale.z */
   H.spring = function(r, turns, len, wire, mat){
     const pts = [], n = turns*24;
     for(let i=0;i<=n;i++){ const a = i/24*Math.PI*2; pts.push(new T.Vector3(Math.cos(a)*r, Math.sin(a)*r, len*i/n)); }
-    return new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), n*2, wire, 6, false), mat);
+    return new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), n*2, wire, 12, false), mat);
   };
   /* 线：折线点 → 圆管 */
   H.wire = function(pts, r, mat, parent){
     const v = pts.map(function(p){ return new T.Vector3(p[0], p[1], p[2]); });
     const path = new T.CurvePath();
     for(let i=0;i<v.length-1;i++) path.add(new T.LineCurve3(v[i], v[i+1]));
-    const m = new T.Mesh(new T.TubeGeometry(path, v.length*8, r, 8, false), mat); parent.add(m); return m;
+    const m = new T.Mesh(new T.TubeGeometry(path, v.length*14, r, 16, false), mat); parent.add(m); return m;
   };
   /* 折线（用来让电流小点沿着走）：返回 f(t∈0..1) → Vector3 */
   H.poly = function(pts){
@@ -121,12 +129,12 @@ function trackball(T, cam, el, pivot, onChange){
 function stage(T, el){
   const renderer = new T.WebGLRenderer({antialias:true, alpha:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
-  renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = .95;
   el.appendChild(renderer.domElement);
-  const scene = new T.Scene(); scene.environment = envMap(T, renderer); scene.environmentIntensity = 0.55;
+  const scene = new T.Scene(); if(XT.RE){ const pm = new T.PMREMGenerator(renderer), re = new XT.RE(); scene.environment = pm.fromScene(re, .04).texture; pm.dispose(); } else scene.environment = envMap(T, renderer); scene.environmentIntensity = 0.62; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
   const cam = new T.PerspectiveCamera(30, 1, 5, 3000);
-  scene.add(new T.HemisphereLight(0xffffff, 0x3a4048, 1.1));
-  const d1 = new T.DirectionalLight(0xffffff, 1.6); d1.position.set(120, 200, 260); scene.add(d1);
+  scene.add(new T.HemisphereLight(0xffffff, 0x3a4048, .35));
+  const d1 = new T.DirectionalLight(0xfff0dc, 2.1); d1.position.set(140, 230, 220); d1.castShadow = true; d1.shadow.mapSize.set(2048, 2048); Object.assign(d1.shadow.camera, {left:-130, right:130, top:130, bottom:-130, near:40, far:640}); d1.shadow.normalBias = .5; d1.shadow.radius = 3; scene.add(d1);
   const d2 = new T.DirectionalLight(0xbfd4ff, 0.6); d2.position.set(-200, -60, 120); scene.add(d2);
   const S = {renderer:renderer, scene:scene, cam:cam, dirty:true, live:0};
   S.size = function(){ const w = el.clientWidth, h = el.clientHeight; if(!w||!h) return; renderer.setSize(w, h, false); cam.aspect = w/h; cam.updateProjectionMatrix(); S.dirty = true; };
@@ -155,7 +163,7 @@ function mats(T, H){
   return {
     shell: H.M(0xb9bec4, {roughness:0.55, transparent:true}),        /* 外壳灰白阻燃塑料 */
     shellD:H.M(0x8d939a, {roughness:0.6, transparent:true}),
-    dark:  H.M(0x2b2f34, {roughness:0.6, transparent:true}),         /* 黑壳（热继电器、按钮盒） */
+    dark:  H.M(0x59616a, {roughness:0.35, transparent:true}),         /* 黑壳（热继电器、按钮盒） */
     steel: H.M(0x7d858d, {metalness:0.7, roughness:0.42}),           /* 硅钢片 */
     steel2:H.M(0x6c737b, {metalness:0.7, roughness:0.45}),
     cu:    H.M(0xc77a3f, {metalness:0.85, roughness:0.32}),          /* 铜 */
@@ -200,6 +208,7 @@ function make(T, el, spec, opt){
     flow:function(g, on, sp, dt){ g.ph = (g.ph + dt*sp)%1; g.a.forEach(function(m, i){ m.visible = on; if(on) g.path(g.ph + i/g.n, m.position); }); }
   };
   const B = spec.build(K);
+  S.scene.traverse(function(m){ if(m.isMesh&&!m.material.isMeshBasicMaterial){ m.receiveShadow = true; m.castShadow = !m.material.transparent||m.material.opacity>.9&&m.parent!==shell; } });
   /* 关掉视锥裁剪：电动机的定子/转子在斜视角下被误判「不在镜头里」整个不画（11-28 截图抓到，关掉就好）；
      之前偶尔「少半个模型」多半也是它。场景都很小，全画也不费事 */
   root.traverse(function(m){ if(m.isMesh) m.frustumCulled = false; });
@@ -300,7 +309,7 @@ function make(T, el, spec, opt){
 /* 页面上那一排控件的标准写法：给容器 id 前缀，自动接上 剖开/慢放/标名字/视角 按钮（元件页 HTML 用 E3D.controlsHTML 生成） */
 E3D.controlsHTML = function(id, views){
   views = views || [['oblique','斜着看'], ['front','正面'], ['side','侧面']];
-  return '<div class="btns"><button class="btn sm on" data-k="cut">剖开外壳</button><button class="btn sm" data-k="slow">慢放</button><button class="btn sm" data-k="labels">标出名字</button></div>'+
+  return '<div class="btns"><button class="btn sm on" data-k="cut">剖开</button><button class="btn sm" data-k="slow">慢放</button><button class="btn sm" data-k="labels">名字</button></div>'+
     '<div class="btns" data-views>'+views.map(function(v, i){ return '<button class="btn sm'+(i ? '' : ' on')+'" data-v="'+v[0]+'">'+v[1]+'</button>'; }).join('')+'</div>';
 };
 E3D.bindControls = function(box, getApi){

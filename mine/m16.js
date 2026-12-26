@@ -8,68 +8,76 @@ const PART = { net:['滤网','挡石头、木片。<b>堵了就抽不上水</b>�
  imp:['叶轮','转起来把水甩出去。卡了石头就转不动，电流猛涨。<b>转反了也会出一点水，但很小。</b>'], oilr:['油室外壳','里面装着油，隔在电机和水之间。'], oil:['油','润滑密封。<b>油变成奶白色，就是进水了</b>，密封坏了。油不能灌满。'],
  seal:['机械密封（红圈）','轴要转，水又不能进去，全靠它。<b>磨坏了，水先进油室，再进电机</b>，就跳漏电。'], mot:['电机外壳','靠外面的水给它散热。埋在泥里、抽干了，都会烫坏。'], sta:['定子铁芯','线圈嵌在里面，不转。'], coil:['线圈','三相线圈。进水、缺相、过热，烧的都是它。'],
  rot:['转子','带着轴和叶轮一起转。'], sh:['轴','电机和叶轮共用一根。'], brg:['轴承','上下各一个。坏了会响、会抖，把密封也带坏。'], ring:['提环','<b>吊泵只能拴这里。</b>'], cab:['电缆和进线口','<b>不许拿它提泵</b>：一拽，进线口就松了，水顺着进去。'] };
+/* 声音：三屏各记各的，露着哪屏放哪屏 */
+const HR = {}, SEE = {}; function play(k){ const h = HR[k]||['off',0]; PSND.set(h[0]); PSND.water(h[1]); }
+function hear(k,s,w){ HR[k] = [s,w]; if(SEE[k]) play(k); } function see(k,v){ SEE[k] = v; if(v) play(k); else if(!Object.keys(SEE).some(function(x){ return SEE[x]; })){ PSND.set('off'); PSND.water(0); } }
+['stage','put3','site3'].forEach(function(i){ const b = document.createElement('button'); b.className = 'snd'; b.textContent = '有声'; b.onclick = function(){ PSND.mute(PSND.on()); document.querySelectorAll('.snd').forEach(function(x){ x.textContent = PSND.on()?'有声':'静音'; }); }; $(i).append(b); });
 const P3 = {run:false,rev:false,cut:true}; let D = null;
-function pctl(){ const b = $('ctl').children; b[0].textContent = P3.run?'停泵':'开泵'; b[0].classList.toggle('on',P3.run); b[1].textContent = P3.rev?'改回正转':'反转'; b[1].classList.toggle('on',P3.rev); b[2].textContent = P3.cut?'合上外壳':'切开看'; if(D) D.set(Object.assign({},P3)); }
-window.PUMP = { ready:function(d){ D = d; PUMP.D = d; pctl(); }, pick:function(k){ if(PART[k]) say($('psay'),'','<b>'+PART[k][0]+'</b>：'+PART[k][1]); } };
+function pctl(){ const b = $('ctl').children; b[0].textContent = P3.run?'停泵':'开泵'; b[0].classList.toggle('on',P3.run); b[1].textContent = P3.rev?'改回正转':'反转'; b[1].classList.toggle('on',P3.rev); b[2].textContent = P3.cut?'合上外壳':'切开看'; if(D) D.set(Object.assign({},P3)); hear('p',!P3.run?'off':P3.rev?'rev':'run',!P3.run?0:P3.rev?.1:.6); }
+window.PUMP = { vis:function(v){ see('p',v); }, ready:function(d){ D = d; PUMP.D = d; pctl(); }, pick:function(k){ if(PART[k]) say($('psay'),'','<b>'+PART[k][0]+'</b>：'+PART[k][1]); } };
 $('ctl').onclick = function(e){ const b = e.target.closest('[data-c]'); if(!b) return; const c = b.dataset.c; P3[c] = !P3[c]; pctl();
  say($('psay'),'', c==='cut' ? (P3.cut?'切开了，点零件看说明。':'这是平时看到的样子。') : !P3.run ? '停着。点「开泵」。' : P3.rev ? '<b>转反了：</b>水只有一点点，管子上不去。声音听着像正常的，<b>最容易被骗</b>。' : '正转：水从滤网进，叶轮甩出去，顺着管子上去。'); };
 $('vw').onclick = function(e){ const b = e.target.closest('[data-v]'); if(b&&D) D.look(b.dataset.v); };
 pctl();
 
-/* 画一台小泵，中心 x、底 y */
-function pump(x,y,o){ o = o||{}; return '<g transform="translate('+x+' '+y+')'+(o.r?' rotate('+o.r+')':'')+'"><path d="M-11 -92a11 11 0 0 1 22 0" fill="none" stroke="#55585c" stroke-width="4"/><rect x="-22" y="-92" width="44" height="52" rx="4" fill="#3f6f86" stroke="#1c1c1a" stroke-width="2"/><rect x="-18" y="-40" width="36" height="10" fill="#d9a514" stroke="#1c1c1a"/><rect x="-24" y="-30" width="48" height="15" rx="3" fill="#3f6f86" stroke="#1c1c1a" stroke-width="2"/><path d="M-20 -15V0M-12 -15V0M-4 -15V0M4 -15V0M12 -15V0M20 -15V0M-23 0H23" stroke="#1c1c1a" stroke-width="2.5"/>'+(o.clog?'<path d="M-24 -2q6 -12 12 -4t12 -4t12 2t12 -4v12h-48z" fill="#6d5f4a"/>':'')+'</g>'; }
+/* 3D 现场：W.put、W.site 建好才有；没建起来就用文字 */
+const W = {}; window.SITE = { W:W, ready:function(k,w){ W[k] = w; if(k==='put') pdraw(); else { sdraw(); w.jump(); } }, vis:see, pick:function(k,p){ if(k==='put') return; if(p==='sw') $('pw').onclick(); else { const c = {pipe:'pipe',out:'pipe',cab:'cab',water:'lvl',mud:'lvl'}[p]; if(c) check(c); } } };
 
 /* ── 16.2 放泵 ── */
 const PU = {rope:null,deep:null,pe:null}; let pst = '';
-function pdraw(){ const dp = PU.deep===null?1:PU.deep, py = [196,238,270][dp], c = PU.rope===0;
- let s = '<rect width="360" height="300" fill="#c9c3b2"/><path d="M0 130H84V280H276V130H360V300H0Z" fill="#8d8371" stroke="#1c1c1a" stroke-width="2"/><rect x="85" y="176" width="190" height="80" fill="#8fbcd0"/><rect x="85" y="250" width="190" height="30" fill="#6d5f4a"/><path d="M85 176H275" stroke="#3a7fa3" stroke-width="2"/>'+
- '<rect x="296" y="78" width="48" height="52" rx="4" fill="#d9a514" stroke="#1c1c1a" stroke-width="2"/><text x="320" y="108" font-size="13" font-weight="700" text-anchor="middle">开关</text><path d="M150 26H210" stroke="#1c1c1a" stroke-width="7"/>'+
- '<path d="M296 112C250 '+(c?60:140)+' 210 '+(c?20:py-140)+' 186 '+(c?28:py-96)+(c?'L184 '+(py-94):'')+'" fill="none" stroke="#1d1e20" stroke-width="6"/>'+
- (PU.rope===1?'<path d="M180 28V'+(py-102)+'" stroke="#b98a3a" stroke-width="5" stroke-dasharray="9 3"/>':'')+pump(180,py)+
- (dp===2?'<path d="M85 250H275V280H85Z" fill="#6d5f4a" opacity=".82"/>':'')+
- (PU.pe===1?'<path d="M330 130V154M316 154h28M321 160h18M326 166h8" stroke="#2f7d3b" stroke-width="4" fill="none"/>':'')+
- '<path d="M157 '+(py-22)+'H118V70H60" fill="none" stroke="#2f4f6e" stroke-width="10"/>'+(pst==='ok'?'<path d="M56 70q-24 4 -28 44" fill="none" stroke="#3a9be0" stroke-width="9" stroke-linecap="round"/>':'')+
- '<text x="100" y="272" font-size="13" fill="#fff">泥</text><text x="250" y="196" font-size="13">水</text>';
- $('put').innerHTML = s; document.querySelectorAll('[data-g]').forEach(function(g){ [].forEach.call(g.children,function(b){ b.classList.toggle('on',PU[g.dataset.g]===+b.dataset.v); }); }); }
+function pdraw(){ const dp = PU.deep===null?1:PU.deep, run = pst!=='', f = dp===0?.5:dp===2?.2:1;
+ if(W.put) W.put.set({rope:PU.rope,y:[1.85,.5,-.2][dp],lvl:1.9,pe:PU.pe===1,on:run,flow:f,air:run&&dp===0,lab:run?'有电':'停电',lamp:run?'#4bd06a':'#9aa39e'});
+ hear('put',!run?'off':['air','run','clog'][dp],run?f*.6:0);
+ document.querySelectorAll('[data-g]').forEach(function(g){ [].forEach.call(g.children,function(b){ b.classList.toggle('on',PU[g.dataset.g]===+b.dataset.v); }); }); }
 document.querySelectorAll('[data-g]').forEach(function(g){ g.onclick = function(e){ const b = e.target.closest('[data-v]'); if(!b) return; PU[g.dataset.g] = +b.dataset.v; pst = ''; say($('pres'),'','选好了就送电开泵。'); pdraw(); }; });
 $('pgo').onclick = function(){ if(PU.rope===null||PU.deep===null||PU.pe===null){ say($('pres'),'bad','还有没选的。'); return; } const w = [];
  if(PU.pe===0) w.push('<b>外壳没接地：</b>一漏电，整坑水都可能带电，靠近的人会触电。'); if(PU.rope===0) w.push('<b>拽着电缆吊：</b>进线口会松，水顺着电缆进电机；拉断了泵就掉下去。');
  if(PU.deep===0) w.push('<b>滤网露着：</b>吸进空气，水一阵有一阵没有，电机也散不了热。'); if(PU.deep===2) w.push('<b>坐进泥里：</b>滤网堵，电机闷着，线圈会烧。说明书专门写了这种不保修。');
- pst = w.length?'':'ok'; say($('pres'),w.length?'bad':'ok',w.length?w.join('<br>'):'<b>✓ 放好了，出水正常。</b>掘进面泥多，可以把泵放进铁筐或垫高，别让它慢慢陷下去。水位会降，要有人看着。'); pdraw(); };
+ pst = w.length?'bad':'ok'; say($('pres'),w.length?'bad':'ok',w.length?w.join('<br>'):'<b>✓ 放好了，出水正常。</b>掘进面泥多，可以把泵放进铁筐或垫高，别让它慢慢陷下去。水位会降，要有人看着。'); pdraw(); };
 pdraw();
 
-/* ── 16.3 七台坏泵 ── flow 0~1；r：每项检查看到什么；need：至少查过什么 */
-const G = {lvl:'水够深，滤网没在水里。',pipe:'水管没打折，也没漏。',amp:'三相都是 8.2A，和铭牌差不多。',lift:'滤网干净，叶轮用手盘得动。',meg:'三相对外壳都有 200 MΩ。',dir:'转向和泵上箭头一样。'};
+/* ── 16.3 十台坏泵 ── flow 0~1；r 检查结果（没有 3D 时用）；v 有 3D 时说的话，不点破；a 三相电流；m 绝缘；need 至少查过什么；see 毛病在哪个镜头 */
+const G = {lvl:'水够深，滤网没在水里。',pipe:'水管没打折，也没漏。',cab:'电缆没压着，皮也是好的。',amp:'三相一样大，和铭牌差不多。',lift:'滤网干净，壳子完好，叶轮用手盘得动。',meg:'三相对外壳都合格。',dir:'转向和泵上箭头一样。',ear:'声音正常。'};
+const GV = {lvl:'看水面在哪，滤网没进去没有。',pipe:'顺着水管看一遍。',cab:'顺着电缆看一遍。<b>没停电别伸手摸。</b>',lift:'提上来了。转一转，看滤网、看壳子。用手盘叶轮：<b>转得顺。</b>',dir:'点一下。看叶轮往哪边转，跟红箭头比。（为了看清，滤网没画）'};
 const Q = [
- {k:'rev', say:'刚换完电缆，泵响着，上面只有一点点水。', flow:.2, r:{amp:'三相都是 6 A，一样大，比平时小。',dir:'<b>和泵上的箭头相反！</b>'}, need:['dir'], why:'换电缆时两相接换了位置，转反了。反转也会出一点水，听声音听不出来。', fix:'停电验电，任意对调两根电源线，再点动看一次。'},
- {k:'clog', say:'水一天比一天小，声音发闷。', flow:.3, r:{amp:'三相都是 6.5 A，一样大，偏小。',lift:'<b>滤网糊满了泥和碎草。</b>清开后，叶轮盘得动。',clog:1}, need:['lift'], why:'滤网堵了，水进不去。', fix:'停电提上来冲干净，放回去时垫高，离开泥。'},
- {k:'phase', say:'一送电就嗡嗡响，不出水。', flow:0, r:{amp:'<b>L1 是 0</b>，L2、L3 都冲到 30 A！赶紧停。',lvl:'水够深。'}, need:['amp'], why:'缺了一相，转不起来，另外两相电流猛涨。', fix:'马上停。查开关触点、保险、电缆断芯（第 5 课的办法）。'},
- {k:'wet', say:'一开就跳漏电，复位再开还跳。', flow:0, trip:'漏电', r:{amp:'一开就跳，来不及量。',meg:'<b>三相对外壳只有 0.1 MΩ。</b>电缆单独拆下来摇是好的。'}, need:['meg'], why:'电缆是好的，泵里绝缘低，水进电机了，多半是机械密封坏了。', fix:'换备用泵先抽水。坏泵送修：换密封、烘干、摇合格。<b>不许退掉漏电保护硬开。</b>'},
- {k:'jam', say:'刚放过炮，一开就跳过载。', flow:0, trip:'过载', r:{amp:'一合上，三相都冲到 40 A，马上跳了。',lift:'<b>叶轮盘不动，卡着一块石头。</b>滤网破了个口子。'}, need:['lift'], why:'石头从滤网破口进去，把叶轮卡死了。', fix:'停电挂牌再掏石头，滤网补好或换掉，盘着顺了再下水。'},
- {k:'pipe', say:'泵声音正常，上面管口不出水。', flow:0, r:{pipe:'<b>半路管接头脱开了，水全喷在巷道里。</b>'}, need:['pipe'], why:'泵是好的，水在半路跑了。', fix:'停泵，把接头接牢。水喷到开关、电缆上的，要先停那边的电再查。'},
- {k:'low', say:'水一阵有、一阵没有，管子一抖一抖。', flow:.5, r:{lvl:'<b>水快抽干了，滤网露出一半，在吸空气。</b>',amp:'三相一样，忽大忽小。'}, need:['lvl'], why:'水位低了，泵在吸空气。', fix:'先停。把泵挪到更深的地方，或者等水涨上来。空转会烧电机。'}
+ {k:'rev', say:'刚换完电缆，泵响着，上面只有一点点水。', snd:'rev', flow:.2, a:[6,6,6], r:{amp:'一样大，比平时小。',dir:'<b>和泵上的箭头相反！</b>'}, need:['dir'], see:'dir', why:'换电缆时两相接换了位置，转反了。反转也会出一点水，听声音听不出来。', fix:'停电验电，任意对调两根电源线，再点动看一次。'},
+ {k:'clog', say:'水一天比一天小，声音发闷。', snd:'clog', flow:.3, a:[6.5,6.5,6.4], r:{amp:'一样大，偏小。',lift:'<b>滤网糊满了泥和碎草。</b>清开后，叶轮盘得动。'}, need:['lift'], see:'net', why:'滤网堵了，水进不去。', fix:'停电提上来冲干净，放回去时垫高，离开泥。'},
+ {k:'phase', say:'一送电就嗡嗡响，不出水。', snd:'phase', flow:0, a:[0,30,31], r:{amp:'<b>赶紧停！</b>',cab:'<b>电缆被石头压扁了。</b>'}, need:['amp'], see:'cab', why:'缺了一相，转不起来，另外两相电流猛涨。石头把电缆压扁，里面一根断了。', fix:'马上停。查开关触点、保险、电缆断芯（第 5 课的办法）。'},
+ {k:'wet', say:'用了一年没保养，一开就跳漏电，复位再开还跳。', flow:0, trip:'漏电', m:'0.1', r:{meg:'<b>太低了。</b>电缆单独拆下来摇是好的。',lift:'叶轮盘得动。<b>油室接缝往下淌奶白色的油。</b>'}, need:['meg'], see:'net', why:'电缆是好的，泵里绝缘低，水进电机了。油变奶白，就是机械密封坏了、水进了油室。', fix:'换备用泵先抽水。坏泵送修：换密封、烘干、摇合格。<b>不许退掉漏电保护硬开。</b>'},
+ {k:'jam', say:'刚放过炮，一开就跳过载。', flow:0, trip:'过载', a:[40,41,40], r:{amp:'一合上就冲上去，马上跳了。',lift:'<b>叶轮盘不动，卡着一块石头。</b>滤网破了个口子。'}, v:{lift:'提上来了。用手盘叶轮：<b>盘不动！</b>转一转，看卡在哪。'}, need:['lift'], see:'net', why:'石头从滤网破口进去，把叶轮卡死了。', fix:'停电挂牌再掏石头，滤网补好或换掉，盘着顺了再下水。'},
+ {k:'pipe', say:'泵声音正常，上面管口不出水。', snd:'run', flow:1, r:{pipe:'<b>半路管接头脱开了，水全喷在巷道里。</b>'}, need:['pipe'], see:'pipe', why:'泵是好的，管接头脱开了，水在半路跑了。', fix:'停泵，把接头接牢。水喷到开关、电缆上的，要先停那边的电再查。'},
+ {k:'low', say:'水一阵有、一阵没有，管子一抖一抖。', snd:'air', flow:.5, r:{lvl:'<b>水快抽干了，滤网露出一半，在吸空气。</b>',amp:'三相一样，忽大忽小。'}, need:['lvl'], see:'lvl', why:'水位低了，滤网露出来，泵在吸空气。', fix:'先停。把泵挪到更深的地方，或者等水涨上来。空转会烧电机。'},
+ {k:'crack', say:'昨天让矿车碰了一下，今天一开就跳漏电。', flow:0, trip:'漏电', m:'0.05', r:{meg:'<b>太低了。</b>电缆单独拆下来摇是好的。',lift:'<b>电机外壳裂了一道缝。</b>叶轮盘得动。'}, need:['lift','meg'], see:'shell', why:'外壳撞裂了，水从裂缝直接进电机。', fix:'换备用泵，坏的送修。<b>隔爆的壳子裂了就算失爆，不许自己焊一下接着用。</b>'},
+ {k:'cut', say:'昨天挪过电缆，今天一开就跳漏电。', flow:0, trip:'漏电', m:'0', r:{meg:'整条线摇是 0。<b>拆开分着摇：泵 200，电缆是 0。</b>',cab:'<b>电缆皮磨破了，里面的芯线露出来了。</b>'}, need:['cab','meg'], see:'cab', why:'电缆外皮在坑沿上磨破，芯线碰地，漏电保护跳了。泵没坏。', fix:'停电上锁挂牌，把坏的那段换掉或按规定修补，摇合格再用。<b>不许缠点胶布就下水。</b>'},
+ {k:'bear', say:'水还行，就是咔啦咔啦响，泵也在抖。', snd:'bearing', flow:.95, a:[9,9.1,9], r:{ear:'<b>咔啦咔啦，像里面有碎石子。</b>',amp:'三相一样大，比平时高一点。',lift:'滤网、壳子都好。<b>用手盘叶轮，一顿一顿的，发涩。</b>'}, v:{lift:'提上来了，滤网、壳子看着都好。用手盘叶轮：<b>一顿一顿的，咯噔响。</b>'}, need:['lift'], see:'net', why:'轴承坏了。滚珠磨花了，一转就响，轴也晃。', fix:'别拖。换备用泵，坏的送修换轴承。轴一晃，密封跟着坏，再往后就烧线圈。'}
 ];
-const PK = [['rev','转反了'],['clog','滤网堵了'],['phase','缺相'],['wet','电机进水'],['jam','叶轮卡死'],['pipe','水管漏了'],['low','水位太低']];
-let qi = 0, on, up, seen, done, trip;
-function sdraw(){ const q = Q[qi], low = q.k==='low', wl = low?222:176, f = on?q.flow:0, y = up?150:246;
- let s = '<rect width="360" height="260" fill="#c9c3b2"/><path d="M0 130H84V250H276V130H360V260H0Z" fill="#8d8371" stroke="#1c1c1a" stroke-width="2"/><rect x="85" y="'+wl+'" width="190" height="'+(249-wl)+'" fill="#8fbcd0"/><path d="M85 '+wl+'H275" stroke="#3a7fa3" stroke-width="2"/>';
- s += '<path d="M157 '+(y-22)+'H118V60H52" fill="none" stroke="#2f4f6e" stroke-width="10"/>'; if(q.k==='pipe') s += on ? '<path d="M118 96l-34 -14M118 100l-40 4M118 104l-30 22" stroke="#3a9be0" stroke-width="5" stroke-linecap="round"/><rect x="108" y="92" width="20" height="14" fill="#c9c3b2"/>' : '<rect x="110" y="94" width="16" height="9" fill="#c9c3b2"/>';
- if(f>0) s += '<path d="M48 60q-20 4 -24 '+(20+50*f)+'" fill="none" stroke="#3a9be0" stroke-width="'+(3+9*f)+'" stroke-linecap="round"'+(low?' stroke-dasharray="8 10"':'')+'/>';
- s += '<path d="M296 100C250 90 215 '+(y-120)+' 184 '+(y-94)+'" fill="none" stroke="#1d1e20" stroke-width="6"/>'+(up?'<path d="M180 20V'+(y-102)+'" stroke="#b98a3a" stroke-width="5" stroke-dasharray="9 3"/>':'')+pump(180,y,{clog:q.k==='clog'&&(up||seen.lift)});
- s += '<rect x="292" y="66" width="60" height="64" rx="4" fill="'+(trip?'#c0392b':on?'#2f7d3b':'#7a7d82')+'" stroke="#1c1c1a" stroke-width="2"/><text x="322" y="92" font-size="13" fill="#fff" text-anchor="middle">开关</text><text x="322" y="114" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">'+(trip?'跳：'+q.trip:on?'有电':'已停电')+'</text>';
- if(on) s += '<text x="236" y="40" font-size="14" font-weight="700" fill="#8a2015">'+(q.k==='phase'?'嗡——嗡——':'泵在响')+'</text>';
- $('site').innerHTML = s; $('pw').textContent = on?'停电、上锁、挂牌':trip?'停电、上锁、挂牌':'撤牌送电，开泵'; }
-function qset(){ const q = Q[qi]; on = !q.trip; trip = !!q.trip; up = false; seen = {}; done = false; $('qlog').textContent = ''; $('q-no').textContent = '第 '+(qi+1)+' 台，共 '+Q.length+' 台 · 现场的说法'; $('q-say').textContent = q.say; $('qpick').innerHTML = PK.map(function(p){ return '<button class="btn" data-k="'+p[0]+'">'+p[1]+'</button>'; }).join(''); say($('qres'),'','先看水位、看水管，再决定停不停电。'); sdraw(); }
+const PK = [['rev','转反了'],['clog','滤网堵了'],['phase','缺相'],['wet','密封坏了'],['jam','叶轮卡死'],['pipe','水管漏了'],['low','水位太低'],['crack','外壳裂了'],['cut','电缆破皮'],['bear','轴承坏了']];
+let qi = 0, on, up, seen, done, trip, dir, tm = 0; const good = {};
+function sdraw(){ const q = Q[qi], low = q.k==='low', w = W.site, off = !on&&!trip; if(w) w.set({fault:{bear:'bearing'}[q.k]||q.k,rope:1,pe:true,y:up?2.95:low?.1:.5,lvl:low?.2:1.9,on:!!on,flow:q.flow,air:low,dir:dir||0,lab:trip?'跳:'+q.trip:on?'有电':'停电',lamp:trip?'#ff5140':on?'#4bd06a':'#aab3ae'});
+ if(!tm) hear('site',on?q.snd:'off',on?q.flow*(q.k==='pipe'?1:.6):0); $('pw').textContent = off?'撤牌送电，开泵':'停电、上锁、挂牌'; $('pw').className = off?'off':''; }
+function cam(n){ if(W.site) W.site.look(n); } function lcd(t){ $('lcd').hidden = !t; $('lcd').textContent = t||''; }
+function nums(){ $('qn').innerHTML = Q.map(function(q,i){ return '<button data-n="'+i+'" class="'+(i===qi?'on':good[i]?'y':'')+'" aria-label="第 '+(i+1)+' 台">'+(i+1)+'</button>'; }).join(''); }
+function qset(){ const q = Q[qi]; clearTimeout(tm); tm = 0; on = !q.trip; trip = !!q.trip; up = false; dir = 0; seen = {}; done = false; $('qn').closest('.stp,body').classList.remove('won'); $('qn').dispatchEvent(new Event('tocheck',{bubbles:true})); lcd(''); nums(); $('qlog').textContent = ''; $('q-no').textContent = '第 '+(qi+1)+' 台 · 现场的说法'; $('q-say').textContent = q.say; $('qpick').innerHTML = PK.map(function(p){ return '<button class="btn" data-k="'+p[0]+'">'+p[1]+'</button>'; }).join(''); say($('qres'),'','先听、先看，再决定停不停电。'); sdraw(); if(W.site) W.site.jump(); cam('all'); }
+$('qn').onclick = function(e){ const b = e.target.closest('[data-n]'); if(!b) return; qi = +b.dataset.n; qset(); };
 function lg(t){ const li = document.createElement('li'); li.innerHTML = t; if($('qlog').firstChild&&$('qlog').firstChild.innerHTML===li.innerHTML) return; $('qlog').prepend(li); while($('qlog').children.length>7) $('qlog').lastChild.remove(); }
-$('pw').onclick = function(){ const q = Q[qi]; if(on||trip){ on = trip = false; say($('qres'),'ok','停好了，验过没电。可以提泵、摇绝缘了。'); } else { if(up){ up = false; } if(q.trip){ trip = true; say($('qres'),'bad','一合就跳：'+q.trip+'。别再合了，停电查。'); } else { on = true; say($('qres'),'',q.k==='phase'?'嗡嗡响，不转。<b>别一直开着！</b>':'泵开了。'); } } sdraw(); };
-$('chk').onclick = function(e){ const b = e.target.closest('[data-k]'); if(!b) return; const k = b.dataset.k, q = Q[qi], R = $('qres');
+/* 一合就跳：先响一下，再「哐」一声 */
+function bang(q){ clearTimeout(tm); hear('site',q.k==='jam'?'jam':'run',0); tm = setTimeout(function(){ tm = 0; hear('site','off',0); if(SEE.site) PSND.clunk(); },q.k==='jam'?900:350); }
+$('pw').onclick = function(){ const q = Q[qi]; lcd(''); dir = 0; if(on||trip){ on = trip = false; say($('qres'),'ok','停好了，验过没电。可以提泵、摇绝缘了。'); } else { up = false; if(q.trip){ trip = true; bang(q); say($('qres'),'bad','一合就跳：'+q.trip+'。别再合了，停电查。'); } else { on = true; say($('qres'),'',q.k==='phase'?'嗡嗡响，不转。<b>别一直开着！</b>':'泵开了。'); } cam('all'); } sdraw(); };
+const NM = {dir:'看转向',lift:'提上来看',amp:'量电流',meg:'摇绝缘',pipe:'看水管',lvl:'看水位',cab:'看电缆',ear:'听声音'};
+function check(k){ const q = Q[qi], R = $('qres');
  if((k==='lift'||k==='meg'||k==='dir')&&(on||trip)){ say(R,'bad','<b>还没停电！</b>'+(k==='meg'?'带着电不能摇绝缘。':'带着电不许提泵、摸泵，水可能带电。')+'先停电、上锁、挂牌。'); return; }
- if(k==='amp'&&!on&&!q.trip){ say(R,'','停着没电流。送上电才能量。'); return; }
- if(k==='dir'&&(q.k==='phase'||q.k==='jam'||q.k==='wet')){ say(R,'','点动不起来，看不出转向。先查别的。'); return; }
- up = k==='lift'||k==='dir'; seen[k] = 1; const t = q.r[k]||G[k]; lg(b.textContent+'：'+t); say(R,'',t+(k==='dir'?'':'')); sdraw(); };
-const NM = {dir:'提到地面，点动看转向',lift:'提上来看滤网、盘叶轮',amp:'量三相电流',meg:'摇绝缘',pipe:'顺着水管看',lvl:'看水位'};
+ if(k==='amp'&&!on&&!q.a){ lcd(''); say(R,'',q.trip?'一开就跳，来不及量。':'停着没电流。送上电才能量。'); return; }
+ if(k==='amp'&&!on&&!q.trip){ lcd(''); say(R,'','停着没电流。送上电才能量。'); return; }
+ if(k==='dir'&&(q.trip||q.k==='phase')){ say(R,'','点动不起来，看不出转向。先查别的。'); return; }
+ if(k==='ear'){ if(!on){ say(R,'',q.trip?'一开就跳，听不出来。停电以后可以再合一次听听。':'停着，没声音。'); return; } seen.ear = 1; clearTimeout(tm); hear('site','run',.6); say(R,'','先放 2 秒<b>正常的泵</b>……'); tm = setTimeout(function(){ tm = 0; sdraw(); if(on) say(R,'','现在是<b>这一台</b>。听出不一样没有？'+(W.site?'':(q.r.ear||''))); },2200); return; }
+ seen[k] = 1; up = k==='lift'||k==='dir'; dir = k==='dir'?(q.k==='rev'?-1:1):0; lcd('');
+ if(k==='amp') lcd((q.a||[8.2,8.2,8.1]).map(function(x,i){ return 'L'+(i+1)+' '+(x?x.toFixed(1):'0.0').padStart(5)+' A'; }).join('\n')); if(k==='meg') lcd((q.m||'200')+' MΩ');
+ const t = W.site&&GV[k] ? (q.v&&q.v[k]||GV[k]) : (k==='amp'?'':k==='meg'?'':'')+(q.r[k]||G[k]); lg(NM[k]+'：'+(k==='amp'||k==='meg'?$('lcd').textContent.replace(/\n/g,'，')+'。':'')+t); say(R,'',t); sdraw(); if(k==='lift'&&(q.k==='jam'||q.k==='bear')) PSND.tick(q.k==='jam');
+ cam({lift:q.k==='jam'?'net':'up',dir:'dir',pipe:'pipe',lvl:q.k==='low'?'lvl':'low',cab:'cab',amp:'sw',meg:'sw'}[k]); }
+$('chk').onclick = function(e){ const b = e.target.closest('[data-k]'); if(b) check(b.dataset.k); };
 $('qpick').onclick = function(e){ const b = e.target.closest('[data-k]'); if(!b||done) return; const q = Q[qi]; if(b.dataset.k!==q.k){ b.disabled = true; say($('qres'),'bad','<b>不是这个。</b>再查查别的。'); return; }
- const m = q.need.filter(function(n){ return !seen[n]; })[0]; if(m){ say($('qres'),'','<b>先别急着下结论。</b>还没做：'+NM[m]+'。'); return; } done = true; b.classList.add('on'); say($('qres'),'ok','<b>✓ 对了。</b>'+q.why+'<br><b>怎么办：</b>'+q.fix); };
+ const m = q.need.filter(function(n){ return !seen[n]; })[0]; if(m){ say($('qres'),'','<b>先别急着下结论。</b>还没做：'+NM[m]+'。'); return; } done = true; $('qn').closest('.stp,body').classList.add('won'); lcd(''); good[qi] = 1; nums(); b.classList.add('on'); say($('qres'),'ok','<b>✓ 对了。</b>'+q.why+'<br><b>怎么办：</b>'+q.fix);
+ if(!on&&!trip&&/net|shell|dir/.test(q.see)){ up = true; dir = q.see==='dir'?-1:0; sdraw(); } if(up||!/net|shell|dir/.test(q.see)) cam(q.see); };
 $('qnext').onclick = function(){ qi = (qi+1)%Q.length; qset(); }; qset();
 
 /* ── 16.4 换泵 ── */

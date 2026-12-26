@@ -26,25 +26,50 @@ $('views').addEventListener('click', e=>{ const b = e.target.closest('button'); 
   if(tab==='look'){ lv = v; D && D.setView(v); pickLook(VP[v][0]); drawViews(); }
   else if(v!=='out' && !F.safe){ say('f', '<b>先别开盖！</b>'+(F.S.pow?'手把还合着，里面全是电。':'手把虽然拉开了，进线那一截还有电。')+'要把上一级的电停掉，做完停电六步才能开。'); needSafe(); }
   else { F.v = v; F.sel = null; D && (D.highlight([]), D.setView(v)); drawFix(); } });
-function say(p, t){ const e = $(p+'-say'); e.innerHTML = t; if(document.body.classList.contains('fs')) e.closest('.pane').scrollTop = Math.max(0, e.offsetTop-8); }
+function say(p, t){ const e = $(p+'-say'); e.innerHTML = t; if(document.body.classList.contains('fs')) e.closest('.pane').scrollTop = p==='t' ? 0 : Math.max(0, e.offsetTop-8); }
 
 /* ───── 上手按：直接按 3D 上的手把、按钮 ───── */
-const TR = {S:QBZ.mk(), ran:false, tm:0};
-function tSync(){ const S = TR.S; if(tab==='try') sync(S);
-  $('t-lamp').innerHTML = '<span><i class="'+(S.pow?'g':'')+'"></i>36V 控制电'+(S.pow?'有':'没有')+'</span><span><i class="'+(S.km?'o':'')+'"></i>接触器'+(S.km?'吸合':'没吸')+'</span><span><i class="'+(S.km?'o':'')+'"></i>电机'+(S.km?'在转':S.pow||!TR.ran?'停':'断电')+'</span>'; }
-function tStep(){ const S = TR.S, a = S.zj, b = S.km; QBZ.step(S); if(a!==S.zj) SFX.zj(S.zj); if(b!==S.km){ SFX.km(S.km,.035); SFX.motor(S.km,.04); buzz(25); if(S.km) TR.ran = true; } tSync(); }
-function tReset(){ clearTimeout(TR.tm); TR.tm = 0; TR.S = QBZ.mk(); TR.ran = false; SFX.quiet(); }
-function tHello(){ say('t','手把现在是拉开的，机器没电。<b>点一下右边的大手把</b>，把它合上。'); }
+const TR = {S:QBZ.mk(), ran:false, tm:0, kt:0, k:false, open:false, bench:false, fu:[true,true]};
+/* TR.k 是画面和声音里的接触器状态：开着门时故意比继电器晚 0.9 秒，好看清先后 */
+function tSync(){ const S = TR.S; if(tab==='try') sync(S, {km:TR.k, far:!S.K, fu:TR.fu, slow:TR.open}); const on = QBZ.tOK(S);
+  $('t-lamp').innerHTML = '<span><i class="'+(on?'g':'')+'"></i>36V 控制电'+(on?'有':'没有')+'</span><span><i class="'+(S.zj?'o':'')+'"></i>继电器'+(S.zj?'吸合':'没吸')+'</span><span><i class="'+(TR.k?'o':'')+'"></i>接触器'+(TR.k?'吸合':'没吸')+'</span><span><i class="'+(TR.k?'o':'')+'"></i>电机'+(TR.k?'在转':'停')+'</span>';
+  $('t-door').textContent = TR.open?'关上门':'开门看里面'; $('t-in').style.display = TR.open?'':'none'; $('t-bench').style.display = TR.open?'':'none'; $('t-bench').classList.toggle('go', TR.bench);
+  $('t-bench').textContent = TR.bench?'✓ 在地面检修台':'搬到地面检修台'; $('t-qs').textContent = S.pow?'拉开手把':'合上手把'; }
+function kShow(){ TR.kt = 0; const S = TR.S; if(S.km===TR.k) return; TR.k = S.km; SFX.km(S.km); SFX.motor(S.km); buzz(25); if(S.km) TR.ran = true; if(TR.open && D) D.highlight(['KM2']); tSync(); }
+function tStep(){ const S = TR.S, a = S.zj; QBZ.step(S); if(a!==S.zj){ SFX.zj(S.zj); if(TR.open && D) D.highlight(['ZJ']); }
+  clearTimeout(TR.kt); TR.kt = S.km!==TR.k ? setTimeout(kShow, TR.open?900:35) : 0; tSync(); }
+function tReset(){ clearTimeout(TR.tm); clearTimeout(TR.kt); Object.assign(TR, {S:QBZ.mk(), ran:false, tm:0, kt:0, k:false, open:false, bench:false, fu:[true,true]}); SFX.quiet(); if(D) D.set({far:false, fu:TR.fu, slow:false}); }
+function tHello(){ say('t','手把现在是拉开的，机器没电。<b>点一下右边的大手把</b>，把它合上。想看里面，点「开门看里面」。'); }
+function tView(){ if(D){ D.highlight([]); D.setPress(k=>(TR.open?['K','FU1','FU2']:['QS','SB1','SB2']).includes(k)); D.setView(TR.open?'in':'ctl'); } }
+function tHandle(){ const S = TR.S; if(TR.tm) return;
+  if(S.km || TR.k){ SFX.blocked(); buzz(40); return say('t','<b>扳不动，先按停止。</b>电机转着时直接拉手把会拉出电弧，很危险。所以手把和停止按钮之间有机械闭锁。'+MB.chk('你们那台的闭锁是怎么做的')); }
+  if(TR.open && !TR.bench){ SFX.blocked(); buzz(40); return say('t','<b>门开着，手把合不上。</b>这是机械闭锁，防止开着门送电。要先关门。<br>想看里面怎么动，点「搬到地面检修台」。'); }
+  const to = !S.pow; SFX.qs(to); D && D.set({qs:to});
+  TR.tm = setTimeout(()=>{ TR.tm = 0; S.pow = to; SFX.hum(QBZ.tOK(S)); tStep();
+    say('t', !to ? '手把拉开了，后面没电了。<b>记住：进线到隔离开关那一截还带电</b>，开盖前要停上一级。' : !QBZ.tOK(S) ? '合上了，可是<b>没有嗡嗡声，保护器的灯也不亮</b>。保险拔掉了，变压器没电。按起动试试。' : S.km ? '电一来就吸合了，因为你正按着起动。' : '合上了。变压器有轻轻的嗡嗡声，36V 有了，电机还不动。<b>按住绿色的起动。</b>'); }, 170); }
+function tPart(k){ const S = TR.S;
+  if(S.pow){ SFX.blocked(); return say('t','<b>里面有电，手别往里伸。</b>先按停止，再拉开手把，然后动它。'); }
+  SFX.btn(true);
+  if(k==='K'){ S.K = !S.K; tSync(); return say('t', S.K ? '拨到<b>「近」</b>：用桶上的按钮。' : '拨到<b>「远」</b>：桶上的起动按钮不管用了，要用远处的按钮盒。<b>合上手把，按起动看看。</b>'); }
+  const i = k==='FU1'?0:1; TR.fu[i] = !TR.fu[i]; S.fault = TR.fu[0]&&TR.fu[1] ? null : 'fu'; tSync();
+  say('t', TR.fu[i] ? (S.fault ? '这只插回去了，<b>还有一只没插</b>。' : '两只都插好了，合手把再试就恢复了。') : '拔掉一只保险，跟它烧断了一样。<b>合上手把，按起动，看机器什么反应。</b>再点一下就插回去。'); }
 function onPress(k, down){ const S = TR.S;
-  if(k==='QS'){ if(!down || TR.tm) return;
-    if(S.km){ SFX.blocked(); buzz(40); return say('t','<b>扳不动，先按停止。</b>电机转着时直接拉手把会拉出电弧，很危险。所以手把和停止按钮之间有机械闭锁。'+MB.chk('你们那台的闭锁是怎么做的')); }
-    const to = !S.pow; SFX.qs(to); D && D.set({qs:to});
-    TR.tm = setTimeout(()=>{ TR.tm = 0; S.pow = to; SFX.hum(to); tStep();
-      say('t', !to ? '手把拉开了，后面没电了。<b>记住：进线到隔离开关那一截还带电</b>，开盖前要停上一级。' : S.km ? '电一来就吸合了，因为你正按着起动。' : '合上了。变压器有轻轻的嗡嗡声，36V 有了，电机还不动。<b>按住绿色的起动。</b>'); }, 170); return; }
-  SFX.btn(down); const was = S.km; S[k==='SB1'?'sb1':'sb2'] = down; tStep();
+  if(k==='QS') return down && tHandle();
+  if(k==='K' || k==='FU1' || k==='FU2') return down && tPart(k);
+  SFX.btn(down); const was = S.km; S[k==='SB1'?'sb1':'sb2'] = down; tStep(); const sl = TR.open ? '<br>这里故意放慢了，真机上两声几乎连在一起。' : '';
   if(!S.pow) return down && say('t','只有按钮「咔」一下，别的没反应。<b>手把没合，没电。</b>先合手把。');
-  if(k==='SB1') say('t', down ? (was ? '本来就在转，再按起动没变化。' : S.km ? '继电器先「嗒」，接触器跟着「啪」一声吸合，电机转起来了。<b>现在松手，听它停不停。</b>' : '按了没反应。') : S.km ? '<b>松手还在转，这就是自保。</b>现在按红色的停止。' : '电机停着。');
-  else say('t', down ? (was ? '接触器「啪」地放开，嗡嗡声马上没了，电机靠惯性慢慢停。' : '电机本来就停着。') : TR.ran ? '停住了，松手也不会再转。再起动一次，或者<b>拉开手把停电</b>。' : '电机还没起动过。按住绿色的起动。'); }
+  if(S.fault) return down && say('t','<b>整台没反应：灯不亮、没有嗡嗡声、按什么都不动。</b>看到这样，先查保险。拉开手把'+(TR.open?'':'、开门')+'，把保险插回去。');
+  if(k==='SB1') say('t', down ? (was ? '本来就在转，再按起动没变化。' : S.km ? (TR.open ? '①<b>左上的继电器</b>先「嗒」一下吸进去；②<b>中间的接触器</b>再「啪」一声，横梁往下压，三个真空管一起接通；旁边的自保触点也跟着接通。<b>现在松手。</b>'+sl : '继电器先「嗒」，接触器跟着「啪」一声吸合，电机转起来了。<b>现在松手，听它停不停。</b>') : !S.K ? '<b>灯亮着，有电，可按了没反应。</b>不是坏了，是近控/远控拨在「远」。这是现场常见的假故障，换零件前先看一眼它。' : '按了没反应。') : S.km ? '<b>松手还在转，这就是自保。</b>'+(TR.open?'接触器旁边那块小黑的（自保触点）替你按着。':'')+'现在按红色的停止。' : '电机停着。');
+  else say('t', down ? (was ? (TR.open ? '继电器先松开，接触器跟着弹开，横梁抬起来，电机靠惯性慢慢停。'+sl : '接触器「啪」地放开，嗡嗡声马上没了，电机靠惯性慢慢停。') : '电机本来就停着。') : TR.ran ? '停住了，松手也不会再转。再起动一次，或者<b>拉开手把停电</b>。' : '电机还没起动过。按住绿色的起动。'); }
+$('t-door').onclick = ()=>{ if(TR.tm) return;
+  if(!TR.open && TR.S.pow){ SFX.blocked(); buzz(40); return say('t','<b>门打不开。</b>手把合着，机械闭锁把门卡住了，防止带电开门。'+(TR.S.km?'先按停止，再':'先')+'拉开手把。'); }
+  if(TR.open && TR.S.pow){ SFX.blocked(); return say('t','<b>先拉开手把停电，再关门。</b>'); }
+  TR.open = !TR.open; TR.bench = false; SFX.door(TR.open); tView(); tSync();
+  say('t', TR.open ? '门开了。<b>真到现场，开门前还要停上一级的电，锁、验、放、接、挂都做完</b>，这里当你已经做完了。<br>可以点<b>近/远小开关</b>拨一下，点<b>保险</b>拔下来。' : '门关好了，手把可以合了。'); };
+$('t-bench').onclick = ()=>{ if(TR.bench && TR.S.pow){ SFX.blocked(); return say('t','<b>先拉开手把停电</b>，再搬走。'); } TR.bench = !TR.bench; tSync();
+  say('t', TR.bench ? '<b>只有在地面检修台、师傅在旁边，才能开着门通电试。井下绝对不准。</b>现在合上手把，按住起动，看里面谁先动。' : '搬回原位了，开着门合不上手把。'); };
+$('t-qs').onclick = tHandle;
+hold($('t-1'), ()=>onPress('SB1',true), ()=>onPress('SB1',false)); hold($('t-2'), ()=>onPress('SB2',true), ()=>onPress('SB2',false));
 $('t-snd').onclick = ()=>{ const m = SFX.on(); SFX.mute(m); $('t-snd').textContent = '声音：'+(m?'关':'开'); };
 document.addEventListener('visibilitychange', ()=>SFX.pause(document.hidden));
 
@@ -177,7 +202,7 @@ $('c-in').onclick = ()=>D && D.zoom(1.5); $('c-out').onclick = ()=>D && D.zoom(1
 $('tabs').addEventListener('click', e=>{ const b = e.target.closest('button'); if(b) go(b.dataset.t); });
 function go(t){ tab = t; $('tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.t===t)); ['look','try','sch','wire','fix'].forEach(k=>$('p-'+k).classList.toggle('on', k===t));
   $('stage').style.display = t==='sch'?'none':''; tReset(); WR.S.pow = false; run(WR.S); S1.sb1 = S1.sb2 = false;
-  if(D){ D.highlight([]); D.setPress(t==='try' ? k=>['QS','SB1','SB2'].includes(k) : null); if(t==='try'){ D.set({link:true,linkLoose:false,load:true,bench:false}); D.setView('ctl'); } if(t==='look'){ D.set({qs:0,km:0,zj:0,led:'off',link:true,linkLoose:false,load:true,bench:false,sb1:0,sb2:0}); D.setView(lv); pickLook(selP); } if(t==='wire') D.setView('jb'); if(t==='fix') D.setView(F.v); if(t!=='wire') D.wire([]); D.resize(); }
+  if(D){ D.highlight([]); D.setPress(null); if(t==='try'){ D.set({link:true,linkLoose:false,load:true,bench:false}); tView(); } if(t==='look'){ D.set({qs:0,km:0,zj:0,led:'off',link:true,linkLoose:false,load:true,bench:false,sb1:0,sb2:0}); D.setView(lv); pickLook(selP); } if(t==='wire') D.setView('jb'); if(t==='fix') D.setView(F.v); if(t!=='wire') D.wire([]); D.resize(); }
   drawViews(); if(t==='try'){ tSync(); tHello(); } if(t==='sch') drawSch(); if(t==='wire'){ if(D) D.set({linkLoose:false,load:true}); drawWire(); wJudge(); } if(t==='fix'){ if(!F.n) newJob('fu'); else drawFix(); } drawOv(); }
 window.M8 = { TR:TR, hooks:{ onPress:onPress, onPick:k=>{ if(!QP[k]) return; if(tab==='look') pickLook(k); else if(tab==='fix') pickFix(k); else if(tab==='try') say('t','<b>'+short(QP[k].t)+'：</b>'+QP[k].w); else if(tab==='wire') say('w','<b>'+short(QP[k].t)+'：</b>'+QP[k].w); }, onFrame:()=>drawOv() }, ready:d=>{ D = d; go(tab); }, F:F, WR:WR, newJob:newJob, go:go, pick:pickFix, D:()=>D };
 /* 故障表 */

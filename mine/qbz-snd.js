@@ -1,5 +1,5 @@
 /* 磁力启动器的声音（第 8 课「上手按」用），全部现场合成，不用音频文件。
-   一次性：qs(合/分) blocked() btn(按/弹) zj(吸/放) km(吸/放)；持续：hum(变压器) motor(电机) quiet(全停) */
+   一次性：qs(合/分) blocked() door(开/关) btn(按/弹) zj(吸/放) km(吸/放)；持续：hum(变压器) motor(电机) quiet(全停) */
 const SFX = (()=>{
 let C = null, out, nb, on = true, H = null, M = null;
 function up(){ if(!C){ C = new (window.AudioContext||window.webkitAudioContext)(); out = C.createGain(); out.gain.value = on?.9:0; out.connect(C.createDynamicsCompressor()).connect(C.destination);
@@ -16,6 +16,7 @@ const safe = f=>(...a)=>{ try{ f(...a); }catch(e){ console.warn('声音', e); } 
 return {
   qs:safe(b=>{ const t = up(); noise(t,.17,650,.8,.14); noise(t+.16,.07,1700,1,b?.9:.7); tone(t+.16,b?95:80,.26,.8,48); noise(t+.16,.3,320,1,.6,'lowpass'); }),
   blocked:safe(()=>{ const t = up(); noise(t,.05,900,1,.6); tone(t,130,.1,.5,80); }),
+  door:safe(b=>{ const t = up(); if(b){ noise(t,.05,1800,1,.5); noise(t+.06,.4,420,1.2,.16); } else { noise(t,.3,380,1.2,.14); noise(t+.3,.09,900,1,.8); tone(t+.3,85,.3,.8,45); } }),
   btn:safe(d=>{ const t = up(); noise(t,.014,d?3000:4200,2,.5); tone(t,d?1300:1900,.025,.12); }),
   zj:safe(b=>{ const t = up(); noise(t,.012,b?4600:3600,2,.7); tone(t,b?2400:1900,.02,.15); }),
   km:safe((b, wait)=>{ const t = up()+(wait||0), v = b?1:.6; noise(t,.05,1500,.8,1.2*v); tone(t,b?125:100,.18,.9*v,58); noise(t,.24,260,1,.7*v,'lowpass'); [2150,3380,5020].forEach((f,i)=>tone(t,f,.2-.05*i,.06*v)); }),

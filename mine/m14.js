@@ -97,7 +97,7 @@ function ldraw(){ const q = Lp[li]; const z = function(k,x,y,w,h,inner){ return 
  s += z('f2',62,218,42,56,'<rect x="66" y="237" width="34" height="18" fill="#fff" stroke="#1c1c1a" stroke-width="2"/><path d="M66 246h34" stroke="#1c1c1a" stroke-width="2"/>')+'<text x="83" y="288" font-size="12" text-anchor="middle">灯线保险</text>';
  LX.forEach(function(x,i){ const a = i?LX[i-1]:100; s += z('c'+(i+1),a+(i?4:2),226,x-a-(i?8:4),44,'<path d="M'+a+' 246H'+x+'" stroke="#222" stroke-width="6"/>');
   s += z('l'+(i+1),x-20,150,40,74,'<path d="M'+x+' 246V204" stroke="#222" stroke-width="3"/><circle cx="'+x+'" cy="186" r="16" fill="'+(q.lit[i]?'#ffc83a':'#8d8f92')+'" stroke="#1c1c1a" stroke-width="2"/>'+(q.lit[i]?'<circle cx="'+x+'" cy="186" r="22" fill="none" stroke="#ffc83a" stroke-width="3" stroke-dasharray="3 6"/>':''))+'<text x="'+x+'" y="140" font-size="14" font-weight="700" text-anchor="middle">'+(i+1)+'</text>'; });
- $('lm').innerHTML = s; $('lmc').textContent = '灯是并着接的，用一根粗线代表两根。黄色亮，灰色灭。'; }
+ $('lm').innerHTML = s; $('lmc').textContent = '灯是并着接的，一根粗线代表两根。'; }
 function lset(){ lok = false; $('l-no').textContent = '第 '+(li+1)+' 个，共 '+Lp.length+' 个'; $('l-q').textContent = Lp[li].q; say($('ls'),'','点图上坏的地方。'); ldraw(); }
 const LN = function(k){ return k==='f1'?'进线保险':k==='f2'?'灯线保险':k[0]==='l'?'第 '+k[1]+' 盏灯':k==='c1'?'第 1 盏前面那段线':'第 '+(k[1]-1)+'、'+k[1]+' 盏之间的线'; };
 $('lm').onclick = function(e){ const g = e.target.closest('[data-l]'); if(!g||lok) return; const q = Lp[li], k = g.dataset.l;

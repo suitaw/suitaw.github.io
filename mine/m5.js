@@ -53,7 +53,7 @@ function lane(){
  $('lane').innerHTML = s; $('lanecnt').textContent = '找到 '+found.length+' / '+BAD.length+(found.length===BAD.length?'，找全了':'');
 }
 $('lane').onclick = function(e){
- const q = new DOMPoint(e.clientX,e.clientY).matrixTransform(this.getScreenCTM().inverse());
+ const q = e.pt||new DOMPoint(e.clientX,e.clientY).matrixTransform(this.getScreenCTM().inverse());
  let b = -1, d = 1; BAD.forEach(function(x,i){ const h = Math.hypot(x.x-q.x,x.y-q.y)/(x.r+6); if(h<d){ d = h; b = i; } });
  if(b<0){ say($('lanesay'),'','这里没问题，再找找。'); return; }
  if(found.indexOf(b)<0) found.push(b);

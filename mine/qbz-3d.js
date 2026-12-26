@@ -136,15 +136,16 @@ label(core,'＋  −',.44,.12,1.21,1.2,-.05,{bg:'#f0ede0'}); box(core,.26,.26,.1
 /* 中间继电器 */
 const zj = new T.Group(); core.add(zj); box(zj,.5,.66,.46,-1.17,.66,.16,M.grey,'ZJ',.03); box(zj,.5,.4,.12,-1.17,.66,.44,M.white,'ZJ',.03);
 const zjPush = box(zj,.12,.14,.06,-1.17,.66,.51,M.black,'ZJ'); [.93,.39].forEach(y=>[-.18,-.06,.06,.18].forEach(x=>{ cyl(zj,.035,.03,-1.17+x,y,.4,'z',M.zinc,'ZJ'); })); label(zj,'中间继电器',.44,.1,-1.17,.8,.502,{fg:'#2a5d9a',part:'ZJ'});
-/* 熔断器两只 */
-[['1',-1.3],['2',-1.02]].forEach(a=>{ const x = a[1]; box(core,.22,.6,.14,x,-.2,.0,M.black,'FU'+a[0]); cyl(core,.062,.34,x,-.2,.13,'y',M.glass,'FU'+a[0]); [.18,-.58].forEach(d=>{ box(core,.12,.1,.12,x,d+0,.12,M.brass,'FU'+a[0]); cyl(core,.035,.04,x,d,.2,'z',M.zinc,'FU'+a[0]); });
+/* 熔断器两只（管子能拔，FT[0]、FT[1]） */
+const FT = [];
+[['1',-1.3],['2',-1.02]].forEach(a=>{ const x = a[1]; box(core,.22,.6,.14,x,-.2,.0,M.black,'FU'+a[0]); const fg = new T.Group(); core.add(fg); FT.push(fg); cyl(fg,.062,.3,x,-.2,.13,'y',M.glass,'FU'+a[0]); cyl(fg,.012,.3,x,-.2,.13,'y',M.zinc,'FU'+a[0]); [-.0,-.4].forEach(y=>cyl(fg,.068,.07,x,y,.13,'y',M.brass,'FU'+a[0])); [.18,-.58].forEach(d=>{ box(core,.12,.1,.12,x,d+0,.12,M.brass,'FU'+a[0]); cyl(core,.035,.04,x,d,.2,'z',M.zinc,'FU'+a[0]); });
   TP['a'+a[0]] = {node:'a'+a[0], p:V(x,.18,.22), v:'in'}; TP['x'+a[0]] = {node:'x'+a[0], p:V(x,-.58,.22), v:'in'}; });
 /* 综合保护器 JDB */
 box(core,1.5,.5,.4,.1,-.78,.12,M.cream,'JDB',.05); cyl(core,.12,.1,-.4,-.78,.36,'z',M.black,'JDB'); box(core,.02,.1,.03,-.4,-.72,.42,M.white,'JDB');
 for(let i=0;i<9;i++){ const a = -.7+i*.57; box(core,.012,.03,.005,-.4+Math.sin(a)*.17,-.78+Math.cos(a)*.17,.322,M.blue); }
 label(core,'电机综合保护器 JDB',.9,.14,.3,-.68,.323,{fg:'#1c3f73',part:'JDB'}); const ledM = cyl(core,.045,.04,.72,-.86,.33,'z',led,'JDB'); label(core,'漏电/故障',.3,.09,.5,-.86,.323,{fg:'#555'});
 /* 远近控小开关 K */
-box(core,.2,.24,.1,1.3,-.3,.0,M.black,'K'); cyl(core,.03,.18,1.3,-.28,.12,'z',M.zinc,'K'); label(core,'近 | 远',.24,.1,1.3,-.48,-.06,{bg:'#f0ede0'});
+box(core,.2,.24,.1,1.3,-.3,.0,M.black,'K'); const kNub = new T.Group(); kNub.position.set(1.3,-.28,.05); kNub.rotation.y = -.5; core.add(kNub); cyl(kNub,.032,.2,0,0,.09,'z',M.zinc,'K'); { const h = box(core,.36,.42,.02,1.3,-.33,.3,new T.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false}),'K',0); h.castShadow = h.receiveShadow = false; } label(core,'近 | 远',.24,.1,1.3,-.48,-.06,{bg:'#f0ede0'});
 /* 蓝色端子排 */
 box(core,2.5,.17,.16,0,-1.26,.02,M.blue,'XT'); ['1','2','3','4','5','6','7','9'].forEach((n,i)=>{ const x = -1.085+i*.31; cyl(core,.055,.03,x,-1.26,.11,'z',M.zinc,'XT'); box(core,.07,.014,.01,x,-1.26,.13,M.black); TP['x_'+n] = {node:n, p:V(x,-1.26,.14), v:'in'}; label(core,n,.2,.15,x,-1.45,.0,{bg:'#f7f4e6'}); });
 /* 控制线束 */
@@ -172,18 +173,18 @@ const floor = new T.Mesh(new T.PlaneGeometry(60,60), new T.MeshStandardMaterial(
 
 /* ── 视图、动画 ── */
 const VIEWS = { out:{t:[.15,.1,0], d:[7.5,3.1,11.5], door:0, lid:0, shell:1}, in:{t:[0,-.32,0], d:[0,.2,7.3], door:1, lid:0, shell:1}, back:{t:[0,0,0], d:[1.5,1.0,-7.0], door:0, lid:0, shell:0}, jb:{t:[0,JY,1.05], d:[0,8.9,1.7], door:0, lid:1, shell:1}, ctl:{t:[2.5,.3,.1], d:[5.6,1.2,4.2], door:0, lid:0, shell:1} };
-let zm = 1, ox = .5, oy = .5, pitch = 0, full = false, view = 'out', yaw = 0, W = 1, H = 1, dirty = true, anim = null, qs = 0, qsT = 0, kmP = 0, kmT = 0, zjT = 0, zjP = 0;
+let zm = 1, ox = .5, oy = .5, pitch = 0, full = false, view = 'out', yaw = 0, W = 1, H = 1, dirty = true, anim = null, qs = 0, qsT = 0, kmP = 0, kmT = 0, zjT = 0, zjP = 0, slow = false, kP = 0, kT = 0; const fP = [0,0], fT = [0,0];
 const cur = {t:V(0,0,0), d:V(1,1,1), door:0, lid:0};
 function apply(){ const c = Math.cos(yaw), s = Math.sin(yaw), d = cur.d; const k = Math.max(1, .98/(W/H));
   cam.position.set(cur.t.x+(d.x*c+d.z*s)*k, cur.t.y+d.y*k, cur.t.z+(d.z*c-d.x*s)*k); cam.up.set(0, 1, view==='jb'?-.6:0); if(pitch){ const v = cam.position.clone().sub(cur.t), ax = V(v.z,0,-v.x).normalize(); v.applyAxisAngle(ax, pitch); cam.position.copy(cur.t).add(v); cam.position.y = Math.max(cam.position.y, -2.6); }
   cam.lookAt(cur.t); cam.updateMatrixWorld(); const hw = .5/zm; ox = Math.max(hw, Math.min(1-hw, ox)); oy = Math.max(hw, Math.min(1-hw, oy));
   if(zm>1) cam.setViewOffset(W, H, (ox-hw)*W, (oy-hw)*H, W/zm, H/zm); else cam.clearViewOffset();
-  hinge.rotation.y = -cur.door*2.25; hinge.visible = cur.door<.97; lid.visible = cur.lid<.5; lid.position.y = cur.lid*3; lever.rotation.x = 1.35-qs*2.1; arm.position.y = -kmP*.05; zjPush.position.z = .51-zjP*.045; }
+  hinge.rotation.y = -cur.door*2.25; hinge.visible = cur.door<.97; lid.visible = cur.lid<.5; lid.position.y = cur.lid*3; lever.rotation.x = 1.35-qs*2.1; arm.position.y = -kmP*.05; zjPush.position.z = .51-zjP*.045; kNub.rotation.y = kP-.5; FT.forEach((g,i)=>{ g.position.z = fP[i]*1.1; g.visible = fP[i]<.97; }); }
 function setView(v, instant){ view = v; yaw = pitch = 0; zm = 1; ox = oy = .5; touch(); const a = VIEWS[v], sh = !!a.shell; shell.visible = jbox.visible = cables.visible = sh; if(v!=='jb') bench.visible = false;
   anim = {t0:performance.now(), f:{t:cur.t.clone(), d:cur.d.clone(), door:cur.door, lid:cur.lid}, a:a}; if(instant){ anim.t0 -= 5000; } dirty = true; }
 function tick(now){ requestAnimationFrame(tick);
   if(anim){ let k = Math.min(1,(now-anim.t0)/750); const e = k*k*(3-2*k), f = anim.f, a = anim.a; cur.t.lerpVectors(f.t, V(...a.t), e); cur.d.lerpVectors(f.d, V(...a.d), e); cur.door = f.door+(a.door-f.door)*e; cur.lid = f.lid+(a.lid-f.lid)*e; if(k>=1) anim = null; dirty = true; }
-  [[()=>qs,v=>qs=v,qsT],[()=>kmP,v=>kmP=v,kmT],[()=>zjP,v=>zjP=v,zjT]].forEach(q=>{ const d = q[2]-q[0](); if(Math.abs(d)>.001){ q[1](q[0]()+Math.sign(d)*Math.min(Math.abs(d),.14)); dirty = true; } });
+  [[()=>qs,v=>qs=v,qsT],[()=>kmP,v=>kmP=v,kmT,1],[()=>zjP,v=>zjP=v,zjT,1],[()=>kP,v=>kP=v,kT],[()=>fP[0],v=>fP[0]=v,fT[0]],[()=>fP[1],v=>fP[1]=v,fT[1]]].forEach(q=>{ const d = q[2]-q[0](); if(Math.abs(d)>.001){ q[1](q[0]()+Math.sign(d)*Math.min(Math.abs(d), slow&&q[3]?.035:.14)); dirty = true; } });
   if(!dirty || !W) return; dirty = false; apply(); R.render(scene, cam); opt.onFrame && opt.onFrame(); }
 function size(){ const r = host.getBoundingClientRect(); if(!r.width) return; W = r.width; H = r.height; R.setSize(W, H, false); cam.aspect = W/H; cam.updateProjectionMatrix(); dirty = true; }
 new ResizeObserver(size).observe(host); size();
@@ -219,7 +220,7 @@ return {
   el:el, setPress:f=>{ pressF = f; }, setView:setView, view:()=>view, moving:()=>!!anim, highlight:highlight, resize:size, zoom:f=>zoomAt(zm*f, .5, .5), setFull:b=>{ full = b; if(!b){ zm = 1; pitch = 0; } touch(); size(); },
   points:()=>Object.keys(TP).filter(k=>TP[k].v===view && (!/^R/.test(k)||bench.visible)).map(k=>Object.assign({k:k, node:TP[k].node}, project(TP[k].p))),
   at:(x,y,z)=>project(V(x,y,z)),
-  set(s){ if('qs' in s) qsT = s.qs?1:0; if('km' in s) kmT = s.km?1:0; if('zj' in s) zjT = s.zj?1:0;
+  set(s){ if('slow' in s) slow = s.slow; if('far' in s) kT = s.far?1:0; if('fu' in s) s.fu.forEach((b,i)=>{ fT[i] = b?0:1; }); if('qs' in s) qsT = s.qs?1:0; if('km' in s) kmT = s.km?1:0; if('zj' in s) zjT = s.zj?1:0;
     if('led' in s){ led.color.set(s.led==='red'?0xff3020:s.led==='green'?0x30e060:0x331111); led.emissive.set(s.led==='red'?0xff2010:s.led==='green'?0x18c040:0); led.emissiveIntensity = 1.6; }
     if('sb1' in s) btn1.position.x = s.sb1?2.54:2.6; if('sb2' in s) btn2.position.x = s.sb2?2.54:2.6; if('rs' in s) rs.position.y = JY-(s.rs?.12:.07); if('rp' in s) rp.position.y = JY-(s.rp?.12:.07);
     if('link' in s) link.visible = s.link; if('linkLoose' in s){ link.position.y = s.linkLoose?.09:0; link.rotation.z = s.linkLoose?.05:0; } if('load' in s) loadW.visible = s.load; if('bench' in s) bench.visible = s.bench; dirty = true; },
