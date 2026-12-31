@@ -67,7 +67,7 @@ $('pw').onclick = function(){ const q = Q[qi]; if(men){ say($('qres'),'bad',STOP
 $('chk').onclick = function(e){ const b = e.target.closest('[data-k]'); if(!b) return; const k = b.dataset.k, q = Q[qi], R = $('qres'); if(men){ say(R,'bad',STOP); return; }
  if((k==='hand'||k==='meg')&&(on||trip)){ say(R,'bad','<b>还没停电！</b>'+(k==='hand'?'手伸进去，叶轮一转手就没了。':'带着电不能摇绝缘。')+'先停电、上锁、挂牌。'); return; }
  if((k==='mouth'||k==='amp')&&!on&&!trip){ say(R,'','停着呢，要开着才看得出来。'); return; }
- seen[k] = 1; const t = q.r[k]||G[k]; lg(b.textContent+'：'+t); say(R,'',t+(k==='duct'?'<br><b>往里走要戴自救器、带测气仪，两个人一起，气超标马上退出来。</b>':'')); };
+ seen[k] = 1; const t = q.r[k]||G[k]; lg(b.textContent+'：'+t); say(R,'',t+(k==='duct'?'<br><b>往里走要戴自救器、带测气仪，两个人一起，气超标马上退出来。</b>':'')); sdraw(); };
 const NM = {mouth:'拿布条在进风口试风',duct:'从外往里看风筒',inlet:'看局扇装在哪',amp:'量三相电流',hand:'盘叶轮',meg:'摇绝缘'};
 $('qpick').onclick = function(e){ const b = e.target.closest('[data-k]'); if(!b||done) return; const q = Q[qi]; if(men){ say($('qres'),'bad',STOP); return; } if(b.dataset.k!==q.k){ b.disabled = true; say($('qres'),'bad','<b>不是这个。</b>再查查别的。'); return; }
  const m = q.need.filter(function(n){ return !seen[n]; })[0]; if(m){ say($('qres'),'','<b>先别急着下结论。</b>还没做：'+NM[m]+'。'); return; } done = true; b.classList.add('on'); say($('qres'),'ok','<b>✓ 对了。</b>'+q.why+'<br><b>怎么办：</b>'+q.fix+'<br>修好后吹够 30 分钟、测气合格，人再进。'); };

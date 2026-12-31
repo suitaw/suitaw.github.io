@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>矿山上岗课</title>
 <meta name="theme-color" content="#f2f0e3"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="app-icon-192.png"><link rel="icon" href="app-icon-192.png">
-<link rel="stylesheet" href="mine.css?v=8a2a455f"><link rel="stylesheet" href="mine-app.css?v=482c43da">
+<link rel="stylesheet" href="mine.css?v=8a2a455f"><link rel="stylesheet" href="mine-app.css?v=7fdda3f3">
 <style>
 #ap .mn>div{position:absolute;inset:0;display:none;overflow-y:auto;overscroll-behavior:contain;padding:14px 18px 24px}#ap .mn>div.on{display:block}#ap .mn>#t-card.on{display:flex;flex-direction:column;padding:10px 0 0}
 #ap h1{font-size:1.75rem;margin:4px 0 14px}#ap h2{font-size:1rem;color:var(--tx2);margin:22px 0 4px;padding:0;border:0}
@@ -17,6 +17,7 @@
 #card{flex:1;min-height:0;margin:0 18px;background:#fff;border:1.5px solid var(--tx);border-radius:18px;padding:20px;overflow-y:auto;display:flex;flex-direction:column;font-size:1.05rem}#card>i{font:600 .82rem system-ui;color:var(--tx3)}#card .q1{font-size:1.4rem;line-height:1.5;font-weight:700;margin:auto 0}#card.f .q1{font-size:1.05rem;margin:8px 0;color:var(--tx2)}#card ul{margin:4px 0;padding-left:1.1em;font-size:1.2rem;line-height:1.5}#card li{margin:9px 0}#card .tp{color:var(--tx3);font-size:.9rem;text-align:center}
 .ans{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 18px}.ans button{min-height:54px;border-radius:14px;border:1.5px solid var(--tx);background:none;font:700 1.05rem system-ui;color:var(--tx)}.ans .g{background:var(--tx);color:#fff}.ans .w{grid-column:1/-1}
 .set{display:flex;align-items:center;gap:12px;min-height:62px;border-top:1px solid #d9d6ca;font-size:1.05rem}.set>span{flex:1}.set small{display:block;color:var(--tx3);font-size:.85rem;line-height:1.4}.set button{min-height:46px;border-radius:12px;border:1.5px solid #a9a69a;background:#fff;padding:0 14px;font:600 .95rem system-ui;color:var(--tx)}.set button.on{background:var(--tx);color:#fff}
+.note{margin:22px 0 8px;font-size:.92rem;line-height:1.65;color:var(--tx2)}
 </style>
 </head>
 <body>
@@ -27,12 +28,12 @@
 'use strict';
 document.documentElement.classList.add('app');
 const $ = i=>document.getElementById(i), get = (k,d)=>{ try{ return JSON.parse(localStorage.getItem(k))||d; }catch(e){ return d; } };
-let ST = get('mine_app',{}), CD = get('mine_app_cards',{}); const save = ()=>localStorage.setItem('mine_app',JSON.stringify(ST));
+let ST = get('mine_app',{}), CD = get('mine_app_cards',{}); const save = ()=>{ const c = get('mine_app',{}); ['fs','dk'].forEach(k=>{ if(ST[k]) c[k] = ST[k]; }); ST = c; localStorage.setItem('mine_app',JSON.stringify(ST)); };
 if(ST.fs) document.documentElement.style.setProperty('--fs',ST.fs+'px');
 const G = [['先保命，下井前看',[10,17,3]],['头一个月最常碰',[5,12,16,4,7]],['维修间里修',[11,13,8,15]],['下井干的活',[14,18,19]],['打底子',[0,1,6,2]]], B = {}; BOOK.forEach(b=>B[b.n] = b);
 const pc = id=>{ const n = (ST.n||{})[id], s = Object.keys((ST.seen||{})[id]||{}).length; return (ST.fin||{})[id]?100:n?Math.min(99,Math.round(s/n*100)):0; };
 function learn(){ const last = ST.last&&BOOK.find(b=>b.f===ST.last+'.html')||B[10], id = last.f.replace('.html',''), p = pc(id); let h = '<h1>矿山上岗课</h1><a class="go1" href="'+last.f+(p&&p<100?'#'+((ST.at||{})[id]||1):'')+'"><small>'+(p?'接着上次的学':'从这课开始')+'</small><b>'+last.t+'</b><div class="bar"><i style="width:'+p+'%"></i></div></a>';
- G.forEach(g=>{ h += '<h2>'+g[0]+'</h2>'+g[1].map(n=>B[n]).filter(b=>b&&b.f).map(b=>{ const q = pc(b.f.replace('.html','')); return '<a class="ls" href="'+b.f+'"><b>'+b.t+'</b><span'+(q===100?' class="y"':'')+'>'+(q===100?'✓ 学过':q?q+'%':'')+'</span></a>'; }).join(''); }); $('t-learn').innerHTML = h; }
+ G.forEach(g=>{ h += '<h2>'+g[0]+'</h2>'+g[1].map(n=>B[n]).filter(b=>b&&b.f).map(b=>{ const q = pc(b.f.replace('.html','')); return '<a class="ls" href="'+b.f+'"><b>'+b.t+'</b><span'+(q===100?' class="y"':'')+'>'+(q===100?'✓ 学过':q?q+'%':'')+'</span></a>'; }).join(''); }); h += '<p class="note"><b>矿上自己的操作规程永远优先，</b>跟这里不一样时，以矿上为准。课里的规定主要出自 GB 16423-2020《金属非金属矿山安全规程》。标<span class="src chk">需核实</span>的，是没查到定论或只是推断的。</p>'; $('t-learn').innerHTML = h; }
 /* 背诵：没记住的排前面，一次一张 */
 const decks = [...new Set(CARDS.map(c=>c.d))]; let dk = ST.dk&&decks.includes(ST.dk)?ST.dk:decks.find(d=>/^第 10 课/.test(d))||decks[0], Q = [], cur = null;
 const short = d=>{ const m = d.match(/^第 \d+ 课 ?(.*)$/); return m?m[1]:d.replace('地基 · ',''); };

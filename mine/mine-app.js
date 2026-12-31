@@ -6,7 +6,8 @@
 const wrap = document.querySelector('.wrap'); if(!wrap) return;
 const ID = (location.pathname.split('/').pop()||'').replace('.html',''), KEY = 'mine_app', el = (t,c,h)=>{ const e = document.createElement(t); if(c) e.className = c; if(h!==undefined) e.innerHTML = h; return e; };
 let ST = {}; try{ ST = JSON.parse(localStorage.getItem(KEY)||'{}'); }catch(e){} ST.at = ST.at||{}; ST.seen = ST.seen||{}; ST.n = ST.n||{}; const seen = ST.seen[ID] = ST.seen[ID]||{};
-const save = ()=>{ try{ localStorage.setItem(KEY,JSON.stringify(ST)); }catch(e){} };
+/* 存的时候先读最新的，只改本课的，别把别的页面刚存的进度、字号冲掉 */
+const save = ()=>{ try{ let c = {}; try{ c = JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(e){} ['at','n','fin'].forEach(k=>{ if(ST[k]&&ID in ST[k]) (c[k] = c[k]||{})[ID] = ST[k][ID]; }); c.seen = c.seen||{}; c.seen[ID] = Object.assign(c.seen[ID]||{},seen); if(ST.last) c.last = ST.last; localStorage.setItem(KEY,JSON.stringify(c)); }catch(e){} };
 document.documentElement.classList.add('app'); if(ST.fs) document.documentElement.style.setProperty('--fs',ST.fs+'px');
 const vp = document.querySelector('meta[name=viewport]'); if(vp) vp.content = 'width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content';
 const IC = {bk:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',q:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.6 2.4c-.8.4-1.1.8-1.1 1.8M12 16.8v.2"/></svg>'};
@@ -19,6 +20,8 @@ const kids = [...wrap.children], secs = []; let head = []; kids.forEach(k=>{ if(
 const h1 = wrap.querySelector('h1').textContent, lead = wrap.querySelector('h1+.sub'), must = wrap.querySelector('.must');
 const intro = add('开始','intro'), ib = el('div','st-body'); intro.append(ib);
 if(must){ const s = add('必记','mst'), sw = el('div','sw'), li = [...must.querySelectorAll('ol>li')]; li.forEach((x,i)=>sw.append(el('div','','<i>必记 '+(i+1)+' / '+li.length+'</i><span>'+x.innerHTML+'</span>'))); s.append(sw,dots(sw)); }
+/* 第一个小标题前面的动手内容（第 8 课：标签、3D、各个面板），单独一屏 */
+const rest = head.filter(x=>x!==lead&&!x.matches('.kick,h1,.must,.dev')); if(rest.length){ const s = add('动手练','free'), b = el('div','st-body'); rest.forEach(x=>(x.matches('.tabs,#slot-top')?s:b).append(x)); s.append(b); }
 let ref = null;
 secs.forEach(sec=>{ const h = sec.shift(), no = h.querySelector('.no'); if(no) no.remove(); const title = h.textContent.trim().replace(/^动手：/,''); if(title==='资料'){ ref = sec.filter(x=>x.id!=='pager'); return; }
   if(sec.some(x=>x.id==='quiz')){ const s = add('自测','quiz'), b = el('div','st-body'); b.append(...sec); s.append(b); return; }
@@ -27,14 +30,17 @@ secs.forEach(sec=>{ const h = sec.shift(), no = h.querySelector('.no'); if(no) n
   const F = el('div','st-fig'), B1 = el('div','st-body'), B2 = el('div','st-body'), DK = el('div','st-dock'), more = el('details','st-more','<summary>多看一点</summary>'); let hint = null, sym = null, cur = B1, tab = false, after = false;
   sec.forEach((x,i)=>{ if(x.matches('.how')){ hint = el('div','st-hint',x.dataset.s||x.innerHTML); return; } if(x.matches('.sym')&&!sym){ sym = x; return; }
     if(x===fig||(x.matches('.four')&&sec[i-1]===fig)){ F.append(x); return; } if(x===dock){ DK.append(x); after = true; return; }
-    if(x.matches('.row')&&/^下一/.test(x.textContent.trim())){ DK.append(x); return; } if(x.matches('.sub,.warn')||(after&&!x.matches('.row,.two,.three,.mode,.tools,.steps'))){ more.append(x); return; }
+    if(x.matches('.row')&&/^下一/.test(x.textContent.trim())){ DK.append(x); return; } if(x.matches('.sub,.warn')||(after&&!x.matches('.row,.two,.three,.mode,.tools,.steps,.ops'))){ more.append(x); return; }
     if(x.matches('p')&&/你判断/.test(x.textContent)){ tab = true; cur = B2; return; } if(x.matches('.sl')&&sec[i+1]&&sec[i+1].dataset.g){ const p = el('div','pair'); p.append(x); cur.append(p); return; } if(x.dataset.g&&cur.lastElementChild&&cur.lastElementChild.matches('.pair')){ cur.lastElementChild.append(x); return; }
     cur.append(x); });
   const v3 = !!fig&&fig.classList.contains('st3'); if(v3) s.classList.add('v3'); if(fig&&(v3||fig.id==='stage')) big(fig); if(fig&&fig.id==='stage') s.classList.add('has3d'); if(sym) s.append(sym); if(F.children.length) s.append(F);
   const grid = tab&&v3&&B1.querySelector('.four4'); if(grid){ /* 3D 练习：判断放在检查按钮旁边，省一行标签 */ const j = el('button','btn go jd','下判断'), k = el('button','btn bk2','‹ 再查查'); grid.append(j); B2.prepend(k); s.append(B1,B2); B2.hidden = true; const set = x=>{ B1.hidden = x; B2.hidden = !x; }; j.onclick = ()=>set(true); k.onclick = ()=>set(false); s.addEventListener('tocheck',()=>set(false)); } else if(tab){ const tb = el('div','st-tab','<button class="on">① 去检查</button><button>② 下判断</button>'); s.append(tb,B1,B2); B2.hidden = true; const set = j=>{ B1.hidden = !!j; B2.hidden = !j; [...tb.children].forEach((b,q)=>b.classList.toggle('on',q===j)); }; [...tb.children].forEach((b,j)=>b.onclick = ()=>set(j)); DK.addEventListener('click',e=>{ if(/^下一/.test(e.target.textContent)) set(0); }); } else s.append(B1);
   if(more.children.length>1) (tab?B2:B1).append(more);
   if(hint){ if(dock) DK.prepend(hint); else s.prepend(hint); }
-  if(dock){ (v3?fig:s).append(DK); if(sym) s.classList.add('lab'); const sync = ()=>{ DK.classList.toggle('ok',dock.classList.contains('ok')); DK.classList.toggle('bad',dock.classList.contains('bad')); DK.scrollTop = 0; }; new MutationObserver(sync).observe(dock,{attributes:true,childList:true}); sync(); /* 没有「答对」这种状态的，下一个按钮一直露着 */ if(!sym) DK.querySelectorAll('.row').forEach(r=>r.style.display = 'flex'); }
+  if(dock){ (v3?fig:s).append(DK); if(sym) s.classList.add('lab'); const sync = ()=>{ DK.classList.toggle('ok',dock.classList.contains('ok')); DK.classList.toggle('bad',dock.classList.contains('bad')); DK.scrollTop = 0; if(nxt&&dock.classList.contains('ok')&&/^✓ 对/.test(dock.textContent.trim())) s.classList.add('won'); };
+    /* 判对了才露「下一台」（中途「停好了」也是绿的，不算）；点了下一台再收回去，回到检查那面 */
+    const nxt = v3&&[...DK.querySelectorAll('.row .btn')].find(b=>/^下一/.test(b.textContent)); if(nxt) DK.addEventListener('click',e=>{ if(e.target.closest('.btn')===nxt){ s.classList.remove('won'); DK.dispatchEvent(new Event('tocheck',{bubbles:true})); } });
+    new MutationObserver(sync).observe(dock,{attributes:true,childList:true}); sync(); /* 没有「答对」这种状态的，下一个按钮一直露着 */ if(!sym) DK.querySelectorAll('.row').forEach(r=>r.style.display = 'flex'); }
   if(hint) s.addEventListener('click',e=>{ if(!e.target.closest('.st-hint')) s.classList.add('hid'); });
 });
 /* 排顺序：剩的太多一屏放不下，只露正确的那个加 3 个干扰的（data-i 最小的就是下一步） */

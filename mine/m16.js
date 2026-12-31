@@ -62,14 +62,14 @@ $('qn').onclick = function(e){ const b = e.target.closest('[data-n]'); if(!b) re
 function lg(t){ const li = document.createElement('li'); li.innerHTML = t; if($('qlog').firstChild&&$('qlog').firstChild.innerHTML===li.innerHTML) return; $('qlog').prepend(li); while($('qlog').children.length>7) $('qlog').lastChild.remove(); }
 /* 一合就跳：先响一下，再「哐」一声 */
 function bang(q){ clearTimeout(tm); hear('site',q.k==='jam'?'jam':'run',0); tm = setTimeout(function(){ tm = 0; hear('site','off',0); if(SEE.site) PSND.clunk(); },q.k==='jam'?900:350); }
-$('pw').onclick = function(){ const q = Q[qi]; lcd(''); dir = 0; if(on||trip){ on = trip = false; say($('qres'),'ok','停好了，验过没电。可以提泵、摇绝缘了。'); } else { up = false; if(q.trip){ trip = true; bang(q); say($('qres'),'bad','一合就跳：'+q.trip+'。别再合了，停电查。'); } else { on = true; say($('qres'),'',q.k==='phase'?'嗡嗡响，不转。<b>别一直开着！</b>':'泵开了。'); } cam('all'); } sdraw(); };
+$('pw').onclick = function(){ const q = Q[qi]; lcd(''); dir = 0; if(on||trip){ clearTimeout(tm); tm = 0; on = trip = false; say($('qres'),'ok','停好了，验过没电。可以提泵、摇绝缘了。'); } else { up = false; if(q.trip){ trip = true; bang(q); say($('qres'),'bad','一合就跳：'+q.trip+'。别再合了，停电查。'); } else { on = true; say($('qres'),'',q.k==='phase'?'嗡嗡响，不转。<b>别一直开着！</b>':'泵开了。'); } cam('all'); } sdraw(); };
 const NM = {dir:'看转向',lift:'提上来看',amp:'量电流',meg:'摇绝缘',pipe:'看水管',lvl:'看水位',cab:'看电缆',ear:'听声音'};
 function check(k){ const q = Q[qi], R = $('qres');
  if((k==='lift'||k==='meg'||k==='dir')&&(on||trip)){ say(R,'bad','<b>还没停电！</b>'+(k==='meg'?'带着电不能摇绝缘。':'带着电不许提泵、摸泵，水可能带电。')+'先停电、上锁、挂牌。'); return; }
  if(k==='amp'&&!on&&!q.a){ lcd(''); say(R,'',q.trip?'一开就跳，来不及量。':'停着没电流。送上电才能量。'); return; }
  if(k==='amp'&&!on&&!q.trip){ lcd(''); say(R,'','停着没电流。送上电才能量。'); return; }
  if(k==='dir'&&(q.trip||q.k==='phase')){ say(R,'','点动不起来，看不出转向。先查别的。'); return; }
- if(k==='ear'){ if(!on){ say(R,'',q.trip?'一开就跳，听不出来。停电以后可以再合一次听听。':'停着，没声音。'); return; } seen.ear = 1; clearTimeout(tm); hear('site','run',.6); say(R,'','先放 2 秒<b>正常的泵</b>……'); tm = setTimeout(function(){ tm = 0; sdraw(); if(on) say(R,'','现在是<b>这一台</b>。听出不一样没有？'+(W.site?'':(q.r.ear||''))); },2200); return; }
+ if(k==='ear'){ if(!on){ say(R,'',q.trip?'一开就跳，听不出来。停电以后可以再合一次听听。':'停着，没声音。'); return; } seen.ear = 1; clearTimeout(tm); hear('site','run',.6); say(R,'','先放 2 秒<b>正常的泵</b>……'); tm = setTimeout(function(){ tm = 0; sdraw(); if(on&&!done) say(R,'','现在是<b>这一台</b>。听出不一样没有？'+(W.site?'':(q.r.ear||''))); },2200); return; }
  seen[k] = 1; up = k==='lift'||k==='dir'; dir = k==='dir'?(q.k==='rev'?-1:1):0; lcd('');
  if(k==='amp') lcd((q.a||[8.2,8.2,8.1]).map(function(x,i){ return 'L'+(i+1)+' '+(x?x.toFixed(1):'0.0').padStart(5)+' A'; }).join('\n')); if(k==='meg') lcd((q.m||'200')+' MΩ');
  const t = W.site&&GV[k] ? (q.v&&q.v[k]||GV[k]) : (k==='amp'?'':k==='meg'?'':'')+(q.r[k]||G[k]); lg(NM[k]+'：'+(k==='amp'||k==='meg'?$('lcd').textContent.replace(/\n/g,'，')+'。':'')+t); say(R,'',t); sdraw(); if(k==='lift'&&(q.k==='jam'||q.k==='bear')) PSND.tick(q.k==='jam');
